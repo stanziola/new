@@ -60,6 +60,7 @@ from interfaz.paneles.explorador import Explorador
 from interfaz.historial import Historial
 from interfaz.herramientas import (AgregarApoyo, AgregarCargaBarra, AgregarCargaNodo, AgregarElemento,
                                    AgregarLosa, AgregarNodo, AsignarSeccion, Seleccionar)
+from interfaz.inicio import miniaturas
 from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes as resumenes_losas
 from interfaz.vista3d.medicion import Medicion
 from interfaz.iconos import icono
@@ -98,9 +99,18 @@ def _factor_texto(factor):
 
 class Ventana(QMainWindow):
     modelo_actualizado = Signal()               # el modelo o las unidades cambiaron (Definir lo escucha)
+    archivo_usado = Signal(str, bool)           # (ruta, abierto): se abrió o se guardó con otro nombre (True), o se guardó (False)
+    al_inicio = Signal()                        # Archivo → Cerrar: volver a la pantalla de inicio
 
     def __init__(self, modelo=None, ruta=None):
         super().__init__()
+        # Pantalla de inicio (interfaz/aplicacion.py la conecta con conectar_inicio)
+        self.recientes = None                      # la lista de recientes (Archivo → Abrir reciente)
+        self._miniatura = None                     # dónde guardar la miniatura pedida (se toma al verse la vista)
+        self._reloj_miniatura = QTimer(self)
+        self._reloj_miniatura.setSingleShot(True)
+        self._reloj_miniatura.setInterval(ui.ESPERA_MINIATURA_MS)
+        self._reloj_miniatura.timeout.connect(self._capturar_miniatura)
         self.resize(*ui.TAMANO_VENTANA)
 
         self.modelo = modelo if modelo is not None else Modelo()
@@ -417,13 +427,26 @@ class Ventana(QMainWindow):
     # ---------- Menús y barra de arriba ----------
     def _crear_menus(self):
         menu = self.menuBar().addMenu("Archivo")
-        for texto, atajo, funcion in (("Nuevo", "Ctrl+N", self.nuevo),
-                                      ("Abrir…", "Ctrl+O", self.abrir),
-                                      ("Guardar", "Ctrl+S", self.guardar),
-                                      ("Guardar como…", "Ctrl+Shift+S", self.guardar_como)):
+
+        def agregar(texto, atajo, funcion):
             accion = menu.addAction(texto)
             accion.setShortcut(QKeySequence(atajo))
             accion.triggered.connect(lambda *_, f=funcion: f())
+            return accion
+
+        agregar("Nuevo", "Ctrl+N", self.nuevo)
+        agregar("Abrir…", "Ctrl+O", self.abrir)
+        self.menu_recientes = menu.addMenu("Abrir reciente")       # se llena al desplegarlo
+        self.menu_recientes.setToolTipsVisible(True)
+        self.menu_recientes.aboutToShow.connect(self._llenar_recientes)
+        self.menu_recientes.setEnabled(False)                      # hasta que haya pantalla de inicio
+        menu.addSeparator()
+        agregar("Guardar", "Ctrl+S", self.guardar)
+        agregar("Guardar como…", "Ctrl+Shift+S", self.guardar_como)
+        menu.addSeparator()
+        self.accion_cerrar = agregar("Cerrar", "Ctrl+W", self.cerrar_modelo)
+        self.accion_cerrar.setToolTip("Cierra el modelo y vuelve a la pantalla de inicio")
+        self.accion_cerrar.setEnabled(False)
 
         editar = self.menuBar().addMenu("Editar")
         self.accion_deshacer = self._accion("deshacer", "Deshacer", "Deshacer (Ctrl+Z)", atajo="Ctrl+Z")
@@ -1899,7 +1922,7 @@ class Ventana(QMainWindow):
     # ---------- Archivo ----------
     def _actualizar_titulo(self):
         nombre = self.ruta.name if self.ruta else "Sin título"
-        self.setWindowTitle(f"{ui.TITULO_VENTANA} — {nombre}{'*' if self.modificado else ''}")
+        self.setWindowTitle(f"{ui.NOMBRE_PROGRAMA} — {nombre}{'*' if self.modificado else ''}")
 
     def _carpeta(self):
         return str(self.ruta.parent) if self.ruta else str(Path.home())
@@ -1915,25 +1938,36 @@ class Ventana(QMainWindow):
             return self.guardar()
         return respuesta == QMessageBox.Discard
 
-    def nuevo(self):
-        if self._confirmar_descartar():
-            m = Modelo()
-            cc.acero_por_defecto(m)                # el acero de refuerzo Grado 60 viene por defecto
-            self._cargar(m, None, {})
+    def nuevo(self, modelo=None):
+        """Un modelo vacío (con el acero de refuerzo Grado 60) o, si se da, ese modelo como "Sin título" (la
+        copia de un ejemplo). False si el usuario canceló."""
+        if not self._confirmar_descartar():
+            return False
+        if modelo is None:
+            modelo = Modelo()
+            cc.acero_por_defecto(modelo)           # el acero de refuerzo Grado 60 viene por defecto
+        self._cargar(modelo, None, {})
+        return True
 
-    def abrir(self, ruta=None):
+    def abrir(self, ruta=None, copia=False, padre=None):
+        """Abre un modelo (sin ruta, la pide). Con copia=True entra como "Sin título": Guardar pregunta dónde y
+        el original no cambia. padre es la ventana de los avisos (la pantalla de inicio, si se abre desde ahí).
+        True si se abrió."""
+        padre = padre or self
         if not self._confirmar_descartar():
             return False
         if ruta is None:
-            ruta, _ = QFileDialog.getOpenFileName(self, "Abrir modelo", self._carpeta(), "Modelos (*.json)")
+            ruta, _ = QFileDialog.getOpenFileName(padre, "Abrir modelo", self._carpeta(), "Modelos (*.json)")
             if not ruta:
                 return False
         try:
             modelo, vista = archivo.abrir(ruta)
         except (OSError, ValueError) as e:
-            QMessageBox.warning(self, "Abrir", f"No se pudo abrir {Path(ruta).name}:\n\n{e}")
+            QMessageBox.warning(padre, "Abrir", f"No se pudo abrir {Path(ruta).name}:\n\n{e}")
             return False
-        self._cargar(modelo, Path(ruta), vista)
+        self._cargar(modelo, None if copia else Path(ruta), vista)
+        if not copia:
+            self.archivo_usado.emit(str(ruta), True)
         return True
 
     def guardar(self):
@@ -1956,15 +1990,70 @@ class Ventana(QMainWindow):
         except OSError as e:
             QMessageBox.warning(self, "Guardar", f"No se pudo guardar {Path(ruta).name}:\n\n{e}")
             return False
+        anterior = self.ruta
         self.ruta = Path(ruta)
         self.modificado = False
         self.historial.marcar_sin_guardar()       # solo el estado actual coincide con el archivo
         self._actualizar_titulo()
         self.mensaje(f"Guardado en {self.ruta.name}")
+        self.archivo_usado.emit(str(self.ruta), anterior != self.ruta)   # con otro nombre cuenta como abierto
         return True
+
+    # ---------- Pantalla de inicio ----------
+    def conectar_inicio(self, recientes):
+        """La ventana trabaja con la pantalla de inicio (interfaz/aplicacion.py): Archivo → Cerrar vuelve a
+        ella y Abrir reciente usa su lista de recientes."""
+        self.recientes = recientes
+        self.accion_cerrar.setEnabled(True)
+        self.menu_recientes.setEnabled(True)
+
+    def cerrar_modelo(self):
+        """Archivo → Cerrar (Ctrl+W): pregunta si guardar, deja la ventana con un modelo vacío y vuelve a la
+        pantalla de inicio. False si no hay pantalla de inicio o el usuario canceló."""
+        if not self.accion_cerrar.isEnabled() or not self._confirmar_descartar():
+            return False
+        for dialogo in self._dialogos_definir.values():   # Materiales y Secciones son ventanas aparte
+            dialogo.close()
+        m = Modelo()
+        cc.acero_por_defecto(m)
+        self._cargar(m, None, {})
+        self.al_inicio.emit()
+        return True
+
+    def _llenar_recientes(self):
+        """Archivo → Abrir reciente: los últimos abiertos (con su ruta en el tooltip)."""
+        self.menu_recientes.clear()
+        lista = self.recientes.ultimos(ui.RECIENTES_EN_MENU) if self.recientes is not None else []
+        for i, r in enumerate(lista, 1):
+            nombre = r.nombre.replace("&", "&&")             # & marcaría un atajo
+            accion = self.menu_recientes.addAction(f"&{i}  {nombre}" if i < 10 else f"{i}  {nombre}")
+            accion.setToolTip(r.ruta)
+            accion.triggered.connect(lambda *_, ruta=r.ruta: self.abrir(ruta))
+        if not lista:
+            self.menu_recientes.addAction("No hay proyectos recientes").setEnabled(False)
+
+    def capturar_miniatura(self, destino):
+        """Pide la miniatura del proyecto para la pantalla de inicio. Se toma un momento después, cuando la vista
+        ya tomó su tamaño (si la ventana no se ve, al mostrarse). Con un sistema de vigueta a la vista no se
+        toma: se vería la vigueta, no el modelo 3D."""
+        if self.sistema is not None:
+            return
+        self._miniatura = Path(destino)
+        if self.isVisible():
+            self._reloj_miniatura.start()
+
+    def _capturar_miniatura(self):
+        if self._miniatura is None or self._cerrando or not self.isVisible() or self.sistema is not None:
+            return
+        destino, self._miniatura = self._miniatura, None
+        miniaturas.capturar(self, destino)
 
     def _cargar(self, modelo, ruta, vista):
         """Pone otro modelo en la ventana (Nuevo o Abrir)."""
+        if self._miniatura is not None:            # la pedida para el modelo anterior (se guardó al cerrarlo):
+            self._capturar_miniatura()             # se toma ahora, mientras todavía se ve
+        self._miniatura = None
+        self._reloj_miniatura.stop()
         self.salir_de_sistema(redibujar=False)
         self.explorador.reiniciar()                # otro modelo: el explorador empieza con todo cerrado
         self._cache = {}
@@ -2029,11 +2118,15 @@ class Ventana(QMainWindow):
     def showEvent(self, evento):
         super().showEvent(evento)
         QTimer.singleShot(0, self._ajustar_y_dibujar)
+        if self._miniatura is not None:
+            self._reloj_miniatura.start()
 
     def resizeEvent(self, evento):
         super().resizeEvent(evento)
         if hasattr(self, "cubo"):
             QTimer.singleShot(0, self._ajustar_y_dibujar)   # después de que la vista tome su tamaño
+        if self._miniatura is not None:
+            self._reloj_miniatura.start()                   # la captura, cuando deje de cambiar de tamaño
 
     def _ajustar_y_dibujar(self):
         if not self._cerrando:

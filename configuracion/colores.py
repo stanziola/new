@@ -21,6 +21,8 @@ INTERFAZ_SELECCION = "#b5b5b5"        # fila elegida en los árboles (explorador
 INTERFAZ_ENLAZADO = "#e3e3e3"         # filas relacionadas con lo elegido (más claras)
 ICONO = "#000000"
 ICONO_DESHABILITADO = "#b0b0b0"
+INICIO_BARRA = "#f3f3f3"              # pantalla de inicio: barra lateral (la sección elegida va en blanco)
+INICIO_MINIATURA = "#f7f7f7"          # pantalla de inicio: franja de las tarjetas sin miniatura
 # Las dos excepciones de color de la interfaz (decisión del usuario), como el aviso rojo de Interacción:
 CUMPLE = "#1e7e34"                    # comprobaciones de la vigueta que cumplen (verde)
 NO_CUMPLE = "#c62828"                 # y las que no (rojo)

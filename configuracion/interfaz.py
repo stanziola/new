@@ -4,8 +4,25 @@ Lo marcado "personalización base" lo puede cambiar el usuario en Configuración
 Lo demás son constantes internas. Los valores con unidades están en unidades internas (m).
 """
 # ---------- Ventana ----------
-TITULO_VENTANA = "Análisis estructural 3D"
+NOMBRE_PROGRAMA = "frameS"            # por ahora: título de las ventanas y nombre de la pantalla de inicio
 TAMANO_VENTANA = (1400, 860)          # ancho, alto en píxeles
+
+# ---------- Pantalla de inicio (el concepto de la de Civil 3D, con la estética del programa) ----------
+FUENTE_NOMBRE = "Outfit"              # solo el nombre del programa (interfaz/fuentes/, licencia SIL OFL)
+TAMANO_NOMBRE_PX = 26
+ANCHO_BARRA_INICIO = 228              # barra lateral, en píxeles
+MARGEN_INICIO = 50                    # margen izquierdo del área principal
+TARJETA = (168, 237)                  # ancho y alto de cada tarjeta
+ALTO_MINIATURA = 126                  # franja de la miniatura, arriba de la tarjeta (168 × 126 = 4:3)
+SEPARACION_TARJETAS = 14
+TAMANO_TITULO_INICIO_PX = 20          # "Recientes", "Ejemplos"...
+TAMANO_TEXTO_INICIO_PX = 14           # botones, secciones y nombres de las tarjetas
+TAMANO_DETALLE_INICIO_PX = 13         # fechas y carpetas de las tarjetas
+RECIENTES_MAXIMO = 50                 # personalización base: proyectos recientes que se recuerdan (los fijados, aparte)
+RECIENTES_EN_MENU = 10                # Archivo → Abrir reciente
+MINIATURA_PX = (336, 252)             # la imagen guardada: el doble de la franja, para pantallas con escala
+ESPERA_MINIATURA_MS = 400             # la captura se toma cuando la vista ya tomó su tamaño (después de abrir)
+ANCHO_LECTURA_PX = 920                # ancho del texto en el lector de Aprendizaje (líneas largas cansan)
 
 # ---------- Íconos (personalización base) ----------
 TAMANO_ICONO = 24                     # barra de herramientas (izquierda) y barra Definir, en píxeles

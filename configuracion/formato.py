@@ -22,6 +22,49 @@ FUERZAS = ["Fx", "Fy", "Fz", "Mx", "My", "Mz"]         # ejes globales (cargas, 
 FUERZAS_LOCALES = ["N", "Vy", "Vz", "T", "My", "Mz"]   # ejes locales de barra
 
 
+# ---------- Fechas y tamaños de archivo (pantalla de inicio) ----------
+DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+         "noviembre", "diciembre")
+
+
+def hora(momento):
+    """'9:41 a. m.' (la hora de 12, como se usa en Panamá)."""
+    return f"{momento.hour % 12 or 12}:{momento.minute:02d} {'a. m.' if momento.hour < 12 else 'p. m.'}"
+
+
+def fecha(momento):
+    """'miércoles, 18 de noviembre de 2026, 9:41 a. m.' (un datetime)."""
+    return f"{DIAS[momento.weekday()]}, {fecha_corta(momento)}, {hora(momento)}"
+
+
+def fecha_corta(momento):
+    """'21 de noviembre de 2026'."""
+    return f"{momento.day} de {MESES[momento.month - 1]} de {momento.year}"
+
+
+def fecha_relativa(momento, ahora):
+    """La de las tarjetas de la pantalla de inicio, corta para que quepa: 'Hoy, 9:41 a. m.', 'Ayer, 4:05 p. m.',
+    'Miércoles, 4:05 p. m.' (en la última semana) o '12 de octubre de 2026'."""
+    dias = (ahora.date() - momento.date()).days
+    if dias == 0:
+        return f"Hoy, {hora(momento)}"
+    if dias == 1:
+        return f"Ayer, {hora(momento)}"
+    if 1 < dias < 7:
+        return f"{DIAS[momento.weekday()].capitalize()}, {hora(momento)}"
+    return fecha_corta(momento)
+
+
+def tamano_archivo(octetos):
+    """'850 B', '12 KB' o '1.4 MB'."""
+    if octetos < 1024:
+        return f"{octetos} B"
+    if octetos < 1024 ** 2:
+        return f"{octetos / 1024:.0f} KB"
+    return f"{octetos / 1024 ** 2:.1f} MB"
+
+
 def decimales(magnitud):
     """Decimales vigentes de esa magnitud (lee el valor actual, por si el usuario lo cambió)."""
     return globals()[f"DECIMALES_{magnitud.upper()}"]

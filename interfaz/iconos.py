@@ -5,6 +5,8 @@ IconoVectorial los dibuja al tamaño exacto que pide la pantalla: se ven nítido
 escala de Windows (100, 125, 150 %...). Un pixmap fijo, en cambio, se estira y queda borroso.
 Deshabilitados se dibujan en gris. El color se lee al dibujar, así que sigue a Configuración.
 """
+import math
+
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
@@ -15,14 +17,16 @@ _vivos = []   # copias hechas por clone(): se guardan para que Python no las lib
 
 
 class IconoVectorial(QIconEngine):
-    """Motor de ícono que llama a una función de dibujo en la cuadrícula de 24 x 24."""
+    """Motor de ícono que llama a una función de dibujo en la cuadrícula de 24 x 24. Con color=None usa
+    colores.ICONO (el de Configuración); con un color, ese (la miniatura vacía de la pantalla de inicio, en gris)."""
 
-    def __init__(self, dibujar):
+    def __init__(self, dibujar, color=None):
         super().__init__()
         self._dibujar = dibujar
+        self._color = color
 
     def paint(self, painter, rect, mode, state):
-        color = QColor(colores.ICONO_DESHABILITADO if mode == QIcon.Mode.Disabled else colores.ICONO)
+        color = QColor(colores.ICONO_DESHABILITADO if mode == QIcon.Mode.Disabled else self._color or colores.ICONO)
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
         painter.translate(rect.x(), rect.y())
@@ -46,7 +50,7 @@ class IconoVectorial(QIconEngine):
         return pix
 
     def clone(self):
-        copia = IconoVectorial(self._dibujar)
+        copia = IconoVectorial(self._dibujar, self._color)
         _vivos.append(copia)
         return copia
 
@@ -475,6 +479,91 @@ def _interaccion(p, color):
     p.drawPath(camino)
 
 
+# ---------------------------------------------------------------- Pantalla de inicio
+def _portico(p, color):
+    """Un pórtico (dos columnas empotradas y su viga): frameS. Es también la miniatura de un proyecto sin
+    captura (en gris)."""
+    p.drawPolyline(_poligono([(5, 20), (5, 6.5), (19, 6.5), (19, 20)]))
+    for x in (5, 19):
+        p.drawLine(QPointF(x - 2.5, 20), QPointF(x + 2.5, 20))
+
+
+def _vista_lista(p, color):
+    """Ver como lista: tres renglones con su viñeta."""
+    for y in (6.5, 12, 17.5):
+        _punto(p, color, (5, y), 1.2)
+        p.drawLine(QPointF(8.5, y), QPointF(20, y))
+
+
+def _vista_tarjetas(p, color):
+    """Ver como tarjetas: cuatro cuadros."""
+    for x in (4, 13):
+        for y in (4, 13):
+            p.drawRoundedRect(QRectF(x, y, 7, 7), 1, 1)
+
+
+def _orden_descendente(p, color):
+    """Del mayor al menor (o del más reciente al más viejo): la flecha que baja."""
+    p.drawLine(QPointF(12, 4), QPointF(12, 19.5))
+    _punta(p, 12, 19.5, 0, 1, 3.6)
+
+
+def _orden_ascendente(p, color):
+    """Del menor al mayor: la flecha que sube."""
+    p.drawLine(QPointF(12, 20), QPointF(12, 4.5))
+    _punta(p, 12, 4.5, 0, -1, 3.6)
+
+
+def _buscar(p, color):
+    """Buscar: la lupa."""
+    p.drawEllipse(QPointF(10, 10), 5.5, 5.5)
+    p.drawLine(QPointF(14, 14), QPointF(20, 20))
+
+
+def _engranaje(p, color):
+    """Opciones: un engranaje de 8 dientes con su agujero."""
+    puntos = []
+    for k in range(8):
+        for radio, grados in ((7.2, -17), (9.5, -9), (9.5, 9), (7.2, 17)):
+            a = math.radians(45 * k + grados)
+            puntos.append((12 + radio * math.cos(a), 12 + radio * math.sin(a)))
+    p.drawPolygon(_poligono(puntos))
+    p.drawEllipse(QPointF(12, 12), 3, 3)
+
+
+def _carpeta(p, color):
+    """Una carpeta (dónde está el archivo)."""
+    p.drawPolygon(_poligono([(3, 6), (9, 6), (11, 8.5), (21, 8.5), (21, 19), (3, 19)]))
+
+
+def _chincheta(p, color):
+    """Fijado: una chincheta inclinada."""
+    p.translate(12, 12)
+    p.rotate(45)
+    p.translate(-12, -12)
+    p.drawPolygon(_poligono([(9, 3.5), (15, 3.5), (14, 10.5), (17, 13.5), (7, 13.5), (10, 10.5)]))
+    p.drawLine(QPointF(12, 13.5), QPointF(12, 21))
+
+
+def _documento(p, color):
+    """Un documento de texto: la hoja con la esquina doblada y sus renglones."""
+    p.drawPolygon(_poligono([(5.5, 3), (14.5, 3), (18.5, 7), (18.5, 21), (5.5, 21)]))
+    p.drawPolyline(_poligono([(14.5, 3), (14.5, 7), (18.5, 7)]))
+    for y in (11, 14, 17):
+        p.drawLine(QPointF(8.5, y), QPointF(15.5, y))
+
+
+def _atras(p, color):
+    """Volver: la flecha hacia la izquierda."""
+    p.drawLine(QPointF(19.5, 12), QPointF(4.5, 12))
+    _punta(p, 4.5, 12, -1, 0, 4.2)
+
+
+def _desplegar(p, color):
+    """Desplegar un menú (Abrir… ▾, Nuevo ▾): el ángulo hacia abajo."""
+    p.drawPolyline(_poligono([(7, 9.5), (12, 14.5), (17, 9.5)]))
+
+
 _DIBUJOS = {
     "seleccionar": _seleccionar,
     "nodo": _nodo,
@@ -525,10 +614,22 @@ _DIBUJOS = {
     "seccion_t": _seccion_t,
     "matriz": _matriz,
     "interaccion": _interaccion,
+    "portico": _portico,
+    "vista_lista": _vista_lista,
+    "vista_tarjetas": _vista_tarjetas,
+    "orden_descendente": _orden_descendente,
+    "orden_ascendente": _orden_ascendente,
+    "buscar": _buscar,
+    "engranaje": _engranaje,
+    "carpeta": _carpeta,
+    "chincheta": _chincheta,
+    "documento": _documento,
+    "atras": _atras,
+    "desplegar": _desplegar,
 }
 
 
-def icono(nombre):
+def icono(nombre, color=None):
     """QIcon vectorial por su nombre (las claves de _DIBUJOS: "seleccionar", "nodo", "elemento",
-    "asignar_seccion", "cargas", "combinaciones"...)."""
-    return QIcon(IconoVectorial(_DIBUJOS[nombre]))
+    "asignar_seccion", "cargas", "combinaciones"...). Con color, se dibuja en ese color y no en colores.ICONO."""
+    return QIcon(IconoVectorial(_DIBUJOS[nombre], color))

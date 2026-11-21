@@ -87,6 +87,8 @@ PARAMETROS = [
     P(interfaz, "ANCHO_PANEL_INTERACCION", "Ancho de Propiedades con la pestaña Interacción (píxeles)", "entero",
       "Interfaz", 300, 2000),
     P(interfaz, "DIAGRAMA_VISIBLE", "Panel Diagrama abierto al iniciar", "bool", "Interfaz"),
+    P(interfaz, "RECIENTES_MAXIMO", "Proyectos recientes que se recuerdan (sin contar los fijados)", "entero",
+      "Interfaz", 5, 200),
     # ---------- Colores del dibujo ----------
     P(colores, "ELEMENTO", "Nodos, elementos y apoyos", "color", "Colores"),
     P(colores, "RESALTADO", "Relacionado con lo seleccionado y bajo el mouse", "color", "Colores"),
@@ -122,6 +124,7 @@ PARAMETROS = [
     P(colores, "INTERFAZ_SELECCION", "Interfaz: fila seleccionada", "color", "Colores"),
     P(colores, "INTERFAZ_ENLAZADO", "Interfaz: filas relacionadas", "color", "Colores"),
     P(colores, "ICONO", "Íconos", "color", "Colores"),
+    P(colores, "INICIO_BARRA", "Inicio: barra lateral", "color", "Colores"),
 ]
 
 _BASE = {p.clave: p.valor() for p in PARAMETROS}     # valores base, tomados al importar

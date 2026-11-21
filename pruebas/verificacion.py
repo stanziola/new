@@ -962,6 +962,77 @@ def verificar_casos_y_acero():
               f"el {viva} ya se había usado)", sin_viva.caso_viva() is not None and sin_viva.caso_viva() != viva)
 
 
+def verificar_recientes():
+    """La lista de proyectos recientes de la pantalla de inicio, en una carpeta temporal (nunca la del usuario)."""
+    import tempfile
+    import warnings
+    from datetime import datetime, timedelta
+    from pathlib import Path
+    from configuracion import formato
+    from configuracion import interfaz as ui
+    from interfaz.inicio.recientes import Recientes
+    print("\n===== PROYECTOS RECIENTES (pantalla de inicio) =====")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        archivos = []
+        for i in range(4):
+            p = tmp / f"proyecto {i}.json"
+            p.write_text("{}", encoding="utf-8")
+            archivos.append(p)
+        lista = Recientes(tmp / "recientes.json")
+        t0 = datetime(2026, 11, 18, 8, 0)
+        for i, p in enumerate(archivos):
+            lista.registrar(p, t0 + timedelta(hours=i))
+        comprobar("El último abierto va primero",
+                  [r.nombre for r in lista.lista] == ["proyecto 3", "proyecto 2", "proyecto 1", "proyecto 0"])
+        lista.registrar(str(archivos[1]).upper(), t0 + timedelta(hours=9))
+        comprobar("El mismo archivo escrito con otras mayúsculas no se repite: sube al primer lugar",
+                  len(lista.lista) == 4 and lista.lista[0].nombre.lower() == "proyecto 1")
+
+        lista.fijar(archivos[0])
+        maximo, ui.RECIENTES_MAXIMO = ui.RECIENTES_MAXIMO, 2
+        try:
+            lista.registrar(archivos[2], t0 + timedelta(hours=10))
+        finally:
+            ui.RECIENTES_MAXIMO = maximo
+        nombres = sorted(r.nombre.lower() for r in lista.lista)
+        comprobar(f"Con un tope de 2 quedan los 2 más recientes y, aparte, el fijado ({', '.join(nombres)})",
+                  nombres == ["proyecto 0", "proyecto 1", "proyecto 2"])
+
+        otra = Recientes(tmp / "recientes.json").cargar()
+        comprobar("Se guarda y se vuelve a leer igual (con el fijado)",
+                  [(r.ruta, r.abierto, r.fijado) for r in otra.lista]
+                  == [(r.ruta, r.abierto, r.fijado) for r in lista.lista])
+
+        archivos[2].unlink()
+        otra.leer_disco()
+        comprobar("Un archivo borrado se detecta y 'Quitar los que no se encuentran' lo quita",
+                  not otra.buscar(archivos[2]).existe and otra.quitar_inexistentes() == 1
+                  and otra.buscar(archivos[2]) is None)
+        mini = otra.miniatura(archivos[1])
+        mini.parent.mkdir(exist_ok=True)
+        mini.write_bytes(b"png")
+        comprobar("Quitar un proyecto de la lista borra su miniatura, no el archivo",
+                  otra.quitar(archivos[1]) and not mini.exists() and archivos[1].exists())
+        comprobar("Vaciar la lista deja los fijados", otra.vaciar() == 0 and [r.nombre for r in otra.lista] == ["proyecto 0"])
+
+        (tmp / "danado.json").write_text("{esto no es json", encoding="utf-8")
+        with warnings.catch_warnings(record=True) as avisos:
+            warnings.simplefilter("always")
+            danada = Recientes(tmp / "danado.json").cargar()
+        comprobar("Un archivo dañado da la lista vacía, con un aviso", danada.lista == [] and len(avisos) == 1)
+
+    textos = [formato.fecha(datetime(2026, 11, 18, 9, 41)), formato.fecha(datetime(2026, 11, 13, 0, 5)),
+              formato.fecha(datetime(2026, 11, 21, 21, 30))]
+    comprobar(f"Fechas en español: {' · '.join(textos)}",
+              textos == ["miércoles, 18 de noviembre de 2026, 9:41 a. m.", "viernes, 13 de noviembre de 2026, 12:05 a. m.",
+                         "sábado, 21 de noviembre de 2026, 9:30 p. m."])
+    ahora = datetime(2026, 11, 21, 22, 0)
+    cortas = [formato.fecha_relativa(datetime(2026, 11, d, 9, 41), ahora) for d in (21, 20, 18, 13)]
+    comprobar(f"Fechas de las tarjetas: {' · '.join(cortas)}",
+              cortas == ["Hoy, 9:41 a. m.", "Ayer, 9:41 a. m.", "Miércoles, 9:41 a. m.", "13 de noviembre de 2026"])
+
+
 if __name__ == "__main__":
     from pruebas.integridad import revisar
     configurar()
@@ -981,5 +1052,6 @@ if __name__ == "__main__":
     verificar_reparto_parcial()
     verificar_carga_trapezoidal()
     verificar_casos_y_acero()
+    verificar_recientes()
     print("\n===== INTEGRIDAD DEL CÁLCULO (calculo/) =====")
     revisar()

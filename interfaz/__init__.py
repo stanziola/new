@@ -1,6 +1,9 @@
 """Interfaz gráfica (PySide6 + PyVista). Solo muestra y recibe: no hace cálculos de ingeniería.
 
-- ventana.py: la ventana principal, que une todo.
+- aplicacion.py: coordina las dos ventanas (la pantalla de inicio y la del modelo); main.py la arranca.
+- inicio/: la pantalla de inicio (Recientes, Ejemplos y Aprendizaje), con el concepto de la de Civil 3D.
+- fuentes/: Outfit, la letra del nombre del programa (frameS), con su licencia.
+- ventana.py: la ventana del modelo, que une todo.
 - tema.py, iconos.py: aspecto (grises) e íconos propios.
 - herramientas.py: lo que hace un clic (Seleccionar, Nodo, Elemento, Asignar sección, Apoyo, cargas...).
 - historial.py: Deshacer y Rehacer.

@@ -10,16 +10,22 @@ Pestañas: la elegida va en blanco, más alta y con una línea oscura arriba; la
 más oscuro y más bajas. Así se distingue en cuál se está, también sobre un fondo blanco.
 Listas desplegables: "combobox-popup: 0" hace que se abran debajo de su caja (Fusion las abre
 encima, con la opción vigente sobre la caja, y pueden salir hacia arriba).
+Pantalla de inicio: la barra lateral en un gris claro (colores.INICIO_BARRA) y la sección elegida en blanco con
+una línea oscura a la izquierda, como las pestañas. El nombre del programa va en Outfit (cargar_fuentes); todo
+lo demás, en la letra de siempre.
 Se puede volver a llamar después de cambiar colores en Configuración.
 """
+from pathlib import Path
+
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QPalette, QPen
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette, QPen
 from PySide6.QtWidgets import QProxyStyle, QStyle, QStyleFactory
 
 from configuracion import colores as c
 from configuracion import interfaz as ui
 
 LADO_CUADRITO = 9                     # cuadrito del "+" y el "−", en píxeles
+CARPETA_FUENTES = Path(__file__).resolve().parent / "fuentes"   # Outfit (licencia SIL OFL, ver OFL.txt)
 
 
 class EstiloArbol(QProxyStyle):
@@ -135,6 +141,22 @@ def _hoja_de_estilo():
         QLineEdit:disabled {{ color: {c.INTERFAZ_DESHABILITADO}; border-color: {c.INTERFAZ_BORDE}; }}
         QToolTip {{ background: {c.INTERFAZ_FONDO}; color: {c.INTERFAZ_TEXTO};
                     border: 1px solid {c.INTERFAZ_ACTIVO_BORDE}; padding: 3px; }}
+        QFrame#inicio_barra {{ background: {c.INICIO_BARRA}; border-right: 1px solid {c.INTERFAZ_BORDE}; }}
+        QStackedWidget#inicio_principal {{ background: {c.INTERFAZ_FONDO}; }}
+        QPushButton#seccion_inicio {{ text-align: left; padding-left: 21px; border: none;
+                                      border-left: 3px solid transparent; background: transparent; }}
+        QPushButton#seccion_inicio:hover:!checked {{ background: {c.INTERFAZ_HOVER}; }}
+        QPushButton#seccion_inicio:checked {{ background: {c.INTERFAZ_FONDO}; border-left-color: {c.INTERFAZ_TEXTO}; }}
+        QPushButton#boton_inicio {{ text-align: left; padding-left: 16px; background: {c.INTERFAZ_FONDO};
+                                    border: 1px solid {c.INTERFAZ_ACTIVO_BORDE}; }}
+        QToolButton#flecha_inicio {{ background: {c.INTERFAZ_FONDO}; border: 1px solid {c.INTERFAZ_ACTIVO_BORDE};
+                                     border-left: none; border-radius: 0px; padding: 0px; }}
+        QPushButton#boton_inicio:hover, QToolButton#flecha_inicio:hover {{ background: {c.INTERFAZ_HOVER}; }}
+        QPushButton#boton_inicio:pressed, QToolButton#flecha_inicio:pressed {{ background: {c.INTERFAZ_PRESIONADO}; }}
+        QListView#tarjetas_inicio, QTreeView#lista_inicio, QTextBrowser#lector_inicio {{
+            border: none; background: {c.INTERFAZ_FONDO}; }}
+        QTreeView#lista_inicio::item {{ padding: 4px 0px; }}
+        QTreeView#lista_inicio::item:hover {{ background: {c.INTERFAZ_HOVER}; }}
     """
 
 
@@ -143,3 +165,22 @@ def aplicar_tema(app):
     app.setStyle(EstiloArbol(QStyleFactory.create("Fusion")))
     app.setPalette(_paleta())
     app.setStyleSheet(_hoja_de_estilo())
+
+
+def cargar_fuentes():
+    """Registra las fuentes que trae el programa (interfaz/fuentes/*.ttf): hoy, Outfit para su nombre. Si
+    falta el archivo, Qt usa la letra de siempre, sin error. Devuelve las familias que cargó."""
+    familias = []
+    for archivo in sorted(CARPETA_FUENTES.glob("*.ttf")):
+        ident = QFontDatabase.addApplicationFont(str(archivo))
+        if ident >= 0:
+            familias += QFontDatabase.applicationFontFamilies(ident)
+    return familias
+
+
+def fuente_nombre():
+    """La letra del nombre del programa (frameS): Outfit Medium."""
+    fuente = QFont(ui.FUENTE_NOMBRE)
+    fuente.setPixelSize(ui.TAMANO_NOMBRE_PX)
+    fuente.setWeight(QFont.Medium)
+    return fuente

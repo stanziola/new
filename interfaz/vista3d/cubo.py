@@ -292,6 +292,8 @@ class CuboVistas(QObject):
 
         Se llama al crear el cubo, al cambiar el tamaño de la vista y al cambiar Configuración.
         """
+        if self.vista.ren_win is None:             # la vista ya se cerró (quedaba un ajuste pendiente)
+            return
         ancho, alto = self.vista.ren_win.GetSize()
         if ancho <= 0 or alto <= 0:
             return
