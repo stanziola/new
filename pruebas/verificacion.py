@@ -1027,10 +1027,36 @@ def verificar_recientes():
     comprobar(f"Fechas en español: {' · '.join(textos)}",
               textos == ["miércoles, 18 de noviembre de 2026, 9:41 a. m.", "viernes, 13 de noviembre de 2026, 12:05 a. m.",
                          "sábado, 21 de noviembre de 2026, 9:30 p. m."])
-    ahora = datetime(2026, 11, 21, 22, 0)
-    cortas = [formato.fecha_relativa(datetime(2026, 11, d, 9, 41), ahora) for d in (21, 20, 18, 13)]
-    comprobar(f"Fechas de las tarjetas: {' · '.join(cortas)}",
-              cortas == ["Hoy, 9:41 a. m.", "Ayer, 9:41 a. m.", "Miércoles, 9:41 a. m.", "13 de noviembre de 2026"])
+
+
+def verificar_previsualizacion():
+    """La previsualización 3D limpia de las tarjetas de la pantalla de inicio, dibujada sin pantalla."""
+    import tempfile
+    from pathlib import Path
+    from PIL import Image
+    from interfaz.inicio.previsualizar import encuadrar, guardar, imagen
+    print("\n===== PREVISUALIZACIÓN 3D DE LAS TARJETAS (pantalla de inicio) =====")
+    hoja = np.full((200, 400, 3), 255, np.uint8)
+    hoja[40:60, 50:150] = 0                       # un dibujo de 100 × 20 px, corrido hacia arriba a la izquierda
+    e = encuadrar(hoja, (255, 255, 255))
+    alto, ancho = e.shape[:2]
+    centro = np.argwhere(e.max(axis=2) == 0).mean(axis=0)
+    comprobar(f"Encuadre: {ancho} × {alto} px (4:3), recortado al dibujo y con el dibujo centrado",
+              abs(ancho / alto - 4 / 3) < 0.01 and ancho < 150
+              and abs(centro[0] - (alto - 1) / 2) < 1 and abs(centro[1] - (ancho - 1) / 2) < 1)
+    with tempfile.TemporaryDirectory() as tmp:
+        destino = Path(tmp) / "portico.png"
+        guardar(imagen(crear_portico()), destino)
+        png = np.asarray(Image.open(destino).convert("RGB")).astype(int)
+        dibujo = np.abs(png - 255).max(axis=2) > 10
+        negros = int((png.max(axis=2) < 60).sum())  # los números se escriben en negro; el modelo va en gris
+        comprobar(f"El pórtico de ejemplo: {png.shape[1]} × {png.shape[0]} px, con dibujo ({dibujo.mean():.0%} de la "
+                  f"imagen) y sin números ({negros} píxeles casi negros)",
+                  png.shape[:2] == (252, 336) and dibujo.mean() > 0.05 and negros < 0.01 * dibujo.sum())
+        vacio = Path(tmp) / "vacio.png"
+        guardar(imagen(Modelo()), vacio)
+        comprobar("Un modelo vacío deja una imagen de 0 bytes (la tarjeta queda con el ícono y no se reintenta)",
+                  vacio.stat().st_size == 0)
 
 
 if __name__ == "__main__":
@@ -1053,5 +1079,6 @@ if __name__ == "__main__":
     verificar_carga_trapezoidal()
     verificar_casos_y_acero()
     verificar_recientes()
+    verificar_previsualizacion()
     print("\n===== INTEGRIDAD DEL CÁLCULO (calculo/) =====")
     revisar()

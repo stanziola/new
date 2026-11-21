@@ -8,6 +8,8 @@ Por qué Modelo/Vista (el patrón de Qt para listas y tablas):
   tarjeta) y VistaLista en columnas.
 Así las dos vistas comparten los mismos datos, el mismo orden y la misma búsqueda: cambiar de una a otra no
 recalcula nada. Un clic abre (como en Civil 3D); Enter también; Supr pide quitarla de la lista.
+La tarjeta lleva solo la previsualización 3D y el nombre (pedido del usuario); lo demás (fechas, carpeta,
+descripción) va en el tooltip y, en Recientes, en las columnas de la lista.
 """
 import re
 import unicodedata
@@ -25,7 +27,6 @@ from interfaz.iconos import icono
 from interfaz.inicio import miniaturas
 
 ROL_TARJETA = Qt.UserRole + 1          # la Tarjeta de la fila
-ROL_DETALLE = Qt.UserRole + 2          # la segunda línea de la tarjeta (depende de la orden elegida)
 COLUMNAS = ("Nombre", "Última apertura", "Modificado", "Tamaño", "Carpeta")
 ORDEN_DE_COLUMNA = {0: "nombre", 1: "abierto", 2: "modificado", 3: "tamano"}
 ICONO_PEQUENO = QSize(32, 24)          # miniatura en la vista de lista (4:3)
@@ -35,12 +36,10 @@ RELLENO = 12                           # margen del texto dentro de la tarjeta
 @dataclass
 class Tarjeta:
     clave: object                      # lo que se abre: la ruta, el Ejemplo o el documento
-    nombre: str
-    detalle: str | None = None         # 2.ª línea; None = la fecha de la orden elegida
-    lugar: str = ""                    # abajo, con el ícono de carpeta; sin lugar, el detalle usa 2 líneas
-    ayuda: str = ""                    # tooltip
-    miniatura: Path | None = None
-    icono: str = "portico"             # sin miniatura: este ícono, en gris
+    nombre: str                        # lo único que va escrito en la tarjeta
+    ayuda: str = ""                    # tooltip: lo demás (ruta, fechas, descripción)
+    miniatura: Path | None = None      # la previsualización 3D
+    icono: str = "portico"             # sin previsualización (todavía no se dibujó, o no hay 3D): este ícono, en gris
     fijado: bool = False
     existe: bool = True
     abierto: datetime | None = None
@@ -64,18 +63,11 @@ class ModeloTarjetas(QAbstractTableModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._tarjetas = []
-        self.fecha = "abierto"         # qué fecha va en la tarjeta: "abierto" o "modificado"
 
     def poner(self, tarjetas):
         self.beginResetModel()
         self._tarjetas = list(tarjetas)
         self.endResetModel()
-
-    def poner_fecha(self, fecha):
-        if fecha != self.fecha:
-            self.fecha = fecha
-            if self._tarjetas:
-                self.dataChanged.emit(self.index(0, 0), self.index(len(self._tarjetas) - 1, len(COLUMNAS) - 1))
 
     def rowCount(self, padre=QModelIndex()):                 # noqa: N802 (nombres de Qt)
         return 0 if padre.isValid() else len(self._tarjetas)
@@ -88,22 +80,12 @@ class ModeloTarjetas(QAbstractTableModel):
             return COLUMNAS[seccion]
         return None
 
-    def detalle(self, t):
-        if not t.existe:
-            return "Archivo no encontrado"
-        if t.detalle is not None:
-            return t.detalle
-        momento = t.modificado if self.fecha == "modificado" else t.abierto
-        return formato.fecha_relativa(momento, datetime.now()) if momento else ""
-
     def data(self, indice, rol=Qt.DisplayRole):
         if not indice.isValid():
             return None
         t, columna = self._tarjetas[indice.row()], indice.column()
         if rol == ROL_TARJETA:
             return t
-        if rol == ROL_DETALLE:
-            return self.detalle(t)
         if rol == Qt.DisplayRole:
             if columna == 0:
                 return t.nombre
@@ -211,8 +193,9 @@ def fuente(base, pixeles, negrita=False):
 
 
 class DelegadoTarjeta(QStyledItemDelegate):
-    """Pinta una tarjeta: la miniatura arriba (o un ícono en gris), el nombre en negrita (2 líneas), la
-    fecha o la descripción y, abajo, la carpeta. Bajo el mouse se sombrea; el fijado lleva una chincheta."""
+    """Pinta una tarjeta: la previsualización 3D arriba (o un ícono en gris) y debajo solo el nombre, en negrita
+    y en 2 líneas como máximo. Bajo el mouse se sombrea; el fijado lleva una chincheta; un archivo que ya no
+    está va en gris."""
 
     def sizeHint(self, opcion, indice):                      # noqa: N802
         return QSize(*ui.TARJETA)
@@ -235,7 +218,9 @@ class DelegadoTarjeta(QStyledItemDelegate):
             destino = QRect(QPoint(0, 0), imagen.size().scaled(franja.size(), Qt.KeepAspectRatio))
             destino.moveCenter(franja.center())
             p.setRenderHint(QPainter.SmoothPixmapTransform)
+            p.setOpacity(1.0 if t.existe else 0.35)          # el archivo ya no está: la imagen, desvaída
             p.drawPixmap(destino, imagen)
+            p.setOpacity(1.0)
         else:
             p.fillRect(franja, QColor(colores.INICIO_MINIATURA))
             caja = QRect(0, 0, 64, 64)
@@ -253,22 +238,10 @@ class DelegadoTarjeta(QStyledItemDelegate):
             icono("chincheta").paint(p, caja.adjusted(3, 3, -3, -3))
             p.setRenderHint(QPainter.Antialiasing, False)
 
-        # Los textos
+        # Solo el nombre
         color = colores.INTERFAZ_TEXTO if t.existe else colores.INTERFAZ_DESHABILITADO
-        x, w = r.x() + RELLENO, r.width() - 2 * RELLENO
-        y = franja.bottom() + 12
-        y = _lineas(p, fuente(opcion.font, ui.TAMANO_TEXTO_INICIO_PX, True), t.nombre, x, y, w, 2, color)
-        detalle = indice.data(ROL_DETALLE) or ""
-        _lineas(p, fuente(opcion.font, ui.TAMANO_DETALLE_INICIO_PX), detalle, x, y + 4, w,
-                1 if t.lugar else 2, color if t.existe else colores.INTERFAZ_DESHABILITADO)
-        if t.lugar:
-            fila = QRect(x, r.bottom() - 30, w, 18)
-            icono("carpeta", colores.INTERFAZ_DESHABILITADO).paint(p, QRect(fila.x(), fila.y() + 1, 16, 16))
-            f = fuente(opcion.font, ui.TAMANO_DETALLE_INICIO_PX - 1)
-            p.setFont(f)
-            p.setPen(QColor(colores.INTERFAZ_DESHABILITADO))
-            texto = QFontMetrics(f).elidedText(t.lugar, Qt.ElideRight, w - 22)
-            p.drawText(fila.adjusted(22, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter, texto)
+        _lineas(p, fuente(opcion.font, ui.TAMANO_TEXTO_INICIO_PX, True), t.nombre, r.x() + RELLENO,
+                franja.bottom() + 11, r.width() - 2 * RELLENO, 2, color)
 
         borde = colores.INTERFAZ_ACTIVO_BORDE if (encima or elegida) else colores.INTERFAZ_BORDE
         p.setPen(QPen(QColor(borde), 1))

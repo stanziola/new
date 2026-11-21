@@ -10,6 +10,9 @@ Distribución (las medidas salieron de una captura de Civil 3D):
     abrir, abrir como copia, abrir la ubicación, copiar la ruta, fijar y quitar de la lista (también Supr).
   - Ejemplos: los modelos de ejemplos/, que se abren como copia.
   - Aprendizaje: el plan de estudio y las notas de normas, con su lector.
+Las tarjetas llevan la previsualización 3D limpia del modelo y solo su nombre (pedido del usuario); lo demás va en
+el tooltip. Las previsualizaciones que faltan o quedaron viejas se dibujan en otro proceso (miniaturas.Generador)
+y cada tarjeta se actualiza cuando la suya está lista.
 La pantalla no sabe nada de la ventana del modelo: pide abrir o crear con señales, y las atiende
 interfaz/aplicacion.py.
 """
@@ -29,6 +32,7 @@ from configuracion import interfaz as ui
 from interfaz.iconos import icono
 from interfaz.inicio import aprendizaje, catalogo
 from interfaz.inicio.aprendizaje import LectorMarkdown
+from interfaz.inicio.miniaturas import Generador, vencida
 from interfaz.inicio.tarjetas import (ROL_TARJETA, FiltroTarjetas, ModeloTarjetas, Tarjeta, VistaLista,
                                       VistaTarjetas, fuente)
 from interfaz.paneles.comunes import Lista
@@ -103,6 +107,9 @@ class PantallaInicio(QWidget):
     def __init__(self, recientes, parent=None):
         super().__init__(parent)
         self.recientes = recientes
+        self._ejemplos = catalogo.catalogo()
+        self.generador = Generador(self)          # dibuja las previsualizaciones en otro proceso
+        self.generador.lista.connect(self._previsualizacion_lista)
         self.setWindowTitle(ui.NOMBRE_PROGRAMA)
         self.resize(*ui.TAMANO_VENTANA)
         fila = QHBoxLayout(self)
@@ -180,7 +187,7 @@ class PantallaInicio(QWidget):
         menu.addSeparator()
         titulo = menu.addAction("Copia de un ejemplo:")
         titulo.setEnabled(False)
-        for ejemplo in catalogo.catalogo():
+        for ejemplo in self._ejemplos:
             accion = menu.addAction(ejemplo.nombre, lambda *_, e=ejemplo: self.ejemplo_pedido.emit(e))
             accion.setToolTip(ejemplo.descripcion)
         return menu
@@ -300,9 +307,9 @@ class PantallaInicio(QWidget):
         columna.addSpacing(ESPACIO_TITULO - 26 - 22)
         self.modelo_ejemplos = ModeloTarjetas(self)
         self.modelo_ejemplos.poner([
-            Tarjeta(clave=e, nombre=e.nombre, detalle=e.descripcion, ayuda=f"{e.descripcion}.\nSe abre como copia.",
-                    miniatura=self.recientes.miniatura(e.archivo))
-            for e in catalogo.catalogo()])
+            Tarjeta(clave=e, nombre=e.nombre, miniatura=self.recientes.miniatura(e.archivo),
+                    ayuda=f"{e.descripcion}.\nSe abre como copia: al guardar eliges dónde y el original no cambia.")
+            for e in self._ejemplos])
         self.tarjetas_ejemplos = VistaTarjetas()
         self.tarjetas_ejemplos.setModel(self.modelo_ejemplos)
         self.tarjetas_ejemplos.abrir.connect(lambda indice: self.ejemplo_pedido.emit(indice.data(ROL_TARJETA).clave))
@@ -318,8 +325,8 @@ class PantallaInicio(QWidget):
         for ruta in aprendizaje.documentos():
             actualizado = datetime.fromtimestamp(ruta.stat().st_mtime)
             tarjetas.append(Tarjeta(clave=ruta, nombre=aprendizaje.titulo_corto(ruta), icono="documento",
-                                    detalle=f"Actualizado el {formato.fecha_corta(actualizado)}",
-                                    ayuda=f"{aprendizaje.titulo(ruta)}\n{ruta.relative_to(aprendizaje.DOCS.parent)}"))
+                                    ayuda=f"{aprendizaje.titulo(ruta)}\nActualizado el {formato.fecha_corta(actualizado)}"
+                                          f"\n{ruta.relative_to(aprendizaje.DOCS.parent)}"))
         self.modelo_aprendizaje = ModeloTarjetas(self)
         self.modelo_aprendizaje.poner(tarjetas)
         self.tarjetas_aprendizaje = VistaTarjetas()
@@ -358,9 +365,31 @@ class PantallaInicio(QWidget):
 
     # ---------- Recientes ----------
     def refrescar(self):
-        """Pone al día los recientes (con lo que hay en el disco) y vuelve a pintar las miniaturas."""
+        """Pone al día los recientes (con lo que hay en el disco) y manda a dibujar las previsualizaciones que
+        faltan o quedaron viejas."""
         self.modelo_recientes.poner([self._tarjeta(r) for r in self.recientes.leer_disco().lista])
         self._actualizar_vacio()
+        self._previsualizacion_lista()
+        self._pedir_previsualizaciones()
+
+    def _pedir_previsualizaciones(self):
+        """Las de los recientes que existen y las de los ejemplos, si faltan o el archivo es más nuevo que su
+        imagen (se guardó después). Se dibujan en otro proceso: cada tarjeta se actualiza cuando está lista."""
+        tareas = []
+        for r in self.recientes.lista:
+            destino = self.recientes.miniatura(r.ruta)
+            if r.existe and vencida(r.ruta, destino):
+                tareas.append({"fuente": r.ruta, "destino": str(destino)})
+        for e in self._ejemplos:
+            destino = self.recientes.miniatura(e.archivo)
+            if vencida(e.archivo, destino):
+                origen = {"funcion": e.funcion} if e.funcion else {"fuente": str(e.archivo)}
+                tareas.append({**origen, "destino": str(destino)})
+        if tareas:
+            self.generador.pedir(tareas)
+
+    def _previsualizacion_lista(self, *_):
+        """Una previsualización nueva (o todas, al refrescar): se vuelven a pintar las tarjetas y la lista."""
         for vista in (self.tarjetas_recientes, self.lista_recientes, self.tarjetas_ejemplos, self.tarjetas_aprendizaje):
             vista.viewport().update()
 
@@ -372,9 +401,9 @@ class PantallaInicio(QWidget):
             ayuda = f"{r.ruta}\nNo se encontró el archivo: se movió, se renombró o se borró (clic derecho → Quitar de la lista)"
         if r.fijado:
             ayuda += "\nFijado arriba"
-        return Tarjeta(clave=r.ruta, nombre=r.nombre, lugar=Path(r.ruta).parent.name or r.carpeta, ayuda=ayuda,
-                       miniatura=self.recientes.miniatura(r.ruta), fijado=r.fijado, existe=r.existe,
-                       abierto=r.abierto, modificado=r.modificado, tamano=r.tamano, carpeta=r.carpeta)
+        return Tarjeta(clave=r.ruta, nombre=r.nombre, ayuda=ayuda, miniatura=self.recientes.miniatura(r.ruta),
+                       fijado=r.fijado, existe=r.existe, abierto=r.abierto, modificado=r.modificado,
+                       tamano=r.tamano, carpeta=r.carpeta)
 
     def _actualizar_vacio(self):
         """Sin recientes (o sin ninguno que coincida con la búsqueda), un aviso en vez de la lista."""
@@ -397,7 +426,6 @@ class PantallaInicio(QWidget):
         if descendente is None:
             descendente = orden != "nombre"
         self.filtro.ordenar(orden, descendente)
-        self.modelo_recientes.poner_fecha("modificado" if orden == "modificado" else "abierto")
         i = self.lista_orden.findData(orden)
         if i != self.lista_orden.currentIndex():
             self.lista_orden.blockSignals(True)
@@ -490,5 +518,6 @@ class PantallaInicio(QWidget):
         return str(Path.home())
 
     def closeEvent(self, evento):                            # noqa: N802
+        self.generador.detener()
         self.cerrada.emit()
         super().closeEvent(evento)

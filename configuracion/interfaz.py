@@ -12,8 +12,8 @@ FUENTE_NOMBRE = "Outfit"              # solo el nombre del programa (interfaz/fu
 TAMANO_NOMBRE_PX = 26
 ANCHO_BARRA_INICIO = 228              # barra lateral, en píxeles
 MARGEN_INICIO = 50                    # margen izquierdo del área principal
-TARJETA = (168, 237)                  # ancho y alto de cada tarjeta
-ALTO_MINIATURA = 126                  # franja de la miniatura, arriba de la tarjeta (168 × 126 = 4:3)
+TARJETA = (168, 190)                  # ancho y alto de cada tarjeta: la previsualización y solo el nombre
+ALTO_MINIATURA = 126                  # franja de la previsualización, arriba de la tarjeta (168 × 126 = 4:3)
 SEPARACION_TARJETAS = 14
 TAMANO_TITULO_INICIO_PX = 20          # "Recientes", "Ejemplos"...
 TAMANO_TEXTO_INICIO_PX = 14           # botones, secciones y nombres de las tarjetas
@@ -21,7 +21,7 @@ TAMANO_DETALLE_INICIO_PX = 13         # fechas y carpetas de las tarjetas
 RECIENTES_MAXIMO = 50                 # personalización base: proyectos recientes que se recuerdan (los fijados, aparte)
 RECIENTES_EN_MENU = 10                # Archivo → Abrir reciente
 MINIATURA_PX = (336, 252)             # la imagen guardada: el doble de la franja, para pantallas con escala
-ESPERA_MINIATURA_MS = 400             # la captura se toma cuando la vista ya tomó su tamaño (después de abrir)
+TAMANO_RENDER_MINIATURA = (1200, 900) # se dibuja así de grande y se reduce: los bordes quedan suaves
 ANCHO_LECTURA_PX = 920                # ancho del texto en el lector de Aprendizaje (líneas largas cansan)
 
 # ---------- Íconos (personalización base) ----------

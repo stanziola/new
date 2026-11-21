@@ -60,7 +60,6 @@ from interfaz.paneles.explorador import Explorador
 from interfaz.historial import Historial
 from interfaz.herramientas import (AgregarApoyo, AgregarCargaBarra, AgregarCargaNodo, AgregarElemento,
                                    AgregarLosa, AgregarNodo, AsignarSeccion, Seleccionar)
-from interfaz.inicio import miniaturas
 from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes as resumenes_losas
 from interfaz.vista3d.medicion import Medicion
 from interfaz.iconos import icono
@@ -106,11 +105,6 @@ class Ventana(QMainWindow):
         super().__init__()
         # Pantalla de inicio (interfaz/aplicacion.py la conecta con conectar_inicio)
         self.recientes = None                      # la lista de recientes (Archivo → Abrir reciente)
-        self._miniatura = None                     # dónde guardar la miniatura pedida (se toma al verse la vista)
-        self._reloj_miniatura = QTimer(self)
-        self._reloj_miniatura.setSingleShot(True)
-        self._reloj_miniatura.setInterval(ui.ESPERA_MINIATURA_MS)
-        self._reloj_miniatura.timeout.connect(self._capturar_miniatura)
         self.resize(*ui.TAMANO_VENTANA)
 
         self.modelo = modelo if modelo is not None else Modelo()
@@ -2032,28 +2026,8 @@ class Ventana(QMainWindow):
         if not lista:
             self.menu_recientes.addAction("No hay proyectos recientes").setEnabled(False)
 
-    def capturar_miniatura(self, destino):
-        """Pide la miniatura del proyecto para la pantalla de inicio. Se toma un momento después, cuando la vista
-        ya tomó su tamaño (si la ventana no se ve, al mostrarse). Con un sistema de vigueta a la vista no se
-        toma: se vería la vigueta, no el modelo 3D."""
-        if self.sistema is not None:
-            return
-        self._miniatura = Path(destino)
-        if self.isVisible():
-            self._reloj_miniatura.start()
-
-    def _capturar_miniatura(self):
-        if self._miniatura is None or self._cerrando or not self.isVisible() or self.sistema is not None:
-            return
-        destino, self._miniatura = self._miniatura, None
-        miniaturas.capturar(self, destino)
-
     def _cargar(self, modelo, ruta, vista):
         """Pone otro modelo en la ventana (Nuevo o Abrir)."""
-        if self._miniatura is not None:            # la pedida para el modelo anterior (se guardó al cerrarlo):
-            self._capturar_miniatura()             # se toma ahora, mientras todavía se ve
-        self._miniatura = None
-        self._reloj_miniatura.stop()
         self.salir_de_sistema(redibujar=False)
         self.explorador.reiniciar()                # otro modelo: el explorador empieza con todo cerrado
         self._cache = {}
@@ -2118,15 +2092,11 @@ class Ventana(QMainWindow):
     def showEvent(self, evento):
         super().showEvent(evento)
         QTimer.singleShot(0, self._ajustar_y_dibujar)
-        if self._miniatura is not None:
-            self._reloj_miniatura.start()
 
     def resizeEvent(self, evento):
         super().resizeEvent(evento)
         if hasattr(self, "cubo"):
             QTimer.singleShot(0, self._ajustar_y_dibujar)   # después de que la vista tome su tamaño
-        if self._miniatura is not None:
-            self._reloj_miniatura.start()                   # la captura, cuando deje de cambiar de tamaño
 
     def _ajustar_y_dibujar(self):
         if not self._cerrando:

@@ -8,8 +8,8 @@
 - Tope: se recuerdan los ui.RECIENTES_MAXIMO más recientes. Los fijados no cuentan para el tope (no se
   pierden) y en la pantalla van primero.
 - También guarda cómo se estaba viendo la lista (orden, sentido y vista) para que vuelva igual.
-- Las miniaturas (capturas de la vista 3D) van en la carpeta "miniaturas", con el nombre sacado de la clave
-  (miniatura): quitar un proyecto de la lista borra también la suya.
+- Las miniaturas (la previsualización 3D limpia de cada modelo) van en la carpeta "previsualizaciones", con el
+  nombre sacado de la clave (miniatura): quitar un proyecto de la lista borra también la suya.
 - Un archivo dañado no impide abrir el programa: se empieza con la lista vacía y un aviso.
 """
 import hashlib
@@ -204,9 +204,9 @@ class Recientes:
         return self
 
     def miniatura(self, ruta):
-        """Dónde va la miniatura del proyecto: miniaturas/<sha1 de la clave>.png."""
+        """Dónde va la previsualización del proyecto: previsualizaciones/<sha1 de la clave>.png."""
         nombre = hashlib.sha1(clave(ruta).encode("utf-8")).hexdigest()
-        return self.archivo.parent / "miniaturas" / f"{nombre}.png"
+        return self.archivo.parent / "previsualizaciones" / f"{nombre}.png"
 
     # ---------- Internos ----------
     def _recortar(self):

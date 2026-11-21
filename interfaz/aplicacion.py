@@ -5,11 +5,13 @@ abrir o crear con señales, y la del modelo avisa cuando se abrió o se guardó 
 volver al inicio (Archivo → Cerrar). Aplicacion escucha esas señales y hace el resto:
 - crea la ventana del modelo la primera vez que hace falta y después la reutiliza (crear la vista 3D tarda);
 - pasa de una ventana a la otra (la nueva se muestra antes de esconder la anterior: no se ve el escritorio);
-- lleva la lista de recientes y pide las miniaturas.
+- lleva la lista de recientes: al abrir o guardar, el archivo va a la lista y su previsualización se dibuja en
+  segundo plano, mientras se trabaja en el 3D (la pantalla de inicio la pide; ver inicio/miniaturas.py).
 Arranque rápido: la pantalla de inicio sale antes de cargar PyVista (1.6 s, y unos 11 s la primera vez después de
 prender la PC). Mientras se elige, un hilo lo importa en segundo plano; al abrir un proyecto se espera a que
 termine (con el cursor de espera) y recién entonces se importa la ventana del modelo, en el hilo principal.
 """
+import shutil
 import threading
 from pathlib import Path
 
@@ -34,6 +36,8 @@ class Aplicacion(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.recientes = Recientes().cargar()
+        # Las capturas de la vista de la primera versión (con números y rejilla): ya no se usan
+        shutil.rmtree(self.recientes.archivo.parent / "miniaturas", ignore_errors=True)
         self.inicio = PantallaInicio(self.recientes)
         self.inicio.abrir_pedido.connect(self.abrir)
         self.inicio.ejemplo_pedido.connect(self.abrir_ejemplo)
@@ -102,8 +106,6 @@ class Aplicacion(QObject):
         ventana = self._la_ventana()
         if not ventana.abrir(ruta, copia=copia, padre=self.inicio):
             return False
-        if copia:
-            self._miniatura_si_falta(ruta)
         self._mostrar_modelo()
         return True
 
@@ -117,7 +119,6 @@ class Aplicacion(QObject):
         ventana = self._la_ventana()
         if not ventana.nuevo(modelo):
             return False
-        self._miniatura_si_falta(ejemplo.archivo)
         self._mostrar_modelo()
         return True
 
@@ -139,14 +140,9 @@ class Aplicacion(QObject):
 
     # ---------- Lo que avisa la ventana del modelo ----------
     def _archivo_usado(self, ruta, abierto):
-        """Se abrió o se guardó un archivo: va a Recientes (primero, si se abrió o se guardó con otro nombre) y
-        se pide su miniatura."""
+        """Se abrió o se guardó un archivo: va a Recientes (primero, si se abrió o se guardó con otro nombre) y la
+        pantalla de inicio, escondida, pide su previsualización (si falta o el archivo cambió): se dibuja en otro
+        proceso mientras se sigue trabajando, y al volver al inicio ya está."""
         if abierto or self.recientes.buscar(ruta) is None:
             self.recientes.registrar(ruta)
-        self.ventana.capturar_miniatura(self.recientes.miniatura(ruta))
-
-    def _miniatura_si_falta(self, ruta):
-        """Un ejemplo o una copia: su tarjeta toma la miniatura la primera vez que se abre."""
-        destino = self.recientes.miniatura(ruta)
-        if not destino.exists():
-            self.ventana.capturar_miniatura(destino)
+        self.inicio.refrescar()

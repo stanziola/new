@@ -43,19 +43,6 @@ def fecha_corta(momento):
     return f"{momento.day} de {MESES[momento.month - 1]} de {momento.year}"
 
 
-def fecha_relativa(momento, ahora):
-    """La de las tarjetas de la pantalla de inicio, corta para que quepa: 'Hoy, 9:41 a. m.', 'Ayer, 4:05 p. m.',
-    'Miércoles, 4:05 p. m.' (en la última semana) o '12 de octubre de 2026'."""
-    dias = (ahora.date() - momento.date()).days
-    if dias == 0:
-        return f"Hoy, {hora(momento)}"
-    if dias == 1:
-        return f"Ayer, {hora(momento)}"
-    if 1 < dias < 7:
-        return f"{DIAS[momento.weekday()].capitalize()}, {hora(momento)}"
-    return fecha_corta(momento)
-
-
 def tamano_archivo(octetos):
     """'850 B', '12 KB' o '1.4 MB'."""
     if octetos < 1024:
