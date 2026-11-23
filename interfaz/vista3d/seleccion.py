@@ -47,11 +47,12 @@ def distancia_a_segmento(p, a, b):
     return float(np.linalg.norm(p - (a + t * ab)))
 
 
-def nodo_cercano(renderer, modelo, x, y, tol_px):
-    """ID del nodo más cercano al punto (x, y) de la pantalla, si está a menos de tol_px; o None."""
+def nodo_cercano(renderer, modelo, x, y, tol_px, nodos=None):
+    """ID del nodo más cercano al punto (x, y) de la pantalla, si está a menos de tol_px; o None.
+    nodos: entre cuáles se busca (los que se ven en una planta o una elevación); None, todos."""
     clic = np.array([x, y], dtype=float)
     cercanos = [(float(np.linalg.norm(a_pantalla(renderer, n.coords) - clic)), nid)
-                for nid, n in modelo.nodos.items()]
+                for nid, n in modelo.nodos.items() if nodos is None or nid in nodos]
     if cercanos:
         d, nid = min(cercanos)
         if d <= tol_px:
@@ -59,12 +60,13 @@ def nodo_cercano(renderer, modelo, x, y, tol_px):
     return None
 
 
-def barra_cercana(renderer, modelo, x, y, tol_px):
-    """ID de la barra más cercana al punto (x, y) de la pantalla, si está a menos de tol_px; o None."""
+def barra_cercana(renderer, modelo, x, y, tol_px, barras=None):
+    """ID de la barra más cercana al punto (x, y) de la pantalla, si está a menos de tol_px; o None.
+    barras: entre cuáles se busca (las que se eligen en una planta o una elevación); None, todas."""
     clic = np.array([x, y], dtype=float)
     pantalla = {nid: a_pantalla(renderer, n.coords) for nid, n in modelo.nodos.items()}
     cercanas = [(distancia_a_segmento(clic, pantalla[el.ni], pantalla[el.nj]), eid)
-                for eid, el in modelo.elementos.items()]
+                for eid, el in modelo.elementos.items() if barras is None or eid in barras]
     if cercanas:
         d, eid = min(cercanas)
         if d <= tol_px:
@@ -93,11 +95,12 @@ def apoyo_en(renderer, cajas, x, y):
     return mejor[1] if mejor else None
 
 
-def nodo_en(renderer, modelo, x, y, tol_px, cajas_nudo=None):
+def nodo_en(renderer, modelo, x, y, tol_px, cajas_nudo=None, nodos=None):
     """ID del nodo bajo el clic (x, y), o None: el que está a menos de tol_px o, con la sección real
     a la vista, aquel sobre cuyo bloque de nudo cae el clic (cajas_nudo: las cajas 3D de los
-    bloques, como en apoyo_en). El bloque tapa el punto del nodo: por eso también vale como nodo."""
-    nid = nodo_cercano(renderer, modelo, x, y, tol_px)
+    bloques, como en apoyo_en). El bloque tapa el punto del nodo: por eso también vale como nodo.
+    nodos: entre cuáles se busca (None, todos)."""
+    nid = nodo_cercano(renderer, modelo, x, y, tol_px, nodos)
     if nid is None and cajas_nudo:
         nid = apoyo_en(renderer, cajas_nudo, x, y)
     return nid
@@ -130,7 +133,7 @@ def pano_en(renderer, esquinas, x, y, con_profundidad=False):
     return (mejor[1], mejor[0]) if con_profundidad else mejor[1]
 
 
-def elemento_en(renderer, modelo, x, y, tol_px, cajas_apoyo=None, cajas_nudo=None, esquinas_pano=None):
+def elemento_en(renderer, modelo, x, y, tol_px, cajas_apoyo=None, cajas_nudo=None, esquinas_pano=None, filtro=None):
     """Nodo, apoyo, barra o paño de losa bajo el clic (x, y): ("nodo", id), ("apoyo", id del nodo),
     ("barra", id), ("pano", id) o None.
 
@@ -138,8 +141,11 @@ def elemento_en(renderer, modelo, x, y, tol_px, cajas_apoyo=None, cajas_nudo=Non
     después el apoyo (si el clic cae sobre su dibujo; cajas_apoyo como en apoyo_en), la barra y por
     último el paño de losa (si el clic cae dentro de él; esquinas_pano como en pano_en). Un paño que
     tapa a un apoyo (está más cerca de la cámara) gana: la losa está delante del apoyo de abajo.
+    filtro: en una planta o una elevación, lo que se puede elegir ahí (planos.Filtro); None, todo. Las
+    cajas y las esquinas ya son solo las de lo dibujado.
     """
-    nid = nodo_en(renderer, modelo, x, y, tol_px, cajas_nudo)
+    nodos, barras = (filtro.nodos, filtro.barras) if filtro is not None else (None, None)
+    nid = nodo_en(renderer, modelo, x, y, tol_px, cajas_nudo, nodos)
     if nid is not None:
         return ("nodo", nid)
     pano = pano_en(renderer, esquinas_pano, x, y, con_profundidad=True) if esquinas_pano else None
@@ -150,7 +156,7 @@ def elemento_en(renderer, modelo, x, y, tol_px, cajas_apoyo=None, cajas_nudo=Non
             _xy, profundidad, _d = proyectar(renderer, [((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)])
             if pano is None or float(profundidad[0]) < pano[1]:
                 return ("apoyo", aid)
-    eid = barra_cercana(renderer, modelo, x, y, tol_px)
+    eid = barra_cercana(renderer, modelo, x, y, tol_px, barras)
     if eid is not None:
         return ("barra", eid)
     if pano is not None:

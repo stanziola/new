@@ -243,6 +243,7 @@ class CuboVistas(QObject):
         self._arrastre = None                   # arrastrando el anillo: {"azimut": ..., "x": ...}
         self._con_anillo = None                 # cómo se armó el marcador (con o sin anillo y flechas)
         self._flechas = {}                      # nombre -> vtkActor2D (4 triángulos y 2 flechas curvas)
+        self._visible = True                    # en planta y en elevación se esconde (ahí no se gira)
 
         self.widget = vtkOrientationMarkerWidget()
         self.widget.SetInteractor(vista.iren.interactor)
@@ -301,10 +302,25 @@ class CuboVistas(QObject):
         self.widget.SetViewport(*viewport_esquina(ancho, alto, lado, "arriba_derecha"))
         self.widget.SetZoom(ZOOM_ANILLO if self._con_anillo else 1.0)
 
+    def mostrar(self, visible):
+        """Muestra u oculta el cubo. En planta y en elevación se esconde: ahí la cámara no gira (decisión del
+        usuario, como en ETABS); escondido no atiende clics ni se resalta."""
+        visible = bool(visible)
+        if visible == self._visible:
+            return
+        self._visible = visible
+        self._arrastre = self._presion = None
+        self.widget.SetEnabled(1 if visible else 0)
+        if visible:
+            self.widget.InteractiveOff()        # el cubo no se arrastra ni cambia de tamaño
+            self.ajustar_tamano()
+
     def actualizar_colores(self):
         """Toma los colores vigentes del cubo y si lleva anillo (después de cambiarlos en Configuración)."""
         if bool(ui.CUBO_ANILLO) != self._con_anillo:
             self._armar()                       # con o sin anillo: el marcador es otro
+            if not self._visible:
+                self.widget.SetEnabled(0)
             return
         base = np.empty((len(self._parte), 3), dtype=np.uint8)
         base[:] = colores.rgb(colores.CUBO_CARA)
@@ -330,12 +346,14 @@ class CuboVistas(QObject):
         """True si el punto (x, y), en píxeles de la vista, cae en la zona que ocupa el cubo: ahí los
         clics son del cubo y no de las herramientas. Sin anillo es todo el recuadro; con anillo, el
         círculo del anillo y las flechas que estén a la vista (las esquinas del recuadro quedan
-        libres para el modelo)."""
-        if not self._en_recuadro(x, y):
+        libres para el modelo). Escondido (en planta o en elevación), nada es del cubo."""
+        if not self._visible or not self._en_recuadro(x, y):
+            return False
+        x0, y0, ancho, alto = self._recuadro()
+        if ancho <= 0 or alto <= 0:                     # la vista todavía no tiene tamaño
             return False
         if not self._con_anillo:
             return True
-        x0, y0, ancho, alto = self._recuadro()
         if math.hypot((x - x0) / ancho - 0.5, (y - y0) / alto - 0.5) <= RADIO_ZONA:
             return True
         return self._flecha_en(x, y) is not None
@@ -542,7 +560,7 @@ class CuboVistas(QObject):
         return round(p.x() * escala), round((self.vista.height() - p.y() - 1) * escala)
 
     def eventFilter(self, objeto, evento):
-        if objeto is not self.vista:
+        if objeto is not self.vista or not self._visible:
             return False
         tipo = evento.type()
         if tipo == QEvent.MouseMove:

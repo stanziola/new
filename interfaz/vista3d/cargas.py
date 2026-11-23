@@ -1,22 +1,32 @@
-"""Dibujo de las cargas del caso activo (al editar): bandas, láminas y flechas, en rojo translúcido.
+"""Dibujo de las cargas del caso activo (al editar): todas con flechas, del color colores.CARGA y translúcidas.
 
-Decisión del usuario (noviembre de 2026): en vez de filas de flechas, que tapan la vista y quedaban mal
-repartidas, las cargas distribuidas van como una BANDA roja translúcida con su borde:
-- Distribuida en una barra (uniforme, trapezoidal, el peso propio de una viga, la de las losas): la banda
-  va en el plano de la barra y de la carga, del lado de donde viene la carga (la carga "empuja" la banda
-  contra la barra), desde la cara de la sección hasta la línea de la carga. Su alto es proporcional al
-  valor: la mayor del dibujo mide ui.TAMANO_CARGA × el tamaño del modelo y una pequeña, al menos
-  ui.MINIMO_BANDA de eso (toda su banda crece igual: no cambia de forma). Una trapezoidal se ve como un
-  trapecio; si cambia de signo, se parte en el cero y cada parte va de su lado.
-- De área en una losa (la muerta adicional y la viva de cada paño; en el caso de peso propio, el peso
-  de la losa): una lámina roja translúcida sobre el paño, de cara a cara de sus vigas, con alto
-  proporcional a q, y su valor en kN/m² al centro.
-- Puntuales y momentos: flechas (doble flecha el momento), del mismo rojo, translúcidas.
-- Distribuida a lo largo de la barra (el peso propio de una columna): no puede tener banda (sería de
-  ancho cero): flechas a lo largo del eje, translúcidas. Con la sección real opaca quedan dentro del
-  concreto: se ven con las barras como líneas o con transparencia.
-- Con la sección real, las bandas y las flechas llegan a la cara de la sección (o del nudo) del lado de
-  donde viene la carga, no al eje.
+Decisión del usuario (noviembre de 2026): las cargas vuelven a ser flechas, también las distribuidas y las de
+área. Las bandas y las láminas de antes no servían para todo (el peso propio de una columna, paralelo a la
+barra, ya era de flechas) y una pared con succión (las cargas de viento, etapa 8) se lee mejor con flechas.
+Como en SAP2000, ETABS o Ftool:
+- Todas las flechas tienen la cabeza del mismo tamaño (ui.CABEZA_FLECHA × el largo de referencia, que es
+  ui.TAMANO_CARGA × el tamaño del modelo); lo que cambia con el valor es el cuerpo. Van sin iluminación, en
+  un solo color, como en los programas de dibujo.
+- Distribuida transversal a la barra (uniforme, trapezoidal, el peso propio de una viga, la de las losas):
+  una flecha en el inicio (a), otra en el final (b) y las demás parejas entre ellas, más o menos una cada
+  ui.SEPARACION_CARGA × el largo de referencia (posiciones). Cada una mide lo que vale la carga en su punto:
+  la mayor distribuida del dibujo mide el largo de referencia y una pequeña, al menos ui.MINIMO_FLECHA de
+  eso (todas sus flechas crecen igual: no cambia de forma). Una línea une las colas: la trapezoidal se ve
+  como un trapecio. Las flechas van del lado de donde viene la carga y su punta toca la barra (con la
+  sección real, la cara de la sección de ese lado). Si la carga cambia de signo, desde el cero las flechas
+  van del otro lado y cada tramo tiene su línea, que baja a la barra en el cero.
+- Distribuida a lo largo de la barra (el peso propio de una columna): flechas encadenadas, punta con cola,
+  de a hasta b, al costado de la barra (en z local, fuera de la cara con la sección real), para que no
+  queden tapadas por el concreto.
+- De área (la muerta adicional y la viva de cada paño de losa; en el caso de peso propio, el peso de la
+  losa): una rejilla de flechas sobre el paño con las cuatro esquinas y los bordes (flechas_area), más o
+  menos una cada ui.SEPARACION_CARGA_AREA × el largo de referencia, y el contorno de sus extremos de afuera.
+  Sirve para cualquier plano: la carga que empuja llega a la cara desde afuera; la que tira (la succión en
+  una pared, o una losa que sube) sale de ella hacia afuera.
+- Puntuales y momentos: una flecha del largo de referencia (doble el momento, con la regla de la mano
+  derecha, que sale de la cara del lado al que apunta).
+- Dos flechas iguales en el mismo lugar (dos vigas vecinas con la misma carga, en su nodo común) se dibujan
+  una vez.
 - Peso propio y losas: no son cargas guardadas. El peso propio sale de modelo/analisis.cargas_de_peso_propio;
   la carga de las losas sobre sus vigas y las de área las da la ventana.
 El valor de cada carga va en su etiqueta (Etiquetas → Valores de las cargas). flecha, flecha_doble y
@@ -36,21 +46,71 @@ GLOBALES = {"X": 0, "Y": 1, "Z": 2}
 LOCALES = {"x": 0, "y": 1, "z": 2}
 PARALELA = 0.999                       # |coseno| entre la carga y la barra a partir del cual es paralela
 DISTRIBUIDAS = ("uniforme", "trapezoidal")
+LADOS_CONO = 12                        # lados del cono de cada cabeza
+RADIO_CABEZA = 0.32                    # radio de la base de la cabeza / su largo
+ALTO_AREA = 0.6                        # la flecha de la carga de área mayor mide esto × el largo de referencia
+FRACCION_ENCADENADA = 0.8              # a lo largo de la barra, cada flecha mide a lo más esto × el largo de referencia
+SEPARACION_LADO = 0.15                 # a lo largo de la barra, cuánto se apartan de la cara (× el largo de referencia)
 
 
-def flecha(punta, u, largo):
-    """Flecha de largo `largo` que termina en `punta`, en la dirección u."""
-    return pv.Arrow(start=punta - u * largo, direction=u, scale=largo, tip_length=0.28,
-                    tip_radius=0.09, shaft_radius=0.025)
+# ---------------------------------------------------------------- Geometría de las flechas
+def _unitarios(v):
+    v = np.asarray(v, dtype=float).reshape(-1, 3)
+    return v / np.linalg.norm(v, axis=1)[:, None]
+
+
+def malla_flechas(puntas, direcciones, largos, cabeza):
+    """Flechas con la punta en `puntas` (n × 3), que apuntan en `direcciones` (n × 3) y miden `largos` (n),
+    todas en una malla: la cabeza es un cono de largo `cabeza` (el mismo en todas) y el cuerpo, una línea de
+    la cola a la base del cono. Una flecha más corta que la cabeza es solo un cono de su largo. None si no hay
+    flechas. Se arma con numpy de una vez (mucho más rápido que una pv.Arrow por flecha)."""
+    puntas = np.asarray(puntas, dtype=float).reshape(-1, 3)
+    if not len(puntas):
+        return None
+    u = _unitarios(direcciones)
+    largos = np.asarray(largos, dtype=float).reshape(-1)
+    h = np.minimum(largos, cabeza)                        # largo del cono de cada flecha
+    r = RADIO_CABEZA * h
+    # Dos ejes perpendiculares a cada flecha, para el círculo de la base del cono
+    referencia = np.where(np.abs(u[:, :1]) < 0.9, np.array([[1.0, 0.0, 0.0]]), np.array([[0.0, 1.0, 0.0]]))
+    e1 = _unitarios(np.cross(u, referencia))
+    e2 = np.cross(u, e1)
+    angulos = 2 * np.pi * np.arange(LADOS_CONO) / LADOS_CONO
+    centro = puntas - u * h[:, None]                      # centro de la base del cono
+    anillo = centro[:, None, :] + r[:, None, None] * (np.cos(angulos)[None, :, None] * e1[:, None, :]
+                                                      + np.sin(angulos)[None, :, None] * e2[:, None, :])
+    por_flecha = LADOS_CONO + 2                           # la punta, el anillo de la base y su centro
+    puntos = np.concatenate([puntas[:, None, :], anillo, centro[:, None, :]], axis=1).reshape(-1, 3)
+    k = np.arange(LADOS_CONO)
+    siguiente = (k + 1) % LADOS_CONO
+    lados = np.stack([np.zeros_like(k), 1 + k, 1 + siguiente], axis=1)               # punta, anillo k, k + 1
+    tapa = np.stack([np.full_like(k, LADOS_CONO + 1), 1 + siguiente, 1 + k], axis=1)  # la base, cerrada
+    inicio = (np.arange(len(puntas)) * por_flecha)[:, None, None]
+    triangulos = (np.concatenate([lados, tapa])[None, :, :] + inicio).reshape(-1, 3)
+    caras = np.column_stack([np.full(len(triangulos), 3), triangulos]).ravel()
+    largas = largos > h * (1 + 1e-9)                      # las que tienen cuerpo
+    if not largas.any():
+        return pv.PolyData(puntos, faces=caras)
+    m = int(largas.sum())
+    n0 = len(puntos)
+    colas = puntas[largas] - u[largas] * largos[largas, None]
+    puntos = np.vstack([puntos, colas, centro[largas]])
+    lineas = np.column_stack([np.full(m, 2), n0 + np.arange(m), n0 + m + np.arange(m)]).ravel()
+    return pv.PolyData(puntos, faces=caras, lines=lineas)
+
+
+def flecha(punta, u, largo, cabeza=None):
+    """Flecha de largo `largo` que termina en `punta`, en la dirección u. La cabeza mide `cabeza` (por
+    defecto, ui.CABEZA_FLECHA × largo)."""
+    return malla_flechas([punta], [u], [largo], ui.CABEZA_FLECHA * largo if cabeza is None else cabeza)
 
 
 def flecha_doble(origen, u, largo):
-    """Flecha doble (momento) que sale de `origen` en la dirección u."""
-    cuerpo = pv.Arrow(start=origen, direction=u, scale=largo, tip_length=0.25, tip_radius=0.09,
-                      shaft_radius=0.025)
-    cono = pv.Cone(center=origen + u * largo * 0.74, direction=u, height=largo * 0.25,
-                   radius=largo * 0.09, resolution=16)
-    return cuerpo.merge(cono)
+    """Flecha doble (momento, regla de la mano derecha) que sale de `origen` en la dirección u."""
+    u = np.asarray(u, dtype=float) / np.linalg.norm(u)
+    cabeza = ui.CABEZA_FLECHA * largo
+    punta = np.asarray(origen, dtype=float) + u * largo
+    return malla_flechas([punta, punta - u * cabeza * 0.85], [u, u], [largo, cabeza], cabeza)
 
 
 def flechas_en_nodo(piezas, p, fuerzas, largo, separacion=0.0, minimo_fuerza=0.0, minimo_momento=0.0):
@@ -58,19 +118,19 @@ def flechas_en_nodo(piezas, p, fuerzas, largo, separacion=0.0, minimo_fuerza=0.0
     doble del momento resultante, en el punto p. Lo que no pase de su mínimo no se dibuja.
 
     separacion: a qué distancia de p termina la flecha de la fuerza y empieza la del momento
-    (0 = en el punto). Es un número o una función de la dirección u (lo que hay del nodo a la cara
-    del concreto en esa dirección).
+    (0 = en el punto). Es un número o una función del lado (vector unitario): lo que hay del nodo a la
+    cara del concreto de ese lado.
     Devuelve dónde va la etiqueta (junto a la fuerza; si no hay, junto al momento) o None."""
     fuerza, momento = np.asarray(fuerzas[:3], dtype=float), np.asarray(fuerzas[3:], dtype=float)
     nf, nm = np.linalg.norm(fuerza), np.linalg.norm(momento)
 
-    def hasta(u):
-        return separacion(u) if callable(separacion) else separacion
+    def hasta(lado):
+        return separacion(lado) if callable(separacion) else separacion
 
     lugar = None
     if nf > minimo_fuerza:
         u = fuerza / nf
-        punta = p - u * hasta(-u)
+        punta = p - u * hasta(-u)                         # llega a la cara del lado de donde viene
         piezas.append(flecha(punta, u, largo))
         lugar = punta - u * largo * 1.05
     if nm > minimo_momento:
@@ -82,6 +142,63 @@ def flechas_en_nodo(piezas, p, fuerzas, largo, separacion=0.0, minimo_fuerza=0.0
     return lugar
 
 
+# ---------------------------------------------------------------- Dónde van (sin dibujar: se puede probar)
+def posiciones(a, b, separacion):
+    """Dónde van las flechas de una carga repartida de a a b: la primera en a, la última en b y las demás
+    parejas entre ellas, lo más cerca de `separacion` que se pueda (n ≥ 1 tramos iguales). Así se ven el
+    inicio y el final de la carga, y la cantidad de flechas depende del largo."""
+    a, b = float(a), float(b)
+    if b - a <= 1e-12:
+        return np.array([a])
+    n = max(1, int(round((b - a) / max(float(separacion), 1e-12))))
+    return np.linspace(a, b, n + 1)
+
+
+def tramos_por_signo(a, b, w1, w2):
+    """[(xa, xb, wa, wb)]: la carga lineal de w1 en a a w2 en b, partida en el cero si cambia de signo."""
+    if w1 * w2 < 0:
+        x0 = a + (b - a) * w1 / (w1 - w2)
+        return [(a, x0, w1, 0.0), (x0, b, 0.0, w2)]
+    return [(a, b, w1, w2)]
+
+
+def flechas_lineal(a, b, w1, w2, separacion):
+    """Las flechas de una carga lineal de w1 en a a w2 en b, en la coordenada x de la barra: [(x, w)] de
+    cada flecha (sin las de valor cero: en el cero no hay flecha) y los tramos de un mismo signo
+    (tramos_por_signo), cada uno con su línea de colas."""
+    xs = posiciones(a, b, separacion)
+    ws = w1 + (w2 - w1) * (xs - a) / (b - a) if b - a > 1e-12 else np.array([w1])
+    pico = max(abs(w1), abs(w2))
+    return [(float(x), float(w)) for x, w in zip(xs, ws) if abs(w) > 1e-9 * pico], tramos_por_signo(a, b, w1, w2)
+
+
+def flechas_area(esquinas, q, separacion, largo, normal=None):
+    """La rejilla de flechas de una carga de área q sobre el cuadrilátero `esquinas` (4 puntos en orden):
+    con sus cuatro esquinas y sus bordes, en nu × nv tramos parejos, lo más cerca de `separacion` que se
+    pueda. `normal` es el lado de afuera (por defecto, el de arriba: +Z en una losa). q > 0 empuja la cara:
+    las flechas llegan a ella desde afuera; q < 0 tira de ella (la succión en una pared, una losa que sube):
+    salen de la cara hacia afuera. Todas miden `largo`.
+    Devuelve (puntas, dirección, lejanos, normal): lejanos son los extremos de afuera de las flechas de las
+    cuatro esquinas, para el contorno."""
+    p = [np.asarray(e, dtype=float) for e in esquinas]
+    if normal is None:
+        normal = np.cross(p[1] - p[0], p[3] - p[0])
+        if normal[2] < 0:
+            normal = -normal
+    n = np.asarray(normal, dtype=float) / np.linalg.norm(normal)
+    nu = max(1, int(round(np.linalg.norm(p[1] - p[0]) / separacion)))
+    nv = max(1, int(round(np.linalg.norm(p[3] - p[0]) / separacion)))
+    s, t = (m.ravel()[:, None] for m in np.meshgrid(np.linspace(0, 1, nu + 1), np.linspace(0, 1, nv + 1),
+                                                     indexing="ij"))
+    sobre = (1 - s) * (1 - t) * p[0] + s * (1 - t) * p[1] + s * t * p[2] + (1 - s) * t * p[3]
+    if q >= 0:
+        puntas, direccion = sobre, -n                     # llegan a la cara desde afuera
+    else:
+        puntas, direccion = sobre + n * largo, n          # salen de la cara hacia afuera
+    return puntas, direccion, [e + n * largo for e in p], n
+
+
+# ---------------------------------------------------------------- Dibujo
 def _eje_carga(modelo, c):
     """El eje de la carga de barra como vector unitario global, sin el signo del valor."""
     v = np.zeros(3)
@@ -92,21 +209,16 @@ def _eje_carga(modelo, c):
     return np.array(r[LOCALES[c.direccion]], dtype=float)
 
 
-def _media_seccion(modelo, eid, u, seccion_real):
-    """Lo que hay del eje de la barra a la cara de su sección en la dirección u (m). 0 si las barras
-    se dibujan como líneas o la barra no tiene sección que se dibuje (rectangular o T)."""
+def _cara(modelo, eid, lado, seccion_real):
+    """Lo que hay del eje de la barra a la cara de su sección del lado `lado` (vector unitario), en m: ahí
+    llega la punta de una flecha que viene de ese lado. 0 si las barras se dibujan como líneas o la barra no
+    tiene una sección que se dibuje (rectangular o T). En una T no es lo mismo arriba que abajo: el centroide
+    no está a media altura."""
     c = seccion_dibujable(modelo, modelo.elementos[eid]) if seccion_real else None
     if c is None:
         return 0.0
     r, _t, _l = geometria(modelo, eid)
-    return float(media_hacia(c, r, u))
-
-
-def _tramos(largo_tramo, largo):
-    """Cuántas flechas lleva una carga a lo largo de su barra: una cada ui.SEPARACION_CARGA × el largo
-    de la flecha, y al menos una."""
-    separacion = max(ui.SEPARACION_CARGA * largo, 1e-9)
-    return max(1, int(round(float(largo_tramo) / separacion)))
+    return float(media_hacia(c, r, -np.asarray(lado, dtype=float)))   # media_hacia(u): la cara del lado de −u
 
 
 def _extremos(c, largo):
@@ -117,113 +229,142 @@ def _extremos(c, largo):
 
 
 class _Piezas:
-    """Lo que se junta en una malla: rellenos (triángulos), bordes (líneas), flechas y etiquetas."""
+    """Lo que se junta en las mallas: flechas (como datos, para armarlas de una vez y sin repetir), las
+    flechas ya armadas (nodos, puntuales y momentos), las líneas de las colas y las etiquetas."""
 
-    def __init__(self):
-        self.puntos, self.triangulos = [], []
-        self.bordes, self.flechas = [], []
+    def __init__(self, largo):
+        self.largo = largo                               # el largo de referencia
+        self._tol = 1e-6 * largo
+        self.puntas, self.direcciones, self.largos = [], [], []
+        self._vistas = set()
+        self.mallas = []
+        self.segmentos = []
         self.etiquetas, self.lugares = [], []
 
-    def cuadrilatero(self, p0, p1, p2, p3):
-        n = len(self.puntos)
-        self.puntos += [p0, p1, p2, p3]
-        self.triangulos += [(n, n + 1, n + 2), (n, n + 2, n + 3)]
+    def flecha(self, punta, u, largo):
+        """Una flecha (punta, dirección, largo). Si ya hay una igual en el mismo lugar, no se repite."""
+        if largo <= self._tol:
+            return
+        punta, u = np.asarray(punta, dtype=float), np.asarray(u, dtype=float)
+        clave = (tuple(np.round(punta / self._tol).astype(np.int64)), tuple(np.round(u * 1e4).astype(np.int64)),
+                 int(round(largo / self._tol)))
+        if clave in self._vistas:
+            return
+        self._vistas.add(clave)
+        self.puntas.append(punta)
+        self.direcciones.append(u)
+        self.largos.append(float(largo))
 
-    def borde(self, puntos):
-        self.bordes.append(pv.lines_from_points(np.array(puntos, dtype=float)))
+    def linea(self, *puntos):
+        """Una polilínea (la línea de las colas o un contorno)."""
+        for a, b in zip(puntos[:-1], puntos[1:]):
+            self.segmentos.append((np.asarray(a, dtype=float), np.asarray(b, dtype=float)))
 
     def etiqueta(self, texto, lugar):
         if lugar is not None:
             self.etiquetas.append(texto)
             self.lugares.append(lugar)
 
-    def relleno(self):
-        if not self.triangulos:
+    def malla(self):
+        """Todas las flechas en una malla (o None)."""
+        partes = list(self.mallas)
+        if self.puntas:
+            partes.append(malla_flechas(self.puntas, self.direcciones, self.largos, ui.CABEZA_FLECHA * self.largo))
+        partes = [m for m in partes if m is not None]
+        if not partes:
             return None
-        caras = np.hstack([[3, *t] for t in self.triangulos])
-        return pv.PolyData(np.array(self.puntos, dtype=float), caras)
+        return partes[0].merge(partes[1:]) if len(partes) > 1 else partes[0]
 
     def lineas(self):
-        return (self.bordes[0].merge(self.bordes[1:]) if len(self.bordes) > 1 else self.bordes[0]) if self.bordes else None
+        """Las líneas de las colas y los contornos en una malla (o None)."""
+        if not self.segmentos:
+            return None
+        puntos = np.array([p for s in self.segmentos for p in s], dtype=float)
+        n = len(self.segmentos)
+        celdas = np.column_stack([np.full(n, 2), np.arange(0, 2 * n, 2), np.arange(1, 2 * n, 2)]).ravel()
+        return pv.PolyData(puntos, lines=celdas)
 
 
-def _banda(p, modelo, c, pi, eje, d, largo, alto_mayor, w_mayor, seccion_real):
-    """La banda de una carga distribuida transversal a la barra (d: el eje de la carga). Devuelve dónde
-    va su etiqueta, o None."""
-    a, b, w1, w2 = _extremos(c, largo)
+def _transversal(p, modelo, c, pi, eje, d, largo_barra, w_mayor, seccion_real):
+    """Las flechas de una carga distribuida transversal a la barra (d: el eje de la carga) y la línea de sus
+    colas. Devuelve dónde va su etiqueta, o None."""
+    a, b, w1, w2 = _extremos(c, largo_barra)
     pico = max(abs(w1), abs(w2))
     if pico <= 0 or b - a <= 1e-9:
         return None
-    k = alto_mayor / w_mayor if w_mayor > 0 else 0.0
-    if pico * k < ui.MINIMO_BANDA * alto_mayor:        # una carga pequeña: toda la banda crece igual
-        k = ui.MINIMO_BANDA * alto_mayor / pico
-    tramos = [(a, b, w1, w2)]
-    if w1 * w2 < 0:                                     # cambia de signo: se parte en el cero
-        x0 = a + (b - a) * w1 / (w1 - w2)
-        tramos = [(a, x0, w1, 0.0), (x0, b, 0.0, w2)]
+    k = p.largo / w_mayor if w_mayor > 0 else 0.0      # m de flecha por unidad de carga
+    if pico * k < ui.MINIMO_FLECHA * p.largo:          # una carga pequeña: todas sus flechas crecen igual
+        k = ui.MINIMO_FLECHA * p.largo / pico
+    caras = {}
+
+    def base(x, lado):
+        """El punto de la cara del lado `lado` (+1: hacia +d; −1: hacia −d) en x."""
+        if lado not in caras:
+            caras[lado] = lado * d * _cara(modelo, c.barra, lado * d, seccion_real)
+        return pi + eje * x + caras[lado]
+
+    flechas, tramos = flechas_lineal(a, b, w1, w2, ui.SEPARACION_CARGA * p.largo)
+    for x, w in flechas:
+        lado = -np.sign(w)                              # del lado de donde viene la carga
+        p.flecha(base(x, lado), np.sign(w) * d, abs(w) * k)
     lugar, mas_alto = None, -1.0
     for xa, xb, wa, wb in tramos:
-        signo = -1.0 if wa + wb < 0 else 1.0           # sentido de la carga en el tramo, sobre d
-        hacia = -signo * d                              # la banda, del lado de donde viene la carga
-        cara = hacia * _media_seccion(modelo, c.barra, hacia, seccion_real)
-        base_a, base_b = pi + eje * xa + cara, pi + eje * xb + cara
-        tope_a, tope_b = base_a + hacia * abs(wa) * k, base_b + hacia * abs(wb) * k
-        p.cuadrilatero(base_a, base_b, tope_b, tope_a)
-        p.borde([base_a, tope_a, tope_b, base_b])
+        lado = -1.0 if wa + wb > 0 else 1.0
+        cola_a = base(xa, lado) + lado * d * abs(wa) * k
+        cola_b = base(xb, lado) + lado * d * abs(wb) * k
+        p.linea(cola_a, cola_b)
         alto = max(abs(wa), abs(wb)) * k
         if alto > mas_alto:
-            mas_alto = alto
-            lugar = (tope_a + tope_b) / 2 + hacia * alto_mayor * 0.15
+            mas_alto, lugar = alto, (cola_a + cola_b) / 2 + lado * d * p.largo * 0.15
     return lugar
 
 
-def _a_lo_largo(p, modelo, c, pi, eje, d, largo, largo_flecha, seccion_real):
-    """Una distribuida paralela a la barra (el peso propio de una columna): flechas sobre el eje, una
-    en cada tramo de [a, b]. Devuelve dónde va su etiqueta (al costado, en z local)."""
-    a, b, w1, w2 = _extremos(c, largo)
-    signo = -1.0 if (w1 + w2) < 0 else 1.0
-    u = signo * d
-    n = _tramos(b - a, largo_flecha)
-    cada = min(largo_flecha * 0.8, 0.85 * (b - a) / n)
-    for t in (np.arange(n) + 0.5) / n:
-        p.flechas.append(flecha(pi + eje * (a + (b - a) * t) + u * cada / 2, u, cada))
-    lado = geometria(modelo, c.barra)[0][2]
-    return pi + eje * (a + b) / 2 + lado * (_media_seccion(modelo, c.barra, lado, seccion_real) + largo_flecha * 0.2)
+def _a_lo_largo(p, modelo, c, pi, eje, d, largo_barra, seccion_real):
+    """Una distribuida paralela a la barra (el peso propio de una columna): flechas encadenadas, punta con
+    cola, de a hasta b, al costado de la barra (en z local, fuera de la cara con la sección real). Devuelve
+    dónde va su etiqueta."""
+    a, b, w1, w2 = _extremos(c, largo_barra)
+    if b - a <= 1e-9:
+        return None
+    u = (-1.0 if (w1 + w2) < 0 else 1.0) * d           # sentido de la carga
+    lado = np.asarray(geometria(modelo, c.barra)[0][2], dtype=float)
+    corrido = lado * (_cara(modelo, c.barra, lado, seccion_real) + SEPARACION_LADO * p.largo)
+    n = max(1, int(round((b - a) / (FRACCION_ENCADENADA * p.largo))))
+    xs = np.linspace(a, b, n + 1)
+    hacia_j = float(u @ eje) > 0                       # la carga apunta hacia el nodo j
+    for x0, x1 in zip(xs[:-1], xs[1:]):
+        p.flecha(pi + eje * (x1 if hacia_j else x0) + corrido, u, x1 - x0)
+    return pi + eje * (a + b) / 2 + corrido + lado * p.largo * 0.2
 
 
-ALTO_AREA = 0.6                        # la lámina de q mayor mide esto × el alto de la banda mayor
-
-
-def _areas(p, areas, alto_mayor):
-    """Las cargas de área: una lámina translúcida sobre cada paño, a una altura proporcional a q, con
-    sus cuatro aristas verticales hasta la losa (sin paredes: así no tapa las vigas ni sus bandas).
-    areas: [(esquinas, q)] con las 4 esquinas de arriba del paño (de cara a cara de sus vigas) y q en
-    kN/m², positiva hacia abajo."""
+def _areas(p, areas):
+    """Las cargas de área: en cada paño, la rejilla de flechas (flechas_area), el contorno de sus extremos de
+    afuera y el valor. areas: [(esquinas, q)] con las 4 esquinas de la cara del paño (de cara a cara de sus
+    vigas) y q en kN/m², positiva hacia la cara (en una losa, hacia abajo)."""
     q_mayor = max((abs(q) for _e, q in areas), default=0.0)
     if q_mayor <= 0:
         return
     for esquinas, q in areas:
         if abs(q) <= 1e-12:
             continue
-        alto = ALTO_AREA * alto_mayor * max(ui.MINIMO_BANDA, abs(q) / q_mayor)
-        abajo = [np.asarray(e, dtype=float) for e in esquinas]
-        arriba = [e + np.array([0.0, 0.0, alto]) for e in abajo]
-        p.cuadrilatero(*arriba)
-        for i in range(4):
-            p.borde([abajo[i], arriba[i]])
-        p.borde(arriba + [arriba[0]])
-        p.etiqueta(formato.cantidad(q, "carga_area"), sum(arriba) / 4 + np.array([0.0, 0.0, alto_mayor * 0.12]))
+        largo = ALTO_AREA * p.largo * max(ui.MINIMO_FLECHA, abs(q) / q_mayor)
+        puntas, direccion, lejanos, n = flechas_area(esquinas, q, ui.SEPARACION_CARGA_AREA * p.largo, largo)
+        for punta in puntas:
+            p.flecha(punta, direccion, largo)
+        p.linea(*lejanos, lejanos[0])
+        p.etiqueta(formato.cantidad(q, "carga_area"), sum(lejanos) / 4 + n * p.largo * 0.12)
 
 
 def dibujar_cargas(vista, modelo, caso, tamano, con_etiquetas=True, seccion_real=False, extra=None, areas=None,
-                   con_barras=True):
-    """Dibuja las cargas del caso. seccion_real: las barras se ven con su sección (las bandas y flechas
-    llegan a la cara).
+                   con_barras=True, filtro=None):
+    """Dibuja las cargas del caso. seccion_real: las barras se ven con su sección (las flechas llegan a la
+    cara).
     con_barras: las cargas en nodos y barras (las puestas a mano y el peso propio de las barras);
     extra: otras cargas de barra del caso (la de las losas sobre sus vigas, modelo/analisis.cargas_de_losas);
-    areas: [(esquinas, q)] las cargas de área de los paños de las losas (None o vacío: ninguna).
-    Devuelve {"cargas": flechas, "cargas_relleno", "cargas_bordes", "cargas_areas", "valores_cargas"}
-    (los que haya)."""
+    areas: [(esquinas, q)] las cargas de área de los paños de las losas (None o vacío: ninguna);
+    filtro: en una planta o una elevación, solo las de sus nodos y sus barras (planos.Filtro).
+    Devuelve {"cargas": flechas, "cargas_lineas": colas y contornos, "valores_cargas": etiquetas} (las que
+    haya)."""
     actores = {}
     largo = ui.TAMANO_CARGA * tamano
     cargas = []
@@ -231,8 +372,11 @@ def dibujar_cargas(vista, modelo, caso, tamano, con_etiquetas=True, seccion_real
         cargas = [c for c in modelo.cargas.values() if c.caso == caso]
         cargas += list(cargas_de_peso_propio(modelo, caso).values())
     cargas += list(extra or [])
+    if filtro is not None:
+        cargas = [c for c in cargas if (c.nodo in filtro.nodos if isinstance(c, CargaNodal)
+                                        else c.barra in filtro.barras)]
 
-    # La mayor distribuida transversal (las bandas se escalan con ella)
+    # La mayor distribuida transversal (sus flechas miden el largo de referencia; las demás, en proporción)
     w_mayor = 0.0
     for c in cargas:
         if isinstance(c, CargaBarra) and c.tipo in DISTRIBUIDAS:
@@ -242,19 +386,17 @@ def dibujar_cargas(vista, modelo, caso, tamano, con_etiquetas=True, seccion_real
             if abs(_eje_carga(modelo, c) @ eje) < PARALELA:
                 w_mayor = max(w_mayor, max(abs(x) for x in _extremos(c, np.linalg.norm(pj - pi))[2:]))
 
-    p = _Piezas()
-    areas_piezas = _Piezas()
+    p = _Piezas(largo)
     for c in cargas:
         if isinstance(c, CargaNodal):
             q = np.asarray(modelo.nodos[c.nodo].coords, dtype=float)
             barras = modelo.elementos_conectados(c.nodo) if seccion_real else []
 
-            def cara(u, barras=barras):
-                """Del nodo a la cara del concreto (el nudo o la sección de sus barras) hacia u."""
-                return max((_media_seccion(modelo, eid, u, True) for eid in barras), default=0.0)
+            def cara(lado, barras=barras):
+                """Del nodo a la cara del concreto (la sección de sus barras) del lado `lado`."""
+                return max((_cara(modelo, eid, lado, True) for eid in barras), default=0.0)
 
-            lugar = flechas_en_nodo(p.flechas, q, c.fuerzas, largo, cara)
-            p.etiqueta(texto_carga(c), lugar)
+            p.etiqueta(texto_carga(c), flechas_en_nodo(p.mallas, q, c.fuerzas, largo, cara))
             continue
         if not isinstance(c, CargaBarra) or (c.valor == 0 and (c.tipo != "trapezoidal" or c.valor2 == 0)):
             continue
@@ -266,48 +408,35 @@ def dibujar_cargas(vista, modelo, caso, tamano, con_etiquetas=True, seccion_real
         d = _eje_carga(modelo, c)
         if c.tipo in DISTRIBUIDAS:
             if abs(d @ eje) < PARALELA:
-                lugar = _banda(p, modelo, c, pi, eje, d, largo_barra, largo, w_mayor, seccion_real)
-                p.etiqueta(valor_carga(c), lugar)
+                lugar = _transversal(p, modelo, c, pi, eje, d, largo_barra, w_mayor, seccion_real)
             else:
-                p.etiqueta(valor_carga(c), _a_lo_largo(p, modelo, c, pi, eje, d, largo_barra, largo, seccion_real))
+                lugar = _a_lo_largo(p, modelo, c, pi, eje, d, largo_barra, seccion_real)
+            p.etiqueta(valor_carga(c, hasta="a"), lugar)
             continue
         u = d * np.sign(c.valor)
         if c.tipo == "puntual":
-            q = pi + eje * c.a - u * _media_seccion(modelo, c.barra, -u, seccion_real)
-            p.flechas.append(flecha(q, u, largo))
-            p.etiqueta(texto_carga(c), q - u * largo * 1.05)
+            punta = pi + eje * c.a - u * _cara(modelo, c.barra, -u, seccion_real)
+            p.mallas.append(flecha(punta, u, largo))
+            p.etiqueta(texto_carga(c), punta - u * largo * 1.05)
         else:
-            q = pi + eje * c.a
-            p.flechas.append(flecha_doble(q, u, largo))
-            p.etiqueta(texto_carga(c), q + u * largo * 1.05)
+            origen = pi + eje * c.a + u * _cara(modelo, c.barra, u, seccion_real)
+            p.mallas.append(flecha_doble(origen, u, largo))
+            p.etiqueta(texto_carga(c), origen + u * largo * 1.05)
     if areas:
-        _areas(areas_piezas, areas, largo)
+        _areas(p, areas)
 
-    comunes = dict(pickable=False, reset_camera=False, render=False)
-    relleno = p.relleno()
-    if relleno is not None:
-        actores["cargas_relleno"] = vista.add_mesh(relleno, color=colores.CARGA, opacity=ui.OPACIDAD_CARGA,
-                                                   lighting=False, name="cargas_relleno", **comunes)
-    relleno_areas = areas_piezas.relleno()
-    if relleno_areas is not None:
-        actores["cargas_areas"] = vista.add_mesh(relleno_areas, color=colores.CARGA,
-                                                 opacity=ui.OPACIDAD_CARGA * 0.6, lighting=False,
-                                                 name="cargas_areas", **comunes)
-    lineas = [x for x in (p.lineas(), areas_piezas.lineas()) if x is not None]
-    if lineas:
-        malla = lineas[0].merge(lineas[1:]) if len(lineas) > 1 else lineas[0]
-        actores["cargas_bordes"] = vista.add_mesh(malla, color=colores.CARGA, opacity=ui.OPACIDAD_FLECHA_CARGA,
-                                                  line_width=1.5, name="cargas_bordes", **comunes)
-    if p.flechas:
-        malla = p.flechas[0].merge(p.flechas[1:]) if len(p.flechas) > 1 else p.flechas[0]
-        actores["cargas"] = vista.add_mesh(malla, color=colores.CARGA, opacity=ui.OPACIDAD_FLECHA_CARGA,
-                                           name="cargas", **comunes)
+    comunes = dict(color=colores.CARGA, opacity=ui.OPACIDAD_FLECHA_CARGA, line_width=ui.GROSOR_FLECHA,
+                   lighting=False, pickable=False, reset_camera=False, render=False)
+    malla = p.malla()
+    if malla is not None:
+        actores["cargas"] = vista.add_mesh(malla, name="cargas", **comunes)
+    lineas = p.lineas()
+    if lineas is not None:
+        actores["cargas_lineas"] = vista.add_mesh(lineas, name="cargas_lineas", **comunes)
     for actor in actores.values():
         actor.SetUseBounds(False)
-    etiquetas = p.etiquetas + areas_piezas.etiquetas
-    if con_etiquetas and etiquetas:
+    if con_etiquetas and p.etiquetas:
         actores["valores_cargas"] = vista.add_point_labels(
-            np.array(p.lugares + areas_piezas.lugares), etiquetas, font_size=ui.TAMANO_LETRA - 3,
-            text_color=colores.CARGA, shape=None, show_points=False, always_visible=True, name="valores_cargas",
-            reset_camera=False)
+            np.array(p.lugares), p.etiquetas, font_size=ui.TAMANO_LETRA - 3, text_color=colores.CARGA, shape=None,
+            show_points=False, always_visible=True, name="valores_cargas", reset_camera=False)
     return actores

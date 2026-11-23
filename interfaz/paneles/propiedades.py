@@ -190,20 +190,25 @@ class PanelApoyo(QWidget):
         self.cambiado.emit(tipo)
 
 
+SIN_SECCION = 0                               # la opción "Sin sección" (los IDs de las secciones empiezan en 1)
+
+
 class PanelAsignar(QWidget):
     """Herramienta Asignar sección: qué sección se asigna (con su dibujo y su material).
 
     Cada clic sobre una barra le asigna esta sección y, con ella, su material. Las secciones se
-    crean, editan y eliminan en Definir → Secciones."""
-    cambiado = Signal(object)                  # ID de la sección elegida
+    crean, editan y eliminan en Definir → Secciones. La herramienta Elemento usa otro igual, con su
+    propio texto y la opción "Sin sección" al final (sin_seccion=True): la sección de las barras nuevas."""
+    cambiado = Signal(object)                  # ID de la sección elegida (SIN_SECCION: sin sección)
     definir = Signal()                         # pedir la ventana de Secciones
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, indicacion=None, sin_seccion=False):
         super().__init__(parent)
+        self._sin_seccion = sin_seccion
         diseno = QVBoxLayout(self)
         diseno.setContentsMargins(0, 0, 0, 0)
-        indicacion = QLabel("Elige la sección y haz clic sobre cada barra que la lleva "
-                            "(se asigna también su material):")
+        indicacion = QLabel(indicacion or "Elige la sección y haz clic sobre cada barra que la lleva "
+                                          "(se asigna también su material):")
         indicacion.setWordWrap(True)
         diseno.addWidget(indicacion)
         self.lista = Lista()
@@ -234,10 +239,14 @@ class PanelAsignar(QWidget):
         self.lista.clear()
         for s, sec in modelo.secciones.items():
             self.lista.addItem(textos.nombre(sec, modelo), s)
+        if self._sin_seccion:
+            self.lista.addItem("Sin sección", SIN_SECCION)
+            self.lista.setItemData(self.lista.count() - 1, "La barra nace sin material ni sección (se ve en un gris "
+                                                           "más claro): se asignan después", Qt.ToolTipRole)
         self.lista.setCurrentIndex(max(0, self.lista.findData(sid)))
         self.lista.blockSignals(False)
         hay = bool(modelo.secciones)
-        self.lista.setVisible(hay)
+        self.lista.setVisible(hay or self._sin_seccion)
         self.vacio.setVisible(not hay)
         self._dibujar()
 
@@ -437,6 +446,9 @@ class PanelPropiedades(QWidget):
             fila.addWidget(boton)
         self.panel_apoyo = PanelApoyo()
         self.panel_asignar = PanelAsignar()
+        self.panel_elemento = PanelAsignar(
+            indicacion="Las barras nuevas llevan esta sección (y su material). Clic en el punto inicial y en el "
+                       "final, o escribe sus coordenadas en la barra de comandos:", sin_seccion=True)
         self.panel_carga_nodo = PanelCargaNodo()
         self.panel_carga_barra = PanelCargaBarra()
         self.panel_losa = PanelLosa()
@@ -444,8 +456,8 @@ class PanelPropiedades(QWidget):
         diseno.addWidget(self.titulo)
         diseno.addWidget(self.dibujo)
         diseno.addWidget(self.arbol, 1)
-        for panel in (self.panel_apoyo, self.panel_asignar, self.panel_carga_nodo, self.panel_carga_barra,
-                      self.panel_losa, self.edicion):
+        for panel in (self.panel_apoyo, self.panel_asignar, self.panel_elemento, self.panel_carga_nodo,
+                      self.panel_carga_barra, self.panel_losa, self.edicion):
             diseno.addWidget(panel, 1)
         diseno.addWidget(self.botones)
         self._sid = None
@@ -457,7 +469,7 @@ class PanelPropiedades(QWidget):
     # ---------- Estados ----------
     def _vaciar(self):
         """Todo oculto: lo que se va a mostrar se vuelve a encender."""
-        for w in (self.titulo, self.dibujo, self.arbol, self.panel_apoyo, self.panel_asignar,
+        for w in (self.titulo, self.dibujo, self.arbol, self.panel_apoyo, self.panel_asignar, self.panel_elemento,
                   self.panel_carga_nodo, self.panel_carga_barra, self.panel_losa, self.edicion, self.botones):
             w.hide()
         self.arbol.clear()
@@ -486,6 +498,14 @@ class PanelPropiedades(QWidget):
         self.titulo.show()
         self.panel_asignar.poner(modelo, sid)
         self.panel_asignar.show()
+
+    def mostrar_panel_elemento(self, modelo, sid):
+        """Lo usa la herramienta Elemento: la sección de las barras nuevas."""
+        self._vaciar()
+        self.titulo.setText("Agregar elemento")
+        self.titulo.show()
+        self.panel_elemento.poner(modelo, sid)
+        self.panel_elemento.show()
 
     def mostrar_panel_carga(self, tipo, nombre_caso):
         """Lo usan las herramientas de carga: el panel con los valores ("nodo" o "barra")."""
@@ -1023,6 +1043,7 @@ class Propiedades(QDockWidget):
         self.ver_diagrama, self.asignar_seccion, self.editar_seccion = p.ver_diagrama, p.asignar_seccion, p.editar_seccion
         self.guardar_definicion, self.cancelar_definicion = p.guardar_definicion, p.cancelar_definicion
         self.arbol, self.panel_apoyo, self.panel_asignar, self.titulo = p.arbol, p.panel_apoyo, p.panel_asignar, p.titulo
+        self.panel_elemento = p.panel_elemento
         self.panel_losa, self.losa_editada, self.pano_editado = p.panel_losa, p.losa_editada, p.pano_editado
         self.vigueta_editada = self.comprobaciones.vigueta_editada
         p.formulario_abierto.connect(lambda: self._poner_columna(None))
@@ -1049,6 +1070,11 @@ class Propiedades(QDockWidget):
 
     def mostrar_panel_asignar(self, modelo, sid):
         self.panel.mostrar_panel_asignar(modelo, sid)
+        self._losa = None
+        self._poner_columna(None)
+
+    def mostrar_panel_elemento(self, modelo, sid):
+        self.panel.mostrar_panel_elemento(modelo, sid)
         self._losa = None
         self._poner_columna(None)
 

@@ -50,14 +50,26 @@ def factor_deformada(mayor, tamano):
     return ui.FACTOR_DEFORMADA
 
 
-def dibujar_deformada(vista, modelo, rc, tamano, componente="deformada"):
+def _barras(modelo, filtro, con_contexto=False):
+    """Las barras que se dibujan: todas, o en una planta o una elevación las de ese plano (y, si se pide, las
+    columnas de contexto)."""
+    if filtro is None:
+        return list(modelo.elementos)
+    elegidas = filtro.dibujadas() if con_contexto else filtro.barras
+    return [eid for eid in modelo.elementos if eid in elegidas]
+
+
+def dibujar_deformada(vista, modelo, rc, tamano, componente="deformada", filtro=None):
     """Barras deformadas y nodos desplazados. Devuelve ({"deformada": actor}, factor usado);
     sin desplazamientos, ({}, None).
 
     componente: "deformada" (completa) o "Dx", "Dy", "Dz": solo esa componente global. Si esa
     componente es cero (frente al desplazamiento mayor del modelo) no se dibuja nada: la escala
-    automática amplificaría el ruido numérico hasta que pareciera una deformada."""
-    curvas = [deformada_de(modelo, rc, eid) for eid in modelo.elementos]
+    automática amplificaría el ruido numérico hasta que pareciera una deformada.
+    filtro: en una planta o una elevación, las barras de ese plano y las columnas de contexto."""
+    curvas = [deformada_de(modelo, rc, eid) for eid in _barras(modelo, filtro, con_contexto=True)]
+    if not curvas:
+        return {}, None
     total = max((np.abs(u).max() for _p, u in curvas), default=0.0)
     columna = DEFORMADAS[componente]
     if columna is not None:
@@ -76,24 +88,27 @@ def dibujar_deformada(vista, modelo, rc, tamano, componente="deformada"):
     return {"deformada": actor}, escala
 
 
-def dibujar_diagrama(vista, modelo, rc, componente, tamano, con_valores=True):
-    """Diagrama de `componente` ("N", "Vy", "Vz", "T", "My" o "Mz") en todas las barras. Devuelve
-    (actores, escala): la escala (m de dibujo por unidad de fuerza) sirve para el corte del panel
-    Diagrama; 0 si no hay nada que dibujar."""
+def dibujar_diagrama(vista, modelo, rc, componente, tamano, con_valores=True, filtro=None):
+    """Diagrama de `componente` ("N", "Vy", "Vz", "T", "My" o "Mz") en todas las barras (en una planta o
+    una elevación, en las de ese plano: filtro). Devuelve (actores, escala): la escala (m de dibujo por
+    unidad de fuerza) sirve para el corte del panel Diagrama; 0 si no hay nada que dibujar."""
     series = {}
-    for eid in modelo.elementos:
+    for eid in _barras(modelo, filtro):
         d = fuerzas_en(modelo, rc, eid)
         series[eid] = [(d["x"], d[componente])]
     return _dibujar_series(vista, modelo, series, componente, tamano, con_valores)
 
 
-def dibujar_envolvente(vista, modelo, env, componente, tamano, con_valores=True):
+def dibujar_envolvente(vista, modelo, env, componente, tamano, con_valores=True, filtro=None):
     """Envolvente de `componente`: en cada barra, la curva de los máximos y la de los mínimos entre
     todas las combinaciones, cada una rellena como un diagrama (positivo y negativo con sus colores).
     Con las etiquetas, el máximo de los máximos y el mínimo de los mínimos de cada barra. Devuelve
-    (actores, escala), como dibujar_diagrama."""
+    (actores, escala), como dibujar_diagrama. filtro: como en dibujar_diagrama."""
     series = {}
+    elegidas = set(_barras(modelo, filtro))
     for eid, d in env.barras.items():
+        if eid not in elegidas:
+            continue
         maximo, minimo, _imax, _imin = d[componente]
         series[eid] = [(d["x"], maximo), (d["x"], minimo)]
     return _dibujar_series(vista, modelo, series, componente, tamano, con_valores)
@@ -170,10 +185,12 @@ def _dibujar_series(vista, modelo, series, componente, tamano, con_valores):
     return actores, escala
 
 
-def dibujar_reacciones(vista, modelo, rc, tamano, con_valores=True):
-    """Reacciones de los apoyos para los resultados rc (de un caso o de una combinación).
-    Devuelve {"reacciones": actor, "valores_reacciones": actor} (si hay)."""
-    reacciones = {nid: np.asarray(r, dtype=float) for nid, r in rc.res.reacciones.items() if nid in modelo.nodos}
+def dibujar_reacciones(vista, modelo, rc, tamano, con_valores=True, filtro=None):
+    """Reacciones de los apoyos para los resultados rc (de un caso o de una combinación); en una planta o
+    una elevación, las de sus nodos (filtro). Devuelve {"reacciones": actor, "valores_reacciones": actor}
+    (si hay)."""
+    reacciones = {nid: np.asarray(r, dtype=float) for nid, r in rc.res.reacciones.items()
+                  if nid in modelo.nodos and (filtro is None or nid in filtro.nodos)}
     if not reacciones:
         return {}
     largo = ui.TAMANO_CARGA * tamano
@@ -194,8 +211,9 @@ def dibujar_reacciones(vista, modelo, rc, tamano, con_valores=True):
     if not piezas:
         return {}
     malla = piezas[0].merge(piezas[1:]) if len(piezas) > 1 else piezas[0]
-    actores = {"reacciones": vista.add_mesh(malla, color=colores.REACCION, pickable=False, reset_camera=False,
-                                            name="reacciones", render=False)}
+    actores = {"reacciones": vista.add_mesh(malla, color=colores.REACCION, line_width=ui.GROSOR_FLECHA,
+                                            lighting=False, pickable=False, reset_camera=False, name="reacciones",
+                                            render=False)}
     actores["reacciones"].SetUseBounds(False)
     if con_valores and etiquetas:
         actores["valores_reacciones"] = vista.add_point_labels(

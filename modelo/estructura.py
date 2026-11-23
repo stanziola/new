@@ -35,6 +35,7 @@ Tipos de carga:
 import math
 from dataclasses import dataclass, field
 from calculo.tolerancias import TOL_LONGITUD, TOL_RELATIVA
+from modelo.ejes import Ejes
 
 FY_DEFECTO = 60 * 6894.757293168361      # 60 ksi en kN/m² (acero Grado 60)
 
@@ -189,6 +190,7 @@ class Modelo:
         # Pórticos especiales (SMF), lo usual en Panamá (CDS D): cuantía de columnas ≤ 6 % (ACI §18.7.4.1)
         self.portico_especial = True
         self.losas = {}        # id -> Losa (modelo/losas.py): losas de viguetas, con sus paños
+        self.ejes = Ejes()     # ejes en X e Y y niveles (modelo/ejes.py), como los de ETABS
         self._sig_id = {"nodo": 1, "elem": 1, "mat": 1, "sec": 1, "caso": 4, "carga": 1, "combo": 1,
                         "losa": 1, "pano": 1}
 

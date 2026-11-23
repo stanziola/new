@@ -8,12 +8,13 @@ UNIDAD_CARGA = {"uniforme": "carga_lineal", "puntual": "fuerza", "momento": "mom
 DIRECCION = {"X": "X global", "Y": "Y global", "Z": "Z global", "x": "x local", "y": "y local", "z": "z local"}
 
 
-def valor_carga(c):
+def valor_carga(c, hasta="→"):
     """El valor de una carga en barra con su unidad: "-15.00 kN/m"; la trapezoidal, "-8.00 → -15.00 kN/m"
-    (o uno solo si los dos son iguales: una uniforme parcial)."""
+    (o uno solo si los dos son iguales: una uniforme parcial). En el dibujo 3D va `hasta`="a" ("-8.00 a
+    -15.00 kN/m"): la letra de VTK no tiene la flecha."""
     unidad = UNIDAD_CARGA[c.tipo]
     if c.tipo == "trapezoidal" and c.valor2 != c.valor:
-        return f"{formato.cantidad(c.valor, unidad, False)} → {formato.cantidad(c.valor2, unidad)}"
+        return f"{formato.cantidad(c.valor, unidad, False)} {hasta} {formato.cantidad(c.valor2, unidad)}"
     return formato.cantidad(c.valor, unidad)
 
 

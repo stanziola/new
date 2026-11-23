@@ -314,28 +314,32 @@ def acero_longitudinal(modelo, barras, cortes=None):
     return tubos[0].merge(tubos[1:]) if len(tubos) > 1 else tubos[0]
 
 
-def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, cortes=None):
+def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, cortes=None, filtro=None):
     """Dibuja barras, nodos, apoyos y números de nodo. Devuelve un ModeloDibujado.
 
     Con seccion_real, las barras con sección rectangular se dibujan como cajas de b × h, con un
     bloque en cada nudo, y con la opacidad dada (1 = opaco), con el acero longitudinal adentro (se
     ve al bajar la opacidad: la ventana la cambia sin volver a dibujar).
     losas: {ID de losa: resumen} de las losas que se dibujan (None: ninguna; solo al editar).
-    cortes: tramos del acero de arriba de las T (acero_longitudinal), en la vista de una vigueta."""
+    cortes: tramos del acero de arriba de las T (acero_longitudinal), en la vista de una vigueta.
+    filtro: en una planta o una elevación, lo que se ve ahí (planos.Filtro): sus barras (y las columnas
+    de contexto), sus nodos con sus apoyos y sus paños; None (en 3D), todo."""
     d = ModeloDibujado()
     if not modelo.nodos:
         return d
     if losas:
-        _dibujar_losas(vista, d, modelo, losas, seccion_real, opacidad)
+        _dibujar_losas(vista, d, modelo, losas, seccion_real, opacidad, filtro.panos if filtro is not None else None)
 
     idx = indices_nodos(modelo)                       # ID de nodo -> 0, 1, 2...
     ids = list(idx)
     puntos = np.array([modelo.nodos[nid].coords for nid in ids], dtype=float)
+    dibujadas = filtro.dibujadas() if filtro is not None else set(modelo.elementos)
+    visibles = [nid for nid in ids if filtro is None or nid in filtro.nodos]
 
     # Barras con sección real: una caja por barra (recortada en sus nudos) y un bloque por nudo,
     # todo en una malla
     con_caja = {eid: c for eid, el in modelo.elementos.items()
-                if seccion_real and (c := seccion_dibujable(modelo, el)) is not None}
+                if eid in dibujadas and seccion_real and (c := seccion_dibujable(modelo, el)) is not None}
     if con_caja:
         # Las T (vigas y viguetas) no entran a los nudos: llegan hasta el nodo, y una vigueta en
         # línea se ve continua. Su centroide no está a media altura, así que el bloque no calzaría.
@@ -367,7 +371,7 @@ def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, c
                                                 reset_camera=False, name="acero", render=False)
 
     # Barras como línea (las que no tienen caja); las sin material o sección, en un gris más claro
-    lineales = [(eid, el) for eid, el in modelo.elementos.items() if eid not in con_caja]
+    lineales = [(eid, el) for eid, el in modelo.elementos.items() if eid not in con_caja and eid in dibujadas]
     if lineales:
         lineas, base = [], []
         for k, (eid, el) in enumerate(lineales):
@@ -381,18 +385,19 @@ def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, c
         d.mallas["barras"] = malla
         d.actores["barras"] = _agregar(vista, "barras", malla, por_celda=True, linea=ui.GROSOR_BARRA)
 
-    # Nodos
-    malla = pv.PolyData(puntos)
-    d.base["nodos"] = _rgb(colores.ELEMENTO, len(ids))
-    malla.point_data["color"] = d.base["nodos"].copy()
-    d.indice_nodo = {nid: i for i, nid in enumerate(ids)}
-    d.mallas["nodos"] = malla
-    d.actores["nodos"] = _agregar(vista, "nodos", malla, por_celda=False, punto=ui.TAMANO_NODO)
+    # Nodos (los que se ven: en una planta o una elevación, los de ese plano)
+    if visibles:
+        malla = pv.PolyData(puntos[[idx[nid] for nid in visibles]])
+        d.base["nodos"] = _rgb(colores.ELEMENTO, len(visibles))
+        malla.point_data["color"] = d.base["nodos"].copy()
+        d.indice_nodo = {nid: i for i, nid in enumerate(visibles)}
+        d.mallas["nodos"] = malla
+        d.actores["nodos"] = _agregar(vista, "nodos", malla, por_celda=False, punto=ui.TAMANO_NODO)
 
-    tamano = np.ptp(puntos, axis=0).max() or 1.0      # tamaño del modelo
+    tamano = np.ptp(puntos, axis=0).max() or 1.0      # tamaño del modelo (todo: así no cambia entre vistas)
 
     # Apoyos: un cono o una placa por nodo con algún GDL restringido, del mismo gris
-    apoyos = [nid for nid in ids if any(modelo.nodos[nid].apoyo)]
+    apoyos = [nid for nid in visibles if any(modelo.nodos[nid].apoyo)]
     if apoyos:
         formas, inicio = [], 0
         for nid in apoyos:
@@ -408,27 +413,31 @@ def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, c
         d.actores["apoyos"] = _agregar(vista, "apoyos", malla, por_celda=True)
 
     # Número de cada nodo, un poco arriba del punto
-    arriba = puntos + [0, 0, ui.SEPARACION_ETIQUETA * tamano]
-    d.actores["etiquetas"] = vista.add_point_labels(
-        arriba, [str(nid) for nid in ids], font_size=ui.TAMANO_LETRA,
-        text_color=colores.ETIQUETA, shape=None, show_points=False, always_visible=True,
-        name="etiquetas", reset_camera=False)
-    # Número de cada barra, en su punto medio (Etiquetas → Números de barra)
-    if modelo.elementos:
-        medios = np.array([(np.asarray(modelo.nodos[el.ni].coords) + np.asarray(modelo.nodos[el.nj].coords)) / 2
-                           for el in modelo.elementos.values()], dtype=float)
+    if visibles:
+        arriba = puntos[[idx[nid] for nid in visibles]] + [0, 0, ui.SEPARACION_ETIQUETA * tamano]
+        d.actores["etiquetas"] = vista.add_point_labels(
+            arriba, [str(nid) for nid in visibles], font_size=ui.TAMANO_LETRA,
+            text_color=colores.ETIQUETA, shape=None, show_points=False, always_visible=True,
+            name="etiquetas", reset_camera=False)
+    # Número de cada barra, en su punto medio (Etiquetas → Números de barra): las que se eligen
+    numeradas = [eid for eid in modelo.elementos if filtro is None or eid in filtro.barras]
+    if numeradas:
+        medios = np.array([(np.asarray(modelo.nodos[modelo.elementos[eid].ni].coords)
+                            + np.asarray(modelo.nodos[modelo.elementos[eid].nj].coords)) / 2 for eid in numeradas],
+                          dtype=float)
         d.actores["numeros_barras"] = vista.add_point_labels(
-            medios, [f"[{eid}]" for eid in modelo.elementos], font_size=ui.TAMANO_LETRA - 2,
+            medios, [f"[{eid}]" for eid in numeradas], font_size=ui.TAMANO_LETRA - 2,
             text_color=colores.ETIQUETA, shape=None, show_points=False, always_visible=True,
             name="numeros_barras", reset_camera=False)
     return d
 
 
-def _dibujar_losas(vista, d, modelo, resumenes, seccion_real, opacidad):
+def _dibujar_losas(vista, d, modelo, resumenes, seccion_real, opacidad, panos=None):
     """Las losas de viguetas (interfaz/vista3d/losas.py): su concreto en la malla "losas" (cada paño con
-    sus celdas, para pintarlo y elegirlo) y, con la sección real, su acero."""
+    sus celdas, para pintarlo y elegirlo) y, con la sección real, su acero. panos: solo esos (en una
+    planta, los de su nivel); None, todos."""
     from interfaz.vista3d.losas import OPACIDAD_SIN_SECCION, colores_base, malla_acero, mallas_losas
-    concreto, acero, esquinas = mallas_losas(modelo, resumenes, seccion_real)
+    concreto, acero, esquinas = mallas_losas(modelo, resumenes, seccion_real, panos)
     if not concreto:
         return
     inicio = 0
@@ -481,28 +490,88 @@ def dibujar_ejes_locales(vista, modelo, eid, tamano, seccion_real=False):
     return actores
 
 
-def dibujar_rejilla(vista, rejilla, cuenta_para_camara=False):
-    """Dibuja la rejilla 3D (ver rejilla.geometria_rejilla) y devuelve su actor.
+EXTENSION_EJES = 0.08              # las líneas de los ejes pasan del último eje esto × la planta (al menos 0.5 m)
 
-    - En cada nivel z, la planta: líneas paralelas a X (una por cada y) y a Y (una por cada x).
-    - Cada planta queda un poco debajo de su nivel (0.1 % del tamaño del modelo), para que no se
-      pise con las vigas que están justo en ese nivel.
-    - Normalmente no cuenta para el encuadre ni para el zoom (SetUseBounds(False)): la vista se
-      ajusta al modelo, no a la rejilla. Con el modelo vacío sí cuenta, para que se vea.
-    """
-    xs, ys = rejilla.xs, rejilla.ys
-    segmentos = []
-    for z in rejilla.zs - 0.001 * rejilla.escala:
-        segmentos += [((xs[0], y, z), (xs[-1], y, z)) for y in ys]     # paralelas a X
-        segmentos += [((x, ys[0], z), (x, ys[-1], z)) for x in xs]     # paralelas a Y
+
+def _extremos(valores):
+    return (float(valores.min()), float(valores.max())) if len(valores) else (0.0, 0.0)
+
+
+def dibujar_rejilla(vista, rejilla, cuenta_para_camara=False, plano=None):
+    """Dibuja los ejes y niveles del modelo (rejilla.geometria_rejilla), como en ETABS. Devuelve
+    {"rejilla": las líneas, "rejilla_burbujas": los nombres de los ejes, "rejilla_niveles": los de los
+    niveles} (los que haya; nada si el modelo no tiene ejes).
+
+    - 3D: en cada nivel, la planta de los ejes: los de X (líneas paralelas a Y, en su x) y los de Y
+      (paralelas a X, en su y), un poco más largas que el último eje del otro lado (EXTENSION_EJES). En el
+      nivel más bajo, la burbuja de cada eje (su nombre en un recuadro redondeado gris) en las dos puntas de
+      su línea, para que se lea desde cualquier lado; y el nombre de cada nivel en una esquina de su planta.
+    - Planta de un nivel: solo la planta de ese nivel, con las burbujas en las dos puntas.
+    - Elevación de un eje: las líneas de los ejes que lo cruzan (verticales, con sus burbujas arriba y abajo)
+      y las de los niveles (horizontales, con su nombre a la derecha).
+    Las líneas quedan un poco detrás de su plano (0.1 % del tamaño del modelo), para no pisarse con las
+    barras. Normalmente no cuentan para el encuadre ni para el zoom (SetUseBounds(False)): la vista se ajusta
+    al modelo, no a los ejes. Con el modelo vacío (o un plano sin barras) sí cuentan, para que se vean."""
+    xs, ys, zs = rejilla.xs, rejilla.ys, rejilla.zs
+    if not len(xs) and not len(ys):
+        return {}
+    nombres_z = rejilla.nombres_z
+    if not len(zs):                                    # sin niveles: la planta va en la base
+        zs, nombres_z = np.array([rejilla.base]), ()
+    (x0, x1), (y0, y1), (z0, z1) = _extremos(xs), _extremos(ys), _extremos(zs)
+    ext = max(0.5, EXTENSION_EJES * max(x1 - x0, y1 - y0, 1.0))
+    atras = 0.001 * rejilla.escala
+    segmentos, burbujas, nombres, niveles = [], [], [], []
+    if plano is None or plano.tipo != "elevacion":
+        planta = zs if plano is None else np.array([plano.valor])
+        for z in planta - atras:
+            segmentos += [((x, y0 - ext, z), (x, y1 + ext, z)) for x in xs]     # ejes en X: paralelos a Y
+            segmentos += [((x0 - ext, y, z), (x1 + ext, y, z)) for y in ys]     # ejes en Y: paralelos a X
+        zb = float(planta.min())
+        burbujas = ([(x, y0 - ext, zb) for x in xs] + [(x, y1 + ext, zb) for x in xs]
+                    + [(x0 - ext, y, zb) for y in ys] + [(x1 + ext, y, zb) for y in ys])
+        nombres = list(rejilla.nombres_x) * 2 + list(rejilla.nombres_y) * 2
+        if plano is None and len(nombres_z) == len(zs):
+            niveles = [((x1 + ext, y0 - ext, z), nombre) for z, nombre in zip(zs, nombres_z)]
+    else:
+        # El eje que se mira es una recta en planta; lo que lo cruza son los ejes del otro lado
+        otros, nombres_otros = (ys, rejilla.nombres_y) if plano.eje == 0 else (xs, rejilla.nombres_x)
+        h0, h1 = _extremos(otros)
+
+        def punto(h, z):
+            p = np.zeros(3)
+            p[1 - plano.eje] = h                       # eje en X: h es y; eje en Y: h es x
+            p[plano.eje] = plano.valor - atras * (1 if plano.eje == 0 else -1)   # detrás, visto desde +X o −Y
+            p[2] = z
+            return tuple(p)
+
+        segmentos = [(punto(h, z0 - ext), punto(h, z1 + ext)) for h in otros]
+        segmentos += [(punto(h0 - ext, z), punto(h1 + ext, z)) for z in zs]
+        burbujas = [punto(h, z0 - ext) for h in otros] + [punto(h, z1 + ext) for h in otros]
+        nombres = list(nombres_otros) * 2
+        if len(nombres_z) == len(zs):
+            niveles = [(punto(h1 + ext, z), nombre) for z, nombre in zip(zs, nombres_z)]
+    if not segmentos:
+        return {}
     pts = np.array([p for segmento in segmentos for p in segmento], dtype=float)
     n = len(segmentos)
     lineas = np.column_stack([np.full(n, 2), np.arange(0, 2 * n, 2), np.arange(1, 2 * n, 2)]).ravel()
-    actor = vista.add_mesh(pv.PolyData(pts, lines=lineas), color=colores.REJILLA,
-                           line_width=ui.GROSOR_REJILLA, lighting=False, pickable=False,
-                           reset_camera=False, name="rejilla")
-    actor.SetUseBounds(cuenta_para_camara)
-    return actor
+    actores = {"rejilla": vista.add_mesh(pv.PolyData(pts, lines=lineas), color=colores.REJILLA,
+                                         line_width=ui.GROSOR_REJILLA, lighting=False, pickable=False,
+                                         reset_camera=False, name="rejilla", render=False)}
+    actores["rejilla"].SetUseBounds(cuenta_para_camara)
+    if burbujas and len(nombres) == len(burbujas):
+        actores["rejilla_burbujas"] = vista.add_point_labels(
+            np.array(burbujas, dtype=float), nombres, font_size=ui.TAMANO_LETRA - 1, text_color=colores.ETIQUETA,
+            shape="rounded_rect", shape_color=colores.BURBUJA_EJE, margin=4, show_points=False,
+            always_visible=True, name="rejilla_burbujas", reset_camera=False, render=False)
+    if niveles:
+        actores["rejilla_niveles"] = vista.add_point_labels(
+            np.array([p for p, _n in niveles], dtype=float), [nombre for _p, nombre in niveles],
+            font_size=ui.TAMANO_LETRA - 3, text_color=colores.ETIQUETA, shape=None, bold=False, show_points=False,
+            always_visible=True, justification_horizontal="left", name="rejilla_niveles", reset_camera=False,
+            render=False)
+    return actores
 
 
 class Previsualizacion:

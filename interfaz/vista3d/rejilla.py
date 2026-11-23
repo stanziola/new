@@ -1,8 +1,8 @@
-"""Rejilla 3D, dónde cae el puntero, el snap y las coordenadas escritas.
+"""Rejilla 3D (los ejes y niveles del modelo), dónde cae el puntero, el snap y las coordenadas escritas.
 
-La rejilla es 3D, como la de ETABS: en cada nivel Z se repite la planta, con líneas paralelas a X
-y a Y. Empieza en el origen: en cada eje hay N líneas separadas su distancia (X, Y y Z por
-separado), de 0 a (N - 1)·d.
+La rejilla son los ejes del modelo (modelo/ejes.py), como en ETABS: en cada nivel se repite la planta de
+los ejes en X (líneas paralelas a Y) y en Y (paralelas a X). Sus cruces son los puntos del snap. Un
+modelo sin ejes (un sistema de vigueta) no tiene rejilla.
 
 Dónde cae el puntero (candidato), en este orden:
 1. con snap, el nodo más cercano en pantalla;
@@ -18,6 +18,7 @@ import numpy as np
 
 from configuracion import formato, unidades
 from configuracion import interfaz as ui
+from interfaz.vista3d.planos import COORDENADAS, Plano, punto_en_plano
 from interfaz.vista3d.seleccion import nodo_cercano, proyectar
 
 NOMBRE_EJE = "XYZ"
@@ -25,46 +26,58 @@ NOMBRE_EJE = "XYZ"
 
 @dataclass
 class Rejilla:
-    xs: np.ndarray           # posiciones de las líneas en X (m)
-    ys: np.ndarray
-    zs: np.ndarray           # niveles
+    xs: np.ndarray           # coordenadas de los ejes en X (m)
+    ys: np.ndarray           # y de los ejes en Y
+    zs: np.ndarray           # cotas de los niveles
     base: float              # z del plano horizontal donde caen los puntos libres (m)
     escala: float            # tamaño de referencia (m), para el pequeño corrimiento al dibujarla
+    nombres_x: tuple = ()    # nombres de los ejes en X (A, B, C…), en el orden de xs
+    nombres_y: tuple = ()    # de los ejes en Y (1, 2, 3…)
+    nombres_z: tuple = ()    # de los niveles (Base, Nivel 1…)
 
-    def puntos(self):
-        """Todos los cruces de la rejilla, (nx·ny·nz) × 3."""
-        x, y, z = np.meshgrid(self.xs, self.ys, self.zs, indexing="ij")
+    def puntos(self, plano=None):
+        """Los cruces de la rejilla, n × 3: en 3D, todos (cada cruce de ejes en cada nivel); en un plano, los
+        de ese plano (en planta, los cruces de ejes en su nivel; en elevación, los cruces de su eje con los
+        del otro lado y con los niveles). Sin ejes o sin niveles, ninguno."""
+        listas = [self.xs, self.ys, self.zs]
+        if plano is not None and not plano.es_3d:
+            listas[plano.eje] = np.array([plano.valor])
+        if not all(len(v) for v in listas):
+            return np.empty((0, 3))
+        x, y, z = np.meshgrid(*listas, indexing="ij")
         return np.column_stack([x.ravel(), y.ravel(), z.ravel()])
 
 
-def _lineas(n, distancia):
-    return np.arange(int(n), dtype=float) * float(distancia)
+def ejes_por_defecto():
+    """Los ejes y niveles de un modelo nuevo (Configuración → Ejes): REJILLA_LINEAS_X/Y ejes separados
+    REJILLA_DISTANCIA_X/Y y REJILLA_LINEAS_Z niveles (contando la Base) separados REJILLA_DISTANCIA_Z."""
+    from modelo.ejes import uniformes
+    return uniformes(ui.REJILLA_LINEAS_X, ui.REJILLA_DISTANCIA_X, ui.REJILLA_LINEAS_Y, ui.REJILLA_DISTANCIA_Y,
+                     ui.REJILLA_LINEAS_Z, ui.REJILLA_DISTANCIA_Z)
 
 
 def geometria_rejilla(modelo):
-    """Rejilla 3D desde el origen, con REJILLA_LINEAS_X/Y/Z líneas separadas REJILLA_DISTANCIA_X/Y/Z."""
-    xs = _lineas(ui.REJILLA_LINEAS_X, ui.REJILLA_DISTANCIA_X)
-    ys = _lineas(ui.REJILLA_LINEAS_Y, ui.REJILLA_DISTANCIA_Y)
-    zs = _lineas(ui.REJILLA_LINEAS_Z, ui.REJILLA_DISTANCIA_Z)
-    tamano = max(xs[-1], ys[-1], zs[-1], 1.0)
+    """La rejilla de los ejes y niveles del modelo (vacía si no tiene)."""
+    ejes = getattr(modelo, "ejes", None)
+    x = sorted(ejes.x, key=lambda e: e.coordenada) if ejes else []
+    y = sorted(ejes.y, key=lambda e: e.coordenada) if ejes else []
+    z = sorted(ejes.niveles, key=lambda n: n.cota) if ejes else []
+    xs = np.array([e.coordenada for e in x], dtype=float)
+    ys = np.array([e.coordenada for e in y], dtype=float)
+    zs = np.array([n.cota for n in z], dtype=float)
+    tamano = max([abs(float(v)) for v in (*xs[-1:], *ys[-1:], *zs[-1:])] + [1.0])
     if modelo.nodos:
         puntos = np.array([n.coords for n in modelo.nodos.values()], dtype=float)
         escala = float(np.ptp(puntos, axis=0).max()) or tamano
     else:
         escala = tamano
-    return Rejilla(xs, ys, zs, base_del_modelo(modelo), escala)
+    return Rejilla(xs, ys, zs, base_del_modelo(modelo), escala, tuple(e.nombre for e in x),
+                   tuple(e.nombre for e in y), tuple(n.nombre for n in z))
 
 
 def base_del_modelo(modelo):
     """z del nodo más bajo, o 0 si el modelo está vacío: ahí caen los puntos libres."""
     return float(min((n.z for n in modelo.nodos.values()), default=0.0))
-
-
-def _a_mundo(renderer, x, y, profundidad):
-    renderer.SetDisplayPoint(x, y, profundidad)
-    renderer.DisplayToWorld()
-    w = np.array(renderer.GetWorldPoint(), dtype=float)
-    return w[:3] / w[3]
 
 
 def punto_en_base(renderer, x, y, base):
@@ -73,24 +86,24 @@ def punto_en_base(renderer, x, y, base):
     El rayo va del plano cercano (profundidad 0) al lejano (1) de la cámara. Da None si el rayo es
     casi horizontal (la base vista de canto) o si el corte queda detrás de la cámara.
     """
-    cerca, lejos = _a_mundo(renderer, x, y, 0.0), _a_mundo(renderer, x, y, 1.0)
-    d = lejos - cerca
-    if abs(d[2]) < 1e-9 * np.linalg.norm(d):
-        return None
-    t = (base - cerca[2]) / d[2]
-    if t < 0:
-        return None
-    p = cerca + t * d
-    p[2] = base
-    return p
+    return punto_en_plano(renderer, x, y, Plano("planta", "", 2, float(base)))
 
 
-def cruce_cercano(renderer, x, y, rejilla, tol_px):
-    """El cruce de la rejilla más cercano en pantalla a (x, y), a menos de tol_px, o None.
+def punto_libre(renderer, x, y, rejilla, plano=None):
+    """Donde cae un clic que no se pegó a nada: en 3D, en el plano de la base; en planta o en elevación, en
+    ese plano."""
+    if plano is None or plano.es_3d:
+        return punto_en_base(renderer, x, y, rejilla.base)
+    return punto_en_plano(renderer, x, y, plano, detras=True)
+
+
+def cruce_cercano(renderer, x, y, rejilla, tol_px, plano=None):
+    """El cruce de la rejilla más cercano en pantalla a (x, y), a menos de tol_px, o None. En un plano, solo
+    los cruces de ese plano.
 
     Si dos quedan igual de cerca (los niveles se superponen en una vista desde arriba), gana el más
     cercano a la cámara."""
-    puntos = rejilla.puntos()
+    puntos = rejilla.puntos(plano)
     if not len(puntos):
         return None
     xy, profundidad, visibles = proyectar(renderer, puntos)
@@ -111,27 +124,31 @@ class Candidato:
     nid: int = None            # si tipo es "nodo"
 
 
-def candidato(renderer, x, y, modelo, rejilla, snap):
-    """Punto bajo el puntero: nodo cercano, cruce de la rejilla 3D o, si no, el punto en la base."""
+def candidato(renderer, x, y, modelo, rejilla, snap, plano=None, filtro=None):
+    """Punto bajo el puntero: nodo cercano, cruce de la rejilla o, si no, el punto libre (en la base en 3D;
+    en el plano en planta o elevación). En un plano, solo los nodos que se ven en él (filtro) y sus cruces."""
     if snap:
-        nid = nodo_cercano(renderer, modelo, x, y, ui.TOL_SNAP_PX)
+        nid = nodo_cercano(renderer, modelo, x, y, ui.TOL_SNAP_PX, filtro.nodos if filtro is not None else None)
         if nid is not None:
             return Candidato(np.array(modelo.nodos[nid].coords, dtype=float), "nodo", nid)
-        q = cruce_cercano(renderer, x, y, rejilla, ui.TOL_SNAP_PX)
+        q = cruce_cercano(renderer, x, y, rejilla, ui.TOL_SNAP_PX, plano)
         if q is not None:
             return Candidato(np.array(q, dtype=float), "rejilla")
-    p = punto_en_base(renderer, x, y, rejilla.base)
+    p = punto_libre(renderer, x, y, rejilla, plano)
     return Candidato() if p is None else Candidato(p, "libre")
 
 
-def interpretar(texto, rejilla, ultimo=None):
+def interpretar(texto, rejilla, ultimo=None, plano=None):
     """Punto escrito en la barra de comandos, en unidades de pantalla -> punto en m.
 
     - "x, y, z": absoluto;
-    - "x, y": sobre la base (z del nodo más bajo);
-    - "@dx, dy, dz": relativo al último punto.
+    - dos números: en 3D, "x, y" sobre la base (z del nodo más bajo); en planta, "x, y" en su nivel; en la
+      elevación de un eje en X, "y, z" (en su x); en la de un eje en Y, "x, z" (en su y);
+    - "@dx, dy, dz": relativo al último punto; en planta o en elevación también con dos números, en el
+      plano ("@dx, dy" en planta).
     Separadores: comas, punto y coma o espacios. El decimal es el punto.
     """
+    dos_d = plano is not None and not plano.es_3d
     t = texto.strip()
     relativo = t.startswith("@")
     partes = [p for p in re.split(r"[,;\s]+", t.lstrip("@")) if p]
@@ -140,15 +157,24 @@ def interpretar(texto, rejilla, ultimo=None):
     except ValueError:
         raise ValueError("Escribe números separados por comas, por ejemplo 2.5, 4, 3") from None
     if relativo:
-        if len(valores) != 3:
-            raise ValueError("Después de @ van tres números: @dx, dy, dz")
         if ultimo is None:
             raise ValueError("No hay un punto anterior para usar @")
+        if len(valores) == 2 and dos_d:
+            return np.asarray(ultimo, dtype=float) + plano.libre(valores)
+        if len(valores) != 3:
+            a, b = COORDENADAS[plano.eje] if dos_d else ("dx", "dy")
+            raise ValueError("Después de @ van tres números: @dx, dy, dz"
+                             + (f" (o dos en el plano: @d{a}, d{b})" if dos_d else ""))
         return np.asarray(ultimo, dtype=float) + valores
     if len(valores) == 3:
         return np.array(valores)
     if len(valores) == 2:
+        if dos_d:
+            return plano.en_el_plano(*valores)
         return np.array([valores[0], valores[1], rejilla.base])
+    if dos_d:
+        a, b = COORDENADAS[plano.eje]
+        raise ValueError(f"Escribe 2 números ({a}, {b} en {plano.nombre}) o 3 (x, y, z)")
     raise ValueError("Escribe 3 números (x, y, z) o 2 (x, y sobre la base)")
 
 

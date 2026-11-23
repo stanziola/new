@@ -564,6 +564,49 @@ def _desplegar(p, color):
     p.drawPolyline(_poligono([(7, 9.5), (12, 14.5), (17, 9.5)]))
 
 
+# ---------------------------------------------------------------- Vistas (barra de arriba, junto a Medir)
+def _vista_3d(p, color):
+    """Vista 3D: un cubo en perspectiva caballera, con sus tres caras visibles."""
+    p.drawRect(QRectF(3.5, 9, 11, 11))                                         # cara del frente
+    p.drawPolyline(_poligono([(3.5, 9), (9, 3.5), (20.5, 3.5), (15, 9)]))      # cara de arriba
+    p.drawPolyline(_poligono([(20.5, 3.5), (20.5, 14.5), (15, 20)]))           # cara del costado
+
+
+def _planta(p, color):
+    """Vista en planta: los ejes vistos desde arriba, con una columna en cada cruce."""
+    for c in (8, 16):
+        p.drawLine(QPointF(c, 3), QPointF(c, 21))
+        p.drawLine(QPointF(3, c), QPointF(21, c))
+    p.setBrush(color)
+    for x in (8, 16):
+        for y in (8, 16):
+            p.drawRect(QRectF(x - 1.6, y - 1.6, 3.2, 3.2))
+    p.setBrush(Qt.NoBrush)
+
+
+def _elevacion(p, color):
+    """Vista en elevación: un pórtico de dos pisos de frente, sobre el suelo."""
+    p.drawLine(QPointF(2.5, 20.5), QPointF(21.5, 20.5))                       # el suelo
+    for x in (6, 18):
+        p.drawLine(QPointF(x, 20.5), QPointF(x, 4))                           # columnas
+    for y in (4, 12):
+        p.drawLine(QPointF(6, y), QPointF(18, y))                             # vigas
+
+
+def _subir(p, color):
+    """Pasar al nivel (o al eje) siguiente: la flecha hacia arriba hasta una línea."""
+    p.drawLine(QPointF(5, 5), QPointF(19, 5))
+    p.drawLine(QPointF(12, 20), QPointF(12, 8.5))
+    _punta(p, 12, 8.5, 0, -1, 4.0)
+
+
+def _bajar(p, color):
+    """Pasar al nivel (o al eje) anterior: la misma flecha, hacia abajo."""
+    p.translate(0, 24)
+    p.scale(1, -1)
+    _subir(p, color)
+
+
 _DIBUJOS = {
     "seleccionar": _seleccionar,
     "nodo": _nodo,
@@ -626,6 +669,12 @@ _DIBUJOS = {
     "documento": _documento,
     "atras": _atras,
     "desplegar": _desplegar,
+    # Vistas
+    "vista_3d": _vista_3d,
+    "planta": _planta,
+    "elevacion": _elevacion,
+    "subir": _subir,
+    "bajar": _bajar,
 }
 
 

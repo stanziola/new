@@ -1059,6 +1059,213 @@ def verificar_previsualizacion():
                   vacio.stat().st_size == 0)
 
 
+def verificar_flechas():
+    """El dibujo de las cargas con flechas (interfaz/vista3d/cargas.py): dónde van, sin pantalla."""
+    import pyvista as pv
+    from ejemplos.portico import KSI
+    from interfaz.vista3d.cargas import LADOS_CONO, _cara, dibujar_cargas, flechas_area, flechas_lineal, posiciones
+    from modelo import concreto as cc
+    from modelo.concreto import centroide
+    print("\n===== FLECHAS DE LAS CARGAS (dibujo) =====")
+    xs = posiciones(0.0, 6.0, 0.9)
+    comprobar(f"Uniforme de 6 m con una flecha cada ~0.9 m: {len(xs)} flechas, la primera en 0 y la última en 6 m, "
+              f"cada {xs[1] - xs[0]:.3f} m", len(xs) == 8 and xs[0] == 0 and xs[-1] == 6
+              and np.allclose(np.diff(xs), 6 / 7))
+    comprobar("Un tramo más corto que la separación: una flecha en cada extremo",
+              list(posiciones(2.0, 2.3, 0.9)) == [2.0, 2.3])
+    flechas, tramos = flechas_lineal(1.0, 5.0, 0.0, -12.0, 1.0)
+    comprobar("Triangular de 0 a −12 entre 1 y 5 m: sin flecha en el cero, la última en b y cada largo ∝ w(x)",
+              flechas[0][0] > 1.0 and abs(flechas[-1][0] - 5.0) < 1e-12 and len(tramos) == 1
+              and all(abs(w + 12.0 * (x - 1.0) / 4.0) < 1e-9 for x, w in flechas))
+    flechas, tramos = flechas_lineal(0.0, 4.0, -20.0, 10.0, 0.5)
+    x0 = 4.0 * 20.0 / 30.0
+    comprobar(f"Trapezoidal de −20 a 10 que cambia de signo: dos tramos partidos en x0 = {x0:.3f} m y, desde el cero, "
+              f"las flechas del otro lado", len(tramos) == 2 and abs(tramos[0][1] - x0) < 1e-12
+              and tramos[0][3] == 0.0 and tramos[1][2] == 0.0 and all((w < 0) == (x < x0) for x, w in flechas))
+    esquinas = np.array([(0, 0, 3), (6, 0, 3), (6, 4, 3), (0, 4, 3)], dtype=float)
+    puntas, direccion, _lejanos, n = flechas_area(esquinas, 5.0, 2.0, 1.0)
+    comprobar(f"Carga de área de 6 × 4 m con una flecha cada ~2 m: {len(puntas)} flechas (3 × 2 tramos), con las 4 "
+              "esquinas, hacia abajo y con la punta en la losa",
+              len(puntas) == 12 and all(any(np.allclose(p, e) for p in puntas) for e in esquinas)
+              and np.allclose(direccion, [0, 0, -1]) and np.allclose(n, [0, 0, 1]))
+    puntas, direccion, _lejanos, _n = flechas_area([(0, 0, 0), (0, 5, 0), (0, 5, 3), (0, 0, 3)], -0.8, 1.0, 0.5,
+                                                   normal=(1, 0, 0))
+    comprobar("Succión en una pared (afuera = +X): las flechas salen de la cara hacia afuera",
+              np.allclose(direccion, [1, 0, 0]) and np.allclose(puntas[:, 0], 0.5))
+    # Dos vigas seguidas con la misma uniforme: en el nodo común va una sola flecha
+    m = Modelo()
+    concreto = cc.crear_material(m, "", fc=4 * KSI)
+    viga = cc.crear_seccion(m, concreto, b=0.30, h=0.50, d=0.06, barra=6, nx=3, ny=2)
+    for x in (0.0, 6.0, 12.0):
+        m.agregar_nodo(x, 0.0, 3.0)
+    for ni, nj in ((1, 2), (2, 3)):
+        eid = m.agregar_elemento(ni, nj, concreto, viga)
+        m.agregar_carga_barra(eid, "uniforme", -15.0, "Z", 0.0, m.caso_inicial())
+    pl = pv.Plotter(off_screen=True)
+    actores = dibujar_cargas(pl, m, m.caso_inicial(), 12.0)       # separación 0.5 × 0.96 m: 13 flechas por viga
+    conos = actores["cargas"].GetMapper().GetInput().GetNumberOfPolys() // (2 * LADOS_CONO)
+    pl.close()
+    comprobar(f"Dos vigas de 6 m con la misma uniforme: {conos} flechas (13 + 13 − 1: una sola en el nodo común)",
+              conos == 25)
+    # En una T las flechas llegan a la cara de arriba: el centroide no está a media altura
+    t = cc.crear_seccion_T(m, concreto, bw=0.15, h=0.45, bf=0.50, hf=0.10, d=0.05, barra=6, n=1)
+    m.asignar_seccion(1, t)
+    c = m.secciones[t].concreto
+    arriba, abajo = _cara(m, 1, np.array([0, 0, 1.0]), True), _cara(m, 1, np.array([0, 0, -1.0]), True)
+    comprobar(f"Vigueta T de 45 cm: las flechas llegan a la cara de arriba, a {arriba * 100:.1f} cm del eje (h − yb), "
+              f"y las de abajo a {abajo * 100:.1f} cm (yb)",
+              abs(arriba - (c.h - centroide(c))) < 1e-12 and abs(abajo - centroide(c)) < 1e-12)
+
+
+def verificar_ejes():
+    """Los ejes y niveles del modelo (modelo/ejes.py) y su lugar en el archivo (versión 9)."""
+    import json
+    import tempfile
+    from pathlib import Path
+    from ejemplos.losa_viguetas import crear_losa_viguetas
+    from modelo import archivo
+    from modelo.ejes import Eje, Ejes, Nivel, desde_nodos, letra, uniformes
+    print("\n===== EJES Y NIVELES =====")
+    primeras = [letra(i) for i in range(24)]
+    comprobar(f"Nombres de los ejes en X: {''.join(primeras[:10])}…, sin I ni O; después de la Z, "
+              f"{letra(24)} y {letra(25)}", "I" not in primeras and "O" not in primeras and primeras[8] == "J"
+              and primeras[-1] == "Z" and letra(24) == "AA" and letra(25) == "AB")
+    e = uniformes(4, 6.0, 3, 5.0, 4, 3.0)
+    comprobar("Ejes parejos: A–D cada 6 m, 1–3 cada 5 m y Base, Nivel 1–3 cada 3 m",
+              [a.nombre for a in e.x] == ["A", "B", "C", "D"] and [a.coordenada for a in e.y] == [0, 5, 10]
+              and [n.nombre for n in e.niveles] == ["Base", "Nivel 1", "Nivel 2", "Nivel 3"]
+              and e.niveles[-1].cota == 9.0)
+    portico = crear_portico()
+    d = desde_nodos(portico)
+    comprobar("Pórtico de ejemplo: los ejes pasan por sus columnas (A en x = 0, B en x = 5; 1 en y = 0) y los niveles "
+              "por sus cotas (Base y Nivel 1 a 3 m)",
+              [(a.nombre, a.coordenada) for a in d.x] == [("A", 0.0), ("B", 5.0)]
+              and [(a.nombre, a.coordenada) for a in d.y] == [("1", 0.0)]
+              and [(n.nombre, n.cota) for n in d.niveles] == [("Base", 0.0), ("Nivel 1", 3.0)])
+    losa = desde_nodos(crear_losa_viguetas())
+    claros = np.diff([a.coordenada for a in losa.x])
+    comprobar(f"Losa de ejemplo: 4 ejes en X con claros {', '.join(f'{c:.2f}' for c in claros)} m (los de la planta)",
+              len(losa.x) == 4 and np.allclose(claros, [7.60, 7.55, 7.43]))
+    for texto, malos in (("nombres repetidos", Ejes([Eje("A", 0), Eje("A", 5)])),
+                         ("dos ejes a menos de 1 mm", Ejes([Eje("A", 0), Eje("B", 0.0004)])),
+                         ("un nivel sin nombre", Ejes(niveles=[Nivel(" ", 0)]))):
+        try:
+            malos.validar()
+            rechazado = False
+        except ValueError:
+            rechazado = True
+        comprobar(f"Se rechazan {texto}", rechazado)
+    portico.ejes = uniformes(3, 4.0, 2, 3.0, 2, 3.5)
+    portico.ejes.x[1].nombre = "B'"
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "portico.json"
+        archivo.guardar(portico, ruta)
+        guardado = json.loads(ruta.read_text(encoding="utf-8"))
+        abierto, _vista = archivo.abrir(ruta)
+        comprobar("Archivo versión 9: los ejes y niveles (con un nombre cambiado) se guardan y vuelven iguales",
+                  guardado["version_formato"] == 9 and abierto.ejes.a_lista() == portico.ejes.a_lista())
+        del guardado["ejes"]
+        guardado["version_formato"] = 8
+        ruta.write_text(json.dumps(guardado), encoding="utf-8")
+        viejo, _vista = archivo.abrir(ruta)
+        comprobar("Un archivo de la versión 8 (sin ejes) abre con los ejes deducidos de sus nodos",
+                  viejo.ejes.a_lista() == desde_nodos(viejo).a_lista() and len(viejo.ejes.x) == 2)
+
+
+def verificar_planos():
+    """Las vistas en planta y en elevación (interfaz/vista3d/planos.py): qué se ve en cada plano y dónde cae un
+    clic, sin pantalla."""
+    import pyvista as pv
+    from ejemplos.losa_viguetas import crear_losa_viguetas
+    from interfaz.vista3d.planos import direccion_camara, elevaciones, filtro, plantas, punto_en_plano
+    from interfaz.vista3d.rejilla import interpretar, geometria_rejilla
+    from modelo.ejes import desde_nodos
+    print("\n===== VISTAS EN PLANTA Y EN ELEVACIÓN =====")
+    m = crear_losa_viguetas()
+    m.ejes = desde_nodos(m)
+    columnas = {e for e in m.elementos if m.es_columna(e)}
+    planta = plantas(m)[1]
+    f = filtro(m, planta)
+    comprobar(f"Planta del {planta.nombre} (z = {planta.valor:g} m): sus {len(f.barras)} vigas, las {len(f.contexto)} "
+              f"columnas que llegan desde abajo como contexto (se ven, no se eligen) y sus {len(f.panos)} paños",
+              all(m.nodos[n].z == 3.0 for n in f.nodos) and f.contexto == columnas and not f.barras & columnas
+              and f.panos == {p for losa in m.losas.values() for p in losa.panos})
+    base = filtro(m, plantas(m)[0])
+    comprobar("Planta de la Base: sus nodos (con sus apoyos), sin vigas ni columnas de contexto",
+              base.nodos and not base.barras and not base.contexto)
+    eje = next(p for p in elevaciones(m) if p.nombre == "Eje B")
+    f = filtro(m, eje)
+    en_b = all(abs(m.nodos[n].x - eje.valor) < 1e-9 for e in f.barras for n in (m.elementos[e].ni, m.elementos[e].nj))
+    comprobar(f"Elevación del Eje B (x = {eje.valor:g} m): {len(f.barras)} barras, todas en su plano y con columnas y "
+              f"vigas; sin paños", f.barras and en_b and f.barras & columnas and f.barras - columnas and not f.panos)
+    comprobar("Direcciones: la planta desde arriba (+Y arriba); un eje en X desde +X; uno en Y desde −Y",
+              np.allclose(direccion_camara(planta)[0], [0, 0, 1]) and np.allclose(direccion_camara(planta)[1], [0, 1, 0])
+              and np.allclose(direccion_camara(eje)[0], [1, 0, 0])
+              and np.allclose(direccion_camara(next(p for p in elevaciones(m) if p.eje == 1))[0], [0, -1, 0]))
+    rejilla = geometria_rejilla(m)
+    comprobar("Los cruces del snap en la planta: los de los ejes, en su nivel (4 × 3)",
+              len(rejilla.puntos(planta)) == 12 and np.allclose(rejilla.puntos(planta)[:, 2], 3.0))
+    comprobar("Coordenadas escritas: «2, 4» en planta va al nivel; «4, 3» en el Eje B es y = 4, z = 3",
+              np.allclose(interpretar("2, 4", rejilla, None, planta), [2, 4, 3])
+              and np.allclose(interpretar("4, 3", rejilla, None, eje), [eje.valor, 4, 3])
+              and np.allclose(interpretar("@1, 0", rejilla, [7.6, 0, 0], eje), [7.6, 1, 0]))
+    pl = pv.Plotter(off_screen=True, window_size=(400, 300))
+    pl.add_mesh(pv.Box(bounds=(0, 22.58, 0, 10.7, 0, 3)))
+    pl.enable_parallel_projection()
+    pl.view_xy()
+    pl.render()
+    clic = punto_en_plano(pl.renderer, 200, 150, planta, detras=True)
+    pl.close()
+    comprobar(f"Un clic en el centro de la planta (cámara paralela) cae en el nivel: z = {clic[2]:g} m",
+              clic is not None and abs(clic[2] - 3.0) < 1e-9)
+
+
+def verificar_configuracion():
+    """Exportar e importar la configuración (configuracion/preferencias.py), en una carpeta temporal: no toca
+    las preferencias guardadas del usuario."""
+    import json
+    import tempfile
+    from pathlib import Path
+    from configuracion import colores, preferencias
+    from configuracion import interfaz as ui
+    from modelo import archivo
+    print("\n===== EXPORTAR E IMPORTAR LA CONFIGURACIÓN =====")
+    antes = {p.clave: p.valor() for p in preferencias.PARAMETROS}
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta = Path(tmp) / "configuracion.json"
+            ui.TAMANO_ICONO, colores.CARGA = 30, "#123456"
+            cuantos = preferencias.exportar(ruta)
+            datos = json.loads(ruta.read_text(encoding="utf-8"))
+            comprobar(f"Exportar escribe todos los valores ({cuantos}), no solo los cambiados",
+                      cuantos == len(preferencias.PARAMETROS) and datos["tipo"] == "configuracion"
+                      and set(datos["valores"]) == {p.clave for p in preferencias.PARAMETROS})
+            preferencias.restablecer()
+            aplicadas, ignoradas = preferencias.importar(ruta)
+            comprobar("Importar la devuelve igual (los íconos de 30 px y el color de las cargas)",
+                      ui.TAMANO_ICONO == 30 and colores.CARGA == "#123456" and not ignoradas
+                      and aplicadas == cuantos)
+            suelto = Path(tmp) / "preferencias.json"
+            suelto.write_text(json.dumps({"interfaz.TAMANO_ICONO": 28, "interfaz.YA_NO_EXISTE": 1}), encoding="utf-8")
+            aplicadas, ignoradas = preferencias.importar(suelto)
+            comprobar("Un preferencias.json suelto también se importa: lo demás vuelve a la base y lo que ya no "
+                      "existe se ignora", ui.TAMANO_ICONO == 28 and colores.CARGA == preferencias.base(
+                          next(p for p in preferencias.PARAMETROS if p.clave == "colores.CARGA"))
+                      and aplicadas == 1 and ignoradas == ["interfaz.YA_NO_EXISTE"])
+            modelo = Path(tmp) / "portico.json"
+            archivo.guardar(crear_portico(), modelo)
+            ui.TAMANO_ICONO = 26
+            try:
+                preferencias.importar(modelo)
+                rechazado = False
+            except ValueError:
+                rechazado = ui.TAMANO_ICONO == 26
+            comprobar("Un modelo no es una configuración: se rechaza y no cambia nada", rechazado)
+    finally:
+        for p in preferencias.PARAMETROS:
+            p.poner(antes[p.clave])
+
+
 if __name__ == "__main__":
     from pruebas.integridad import revisar
     configurar()
@@ -1080,5 +1287,9 @@ if __name__ == "__main__":
     verificar_casos_y_acero()
     verificar_recientes()
     verificar_previsualizacion()
+    verificar_flechas()
+    verificar_ejes()
+    verificar_planos()
+    verificar_configuracion()
     print("\n===== INTEGRIDAD DEL CÁLCULO (calculo/) =====")
     revisar()

@@ -157,6 +157,8 @@ def _hoja_de_estilo():
             border: none; background: {c.INTERFAZ_FONDO}; }}
         QTreeView#lista_inicio::item {{ padding: 4px 0px; }}
         QTreeView#lista_inicio::item:hover {{ background: {c.INTERFAZ_HOVER}; }}
+        QWidget#indicador_flotante {{ background: {c.INTERFAZ_FONDO}; border: 1px solid {c.INTERFAZ_ACTIVO_BORDE};
+                                      border-radius: 6px; }}
     """
 
 

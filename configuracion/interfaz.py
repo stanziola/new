@@ -35,11 +35,14 @@ GROSOR_BARRA = 4                      # en píxeles; la barra seleccionada usa e
 TAMANO_NODO = 9                       # en píxeles; el nodo seleccionado usa el mismo
 
 TAMANO_APOYO = 0.06                   # cono y placa de los apoyos: fracción del tamaño del modelo
-TAMANO_CARGA = 0.08                   # largo de las flechas y alto de la banda mayor: fracción del tamaño del modelo
-SEPARACION_CARGA = 0.5                # personalización base: flechas de una carga a lo largo de su barra, una cada (×) largo
-OPACIDAD_CARGA = 0.35                 # personalización base: el relleno de las bandas y láminas de carga (0 a 1)
-OPACIDAD_FLECHA_CARGA = 0.7           # flechas de las cargas (puntuales, momentos y a lo largo de la barra) y bordes
-MINIMO_BANDA = 0.25                   # una carga pequeña se dibuja al menos así de alta (× el alto de la mayor)
+TAMANO_CARGA = 0.08                   # personalización base: largo de las flechas de carga (las puntuales y la
+                                      # distribuida mayor): fracción del tamaño del modelo. Es el "largo de referencia"
+SEPARACION_CARGA = 0.5                # personalización base: flechas de una carga en una barra, una cada (×) largo
+SEPARACION_CARGA_AREA = 1.0           # personalización base: flechas de una carga de área, una cada (×) largo
+OPACIDAD_FLECHA_CARGA = 0.7           # personalización base: opacidad de las flechas de carga (0 a 1)
+MINIMO_FLECHA = 0.25                  # una carga pequeña se dibuja al menos así de larga (× el largo de referencia)
+CABEZA_FLECHA = 0.22                  # cabeza de las flechas (cargas y reacciones), igual en todas: × el largo de referencia
+GROSOR_FLECHA = 2                     # cuerpo de las flechas y líneas de las colas, en píxeles
 TAMANO_CORTE_PX = 14                  # el punto verde del corte del panel Diagrama, en píxeles
 
 # ---------- Escala de los resultados ----------
@@ -61,14 +64,17 @@ ETIQUETAS_VISIBLES = True             # números de nodo al abrir
 TAMANO_LETRA = 14
 SEPARACION_ETIQUETA = 0.04            # fracción del tamaño del modelo, hacia arriba
 
-# ---------- Rejilla (personalización base) ----------
-REJILLA_DISTANCIA_X = 1.0             # distancia entre líneas de cada eje, en m
-REJILLA_DISTANCIA_Y = 1.0
-REJILLA_DISTANCIA_Z = 3.0             # entre niveles (pisos)
-REJILLA_LINEAS_X = 11                 # líneas en cada eje: de 0 a (n - 1) · distancia
-REJILLA_LINEAS_Y = 11
-REJILLA_LINEAS_Z = 4                  # niveles: 0, 3, 6 y 9 m
-REJILLA_VISIBLE = True                # encendida al abrir
+# ---------- Ejes de los modelos nuevos (personalización base) ----------
+# Cada modelo guarda sus ejes y niveles (modelo/ejes.py; Definir → Ejes y niveles). Estos son los de un
+# modelo nuevo, desde el origen: 4 ejes en X (A–D) y 4 en Y (1–4) a 6 m, y la Base más 3 niveles a 3 m.
+# Las claves siguen siendo REJILLA_*: así no se pierden las preferencias guardadas de antes.
+REJILLA_DISTANCIA_X = 6.0             # separación entre los ejes en X, en m
+REJILLA_DISTANCIA_Y = 6.0
+REJILLA_DISTANCIA_Z = 3.0             # altura de cada piso
+REJILLA_LINEAS_X = 4                  # ejes en X: A, B, C, D
+REJILLA_LINEAS_Y = 4                  # ejes en Y: 1, 2, 3, 4
+REJILLA_LINEAS_Z = 4                  # niveles, contando la Base: 0, 3, 6 y 9 m
+REJILLA_VISIBLE = True                # los ejes a la vista al abrir (botón Ejes, F7)
 GROSOR_REJILLA = 1
 
 # ---------- Mouse y snap (fijos) ----------
@@ -111,3 +117,8 @@ ALTO_PANEL_DIAGRAMA = 240             # alto inicial del panel, en píxeles
 # ---------- Mensajes y configuración ----------
 DURACION_MENSAJE_MS = 3000            # cuánto se ve un aviso en la barra de comandos
 RETARDO_CONFIGURACION_MS = 150        # espera antes de aplicar un cambio de Configuración
+
+# ---------- Indicador de carga (el anillo que gira: interfaz/ocupado.py) ----------
+RETARDO_OCUPADO_MS = 300              # el anillo aparece si un cálculo tarda más que esto (lo rápido no parpadea)
+MINIMO_OCUPADO_MS = 300               # y, una vez a la vista, se queda al menos esto
+TAMANO_ANILLO_PX = 16                 # el anillo de la barra de estado (el de la pantalla de inicio, el doble)

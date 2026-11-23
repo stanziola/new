@@ -12,8 +12,9 @@ la pantalla:
 4. con el primer punto ya puesto, el pie de la perpendicular desde él a una arista del concreto o al eje
    de una barra: con el primer punto en la cara de una viga, da la distancia libre hasta la otra viga;
 5. un punto sobre el eje de una barra;
-6. un cruce de la rejilla.
-Si no hay nada cerca, cae en el plano de la base (como el snap de Nodo y Elemento).
+6. un cruce de los ejes.
+Si no hay nada cerca, cae en el plano de la base (como el snap de Nodo y Elemento). En una planta o una
+elevación, solo lo que se ve en ella, y lo libre cae en ese plano.
 Lo medido se ve como una cota (colores.MEDICION) con su texto y, en la barra de estado,
 "L = … · Δx · Δy · Δz" en las unidades de pantalla.
 """
@@ -24,6 +25,7 @@ import pyvista as pv
 
 from configuracion import colores, formato
 from configuracion import interfaz as ui
+from interfaz.vista3d.planos import punto_en_plano
 from interfaz.vista3d.rejilla import base_del_modelo, cruce_cercano, punto_en_base
 from interfaz.vista3d.seleccion import a_pantalla, proyectar
 
@@ -78,9 +80,10 @@ class Medicion:
         return self._candidatos
 
     def _segmentos_ejes(self):
-        m = self.ventana.modelo
-        return np.array([[m.nodos[el.ni].coords, m.nodos[el.nj].coords] for el in m.elementos.values()],
-                        dtype=float).reshape(-1, 2, 3)
+        """Los ejes de las barras que se ven (en una planta o una elevación, las de ese plano)."""
+        m, filtro = self.ventana.modelo, self.ventana.filtro
+        return np.array([[m.nodos[el.ni].coords, m.nodos[el.nj].coords] for eid, el in m.elementos.items()
+                         if filtro is None or eid in filtro.dibujadas()], dtype=float).reshape(-1, 2, 3)
 
     @staticmethod
     def _mas_cercano(renderer, puntos, x, y):
@@ -105,7 +108,8 @@ class Medicion:
         v = self.ventana
         r = v.vista.renderer
         m = v.modelo
-        nodos = np.array([n.coords for n in m.nodos.values()], dtype=float).reshape(-1, 3)
+        nodos = np.array([n.coords for nid, n in m.nodos.items() if v.filtro is None or nid in v.filtro.nodos],
+                         dtype=float).reshape(-1, 3)
         _d, vertices, medios, aristas = self._preparar()
         for tipo, puntos in (("nodo", nodos), ("vertice", vertices), ("medio", medios)):
             dist, i = self._mas_cercano(r, puntos, x, y)
@@ -133,10 +137,13 @@ class Medicion:
             if mejor is not None:
                 return Punto(np.asarray(mejor[1], dtype=float), "eje")
         if v.rejilla is not None and v.accion_snap.isChecked():
-            cruce = cruce_cercano(r, x, y, v.rejilla, ui.TOL_SNAP_PX)
+            cruce = cruce_cercano(r, x, y, v.rejilla, ui.TOL_SNAP_PX, v.plano)
             if cruce is not None:
                 return Punto(np.asarray(cruce, dtype=float), "rejilla")
-        libre = punto_en_base(r, x, y, base_del_modelo(m))
+        if v.plano.es_3d:
+            libre = punto_en_base(r, x, y, base_del_modelo(m))
+        else:                                          # en planta o en elevación, en el plano
+            libre = punto_en_plano(r, x, y, v.plano, detras=True)
         return Punto(np.asarray(libre, dtype=float), "libre") if libre is not None else None
 
     # ---------- Lo que hace el usuario ----------

@@ -56,21 +56,26 @@ PARAMETROS = [
         P(unidades, m.upper(), unidades.NOMBRES[m], "opcion", "Unidades", opciones=tuple(unidades.UNIDADES[m])),
         P(formato, f"DECIMALES_{m.upper()}", f"Decimales de {unidades.NOMBRES[m].lower()}", "entero",
           "Unidades", 0, 8))],
-    # ---------- Rejilla ----------
-    *[P(interfaz, f"REJILLA_DISTANCIA_{eje}", f"Distancia entre líneas en {eje}", "real", "Rejilla",
-        0.001, 1e6, magnitud="longitud", decimales=3) for eje in "XYZ"],
-    P(interfaz, "REJILLA_LINEAS_X", "Líneas en X", "entero", "Rejilla", 2, 201),
-    P(interfaz, "REJILLA_LINEAS_Y", "Líneas en Y", "entero", "Rejilla", 2, 201),
-    P(interfaz, "REJILLA_LINEAS_Z", "Niveles en Z", "entero", "Rejilla", 1, 201),
+    # ---------- Ejes de los modelos nuevos (los de cada modelo se editan en Definir → Ejes y niveles) ----------
+    P(interfaz, "REJILLA_LINEAS_X", "Ejes en X (A, B, C…)", "entero", "Ejes", 1, 200),
+    P(interfaz, "REJILLA_DISTANCIA_X", "Separación entre los ejes en X", "real", "Ejes", 0.001, 1e6,
+      magnitud="longitud", decimales=3),
+    P(interfaz, "REJILLA_LINEAS_Y", "Ejes en Y (1, 2, 3…)", "entero", "Ejes", 1, 200),
+    P(interfaz, "REJILLA_DISTANCIA_Y", "Separación entre los ejes en Y", "real", "Ejes", 0.001, 1e6,
+      magnitud="longitud", decimales=3),
+    P(interfaz, "REJILLA_LINEAS_Z", "Niveles, contando la Base", "entero", "Ejes", 1, 200),
+    P(interfaz, "REJILLA_DISTANCIA_Z", "Altura de cada piso", "real", "Ejes", 0.001, 1e6, magnitud="longitud",
+      decimales=3),
     # ---------- Vista ----------
     P(interfaz, "GROSOR_BARRA", "Grosor de los elementos (píxeles)", "entero", "Vista", 1, 20),
     P(interfaz, "TAMANO_NODO", "Tamaño de los nodos (píxeles)", "entero", "Vista", 1, 50),
     P(interfaz, "TAMANO_APOYO", "Tamaño de los apoyos (fracción del modelo)", "real", "Vista", 0.01, 0.3),
-    P(interfaz, "TAMANO_CARGA", "Tamaño de las cargas (fracción del modelo)", "real", "Vista", 0.01, 0.5),
-    P(interfaz, "SEPARACION_CARGA", "Separación de las flechas de una carga a lo largo de su barra (× largo de la "
-      "flecha)", "real", "Vista", 0.2, 3.0),
-    P(interfaz, "OPACIDAD_CARGA", "Opacidad del relleno de las cargas distribuidas y de área (0 a 1)", "real",
-      "Vista", 0.05, 1.0),
+    P(interfaz, "TAMANO_CARGA", "Largo de las flechas de carga (fracción del modelo)", "real", "Vista", 0.01, 0.5),
+    P(interfaz, "SEPARACION_CARGA", "Separación de las flechas de una carga en una barra (× largo de la flecha)",
+      "real", "Vista", 0.2, 3.0),
+    P(interfaz, "SEPARACION_CARGA_AREA", "Separación de las flechas de una carga de área (× largo de la flecha)",
+      "real", "Vista", 0.3, 5.0),
+    P(interfaz, "OPACIDAD_FLECHA_CARGA", "Opacidad de las flechas de carga (0 a 1)", "real", "Vista", 0.05, 1.0),
     P(interfaz, "DEFORMADA_AUTOMATICA", "Escala automática de la deformada", "bool", "Vista"),
     P(interfaz, "FACTOR_DEFORMADA", "Escala de la deformada, si no es automática (× real; 1 = real)", "real",
       "Vista", 0.01, 1e7, depende="interfaz.DEFORMADA_AUTOMATICA", activo_si=False),
@@ -108,7 +113,8 @@ PARAMETROS = [
     P(colores, "MEDICION", "Medición: cota y marcas de snap", "color", "Colores"),
     P(colores, "CUMPLE", "Comprobaciones: cumple", "color", "Colores"),
     P(colores, "NO_CUMPLE", "Comprobaciones: no cumple", "color", "Colores"),
-    P(colores, "REJILLA", "Rejilla", "color", "Colores"),
+    P(colores, "REJILLA", "Ejes: líneas", "color", "Colores"),
+    P(colores, "BURBUJA_EJE", "Ejes: recuadro de sus nombres", "color", "Colores"),
     P(colores, "FONDO_VISTA", "Fondo de la vista", "color", "Colores"),
     P(colores, "CUBO_CARA", "Cubo: caras", "color", "Colores"),
     P(colores, "CUBO_RESALTADO", "Cubo: resaltado", "color", "Colores"),
@@ -163,6 +169,20 @@ def _valido(p, v):
     return False
 
 
+def _aplicar(datos):
+    """Aplica {clave: valor} encima de los valores vigentes. Lo que no corresponde (una clave que ya no existe
+    o un valor fuera de su tipo o su rango) se ignora. Devuelve (aplicadas, [claves ignoradas])."""
+    aplicadas, ignoradas = 0, []
+    for clave, v in datos.items():
+        p = _POR_CLAVE.get(clave)
+        if p is None or not _valido(p, v):
+            ignoradas.append(clave)
+            continue
+        p.poner(float(v) if p.tipo == "real" else int(v) if p.tipo == "entero" else v)
+        aplicadas += 1
+    return aplicadas, ignoradas
+
+
 def cargar(archivo=None):
     """Aplica las preferencias guardadas encima de los valores base. Devuelve cuántas aplicó.
 
@@ -178,15 +198,51 @@ def cargar(archivo=None):
     except (OSError, ValueError) as e:
         warnings.warn(f"No se pudieron leer las preferencias ({archivo}): {e}. Se usan los valores base.")
         return 0
-    aplicadas = 0
-    for clave, v in datos.items():
-        p = _POR_CLAVE.get(clave)
-        if p is None or not _valido(p, v):
-            warnings.warn(f"Preferencia ignorada: {clave} = {v!r}")
-            continue
-        p.poner(float(v) if p.tipo == "real" else int(v) if p.tipo == "entero" else v)
-        aplicadas += 1
+    aplicadas, ignoradas = _aplicar(datos)
+    for clave in ignoradas:
+        warnings.warn(f"Preferencia ignorada: {clave} = {datos[clave]!r}")
     return aplicadas
+
+
+# ---------- Exportar e importar (Configuración → Exportar… e Importar…) ----------
+TIPO_EXPORTADO = "configuracion"
+VERSION_EXPORTADA = 1
+
+
+def exportar(archivo):
+    """Escribe TODOS los valores vigentes en el archivo, no solo los cambiados: así es una foto completa, que
+    deja todo igual aunque en otra versión cambien los valores base. Devuelve cuántos escribió."""
+    datos = {"programa": interfaz.NOMBRE_PROGRAMA, "tipo": TIPO_EXPORTADO, "version": VERSION_EXPORTADA,
+             "valores": {p.clave: p.valor() for p in PARAMETROS}}
+    archivo = Path(archivo)
+    archivo.parent.mkdir(parents=True, exist_ok=True)
+    archivo.write_text(json.dumps(datos, indent=2, ensure_ascii=False), encoding="utf-8")
+    return len(datos["valores"])
+
+
+def leer_exportado(archivo):
+    """Los valores ({clave: valor}) de una configuración exportada, o de un preferencias.json suelto (solo con
+    lo cambiado). ValueError si no se puede leer o no es una configuración del programa (un modelo, por
+    ejemplo)."""
+    try:
+        datos = json.loads(Path(archivo).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"No se pudo leer {Path(archivo).name}: {e}") from e
+    if isinstance(datos, dict) and datos.get("tipo") == TIPO_EXPORTADO and isinstance(datos.get("valores"), dict):
+        return datos["valores"]
+    if (isinstance(datos, dict) and datos and all(isinstance(k, str) and "." in k for k in datos)
+            and any(k in _POR_CLAVE for k in datos)):
+        return datos                                 # un preferencias.json suelto
+    raise ValueError(f"{Path(archivo).name} no es una configuración de {interfaz.NOMBRE_PROGRAMA}")
+
+
+def importar(archivo):
+    """Reemplaza la configuración vigente por la del archivo: vuelve a los valores base y aplica los del
+    archivo (lo que no sirve en esta versión se ignora). No la guarda: eso lo hace guardar(). Devuelve
+    (aplicadas, [claves ignoradas]). Si el archivo no sirve, ValueError y no cambia nada."""
+    valores = leer_exportado(archivo)
+    restablecer()
+    return _aplicar(valores)
 
 
 def guardar(archivo=None):

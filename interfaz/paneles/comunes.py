@@ -6,6 +6,8 @@
   arrastrando por el título para moverlo de lado.
 - MenuPersistente: un QMenu que, al marcar o desmarcar una opción activable (como los paneles del
   menú Ver), la cambia sin cerrarse. Así se pueden prender y apagar varias seguidas.
+- BotonMenu: un botón que abre su menú con un clic y queda sombreado solo cuando el programa lo dice
+  (el botón Cargas: sombreado mientras se ven las cargas).
 - ArbolLimpio: el árbol del explorador y de Definir. Qt, al darle el foco a un árbol, deja la
   primera fila como "actual" y la dibuja marcada aunque nadie la haya elegido; este árbol no toma
   el foco, así que eso no pasa. Además, un clic en el vacío o sobre la fila ya elegida la
@@ -79,6 +81,22 @@ class MenuPersistente(QMenu):
             evento.accept()
             return
         super().keyPressEvent(evento)
+
+
+class BotonMenu(QToolButton):
+    """Botón que abre su menú con un clic (InstantPopup, como Etiquetas y Cargas de la barra inferior) y que
+    puede quedar sombreado, como los botones activables. El sombreado lo pone solo el programa (setChecked):
+    un clic abre el menú y nunca cambia el botón. Sin esto, si el menú se cerrara antes de soltar el botón del
+    mouse, el clic llegaría al botón y lo cambiaría sin cambiar lo que muestra."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setPopupMode(QToolButton.InstantPopup)
+        self.setFocusPolicy(Qt.NoFocus)              # como los botones de las barras: Espacio no lo toca
+        self.setCheckable(True)
+
+    def nextCheckState(self):                      # noqa: N802 (nombre de Qt)
+        """Un clic no cambia el sombreado."""
 
 
 def carpeta(item):

@@ -5,7 +5,8 @@ cancelar, indicacion... La ventana no necesita saber cuál está activa: le pasa
 herramienta actual y cada una responde a su manera. Eso es polimorfismo. Para agregar una
 herramienta nueva (apoyos, cargas...) basta otra clase con estos métodos.
 
-Los puntos llegan siempre en unidades internas (m).
+Los puntos llegan siempre en unidades internas (m). En una planta o una elevación, los clics solo
+encuentran lo que se ve en ese plano (ventana.filtro) y los puntos caen en él.
 """
 import copy
 
@@ -15,11 +16,24 @@ from configuracion import interfaz as ui
 from configuracion import unidades
 from calculo.tolerancias import TOL_LONGITUD
 from interfaz import textos
+from interfaz.paneles.propiedades import SIN_SECCION
+from interfaz.vista3d.planos import COORDENADAS
 from modelo.apoyos import NOMBRES, TIPOS
 from interfaz.vista3d.seleccion import barra_cercana, elemento_en, nodo_en
 
 
 AVISO_AUTOMATICO = "El peso propio es automático: elige otro caso (Carga muerta adicional…) para poner cargas"
+
+
+def _plantilla(ventana, que=""):
+    """La guía de la barra de comandos según la vista: "x, y, z", y en planta o en elevación también las dos
+    coordenadas del plano ("x, y en Nivel 1")."""
+    u = unidades.simbolo("longitud")
+    plano = ventana.plano
+    if plano.es_3d:
+        return f"x, y, z{que}  ({u})"
+    a, b = COORDENADAS[plano.eje]
+    return f"{a}, {b} en {plano.nombre}, o x, y, z{que}  ({u})"
 
 
 class Herramienta:
@@ -29,6 +43,16 @@ class Herramienta:
 
     def __init__(self, ventana):
         self.ventana = ventana
+
+    def _nodos(self):
+        """Los nodos que se pueden elegir: los del plano a la vista (None en 3D: todos)."""
+        filtro = self.ventana.filtro
+        return filtro.nodos if filtro is not None else None
+
+    def _barras(self):
+        """Las barras que se pueden elegir: las del plano a la vista (None en 3D: todas)."""
+        filtro = self.ventana.filtro
+        return filtro.barras if filtro is not None else None
 
     def indicacion(self):
         """Plantilla gris dentro de la barra de comandos: qué valor se espera (vacía si no la usa)."""
@@ -70,7 +94,8 @@ class Seleccionar(Herramienta):
     def clic(self, x, y, cand):
         v = self.ventana
         v.seleccionar(elemento_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX,
-                                  v.dibujado.cajas_apoyo, v.dibujado.cajas_nudo, v.dibujado.esquinas_pano))
+                                  v.dibujado.cajas_apoyo, v.dibujado.cajas_nudo, v.dibujado.esquinas_pano,
+                                  v.filtro))
 
 
 class AgregarNodo(Herramienta):
@@ -81,7 +106,7 @@ class AgregarNodo(Herramienta):
         self._ultimo = None
 
     def indicacion(self):
-        return f"x, y, z  ({unidades.simbolo('longitud')})"
+        return _plantilla(self.ventana)
 
     def previsualizar(self, cand):
         self.ventana.previsualizacion.mostrar(cand.punto)
@@ -115,20 +140,31 @@ class AgregarNodo(Herramienta):
 
 
 class AgregarElemento(Herramienta):
-    """Una barra por cada dos puntos (inicial y final). No encadena. La barra nace sin material ni
-    sección (se ve en un gris más claro): se le asignan con Asignar sección o en Propiedades."""
+    """Una barra por cada dos puntos (inicial y final). No encadena. La barra nace con la sección elegida en
+    Propiedades y su material (decisión del usuario, noviembre de 2026: así se dibuja rápido en planta y en
+    elevación); con "Sin sección", sin material ni sección (en un gris más claro), como antes."""
     usa_previsualizacion = True
 
     def __init__(self, ventana):
         super().__init__(ventana)
         self._inicio = None              # punto inicial ya elegido, o None
         self._ultimo = None              # último punto final, para @ en la barra siguiente
+        self.seccion = None              # ID de la sección de las barras nuevas (SIN_SECCION: sin sección)
 
     def indicacion(self):
-        u = unidades.simbolo("longitud")
         if self._inicio is None:
-            return f"x, y, z del punto inicial  ({u})"
-        return f"x, y, z o @dx, dy, dz del punto final  ({u})"
+            return _plantilla(self.ventana, " del punto inicial")
+        return _plantilla(self.ventana, " o @dx, dy, dz del punto final")
+
+    def mostrar_panel(self):
+        """El panel de la sección de las barras nuevas (la primera rectangular, si no se eligió otra)."""
+        v = self.ventana
+        if self.seccion != SIN_SECCION and self.seccion not in v.modelo.secciones:
+            rectangulares = [s for s, sec in v.modelo.secciones.items()
+                             if sec.concreto is not None and sec.concreto.forma == "rectangular"]
+            self.seccion = (rectangulares or list(v.modelo.secciones) or [SIN_SECCION])[0]
+        v.propiedades.mostrar_panel_elemento(v.modelo, self.seccion)
+        return True
 
     def inicio(self):
         return self._inicio
@@ -146,6 +182,7 @@ class AgregarElemento(Herramienta):
 
     def reiniciar(self):
         self._inicio = self._ultimo = None
+        self.seccion = None
 
     def clic(self, x, y, cand):
         if cand.punto is None:
@@ -174,14 +211,19 @@ class AgregarElemento(Herramienta):
                 self.ventana.mensaje(f"Ya existe la barra {existente} entre los nodos {ni} y {nj}")
                 return
         # Los nodos que falten se crean ahora, no en el primer clic: si se cancela, no quedan sueltos
+        sec = modelo.secciones.get(self.seccion)
         self.ventana.antes_de_cambiar()
         if ni is None:
             ni = modelo.agregar_nodo(*(float(c) for c in inicio))
         if nj is None:
             nj = modelo.agregar_nodo(*(float(c) for c in punto))
-        eid = modelo.agregar_elemento(ni, nj)
-        self.ventana.modelo_cambiado(f"Elemento {eid} agregado (nodos {ni} y {nj}), sin sección: "
-                                     "asígnala con Asignar sección")
+        eid = modelo.agregar_elemento(ni, nj, sec.material if sec is not None else None,
+                                      self.seccion if sec is not None else None)
+        if sec is not None:
+            self.ventana.modelo_cambiado(f"Elemento {eid} agregado (nodos {ni} y {nj}): {textos.nombre(sec, modelo)}")
+        else:
+            self.ventana.modelo_cambiado(f"Elemento {eid} agregado (nodos {ni} y {nj}), sin sección: "
+                                         "asígnala con Asignar sección")
 
 
 class AsignarSeccion(Herramienta):
@@ -207,7 +249,7 @@ class AsignarSeccion(Herramienta):
         if self.seccion not in v.modelo.secciones:
             v.mensaje("Primero define una sección (Definir → Secciones…)")
             return
-        eid = barra_cercana(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX)
+        eid = barra_cercana(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, self._barras())
         if eid is None:
             v.mensaje("Haz clic sobre una barra")
             return
@@ -233,7 +275,7 @@ class AgregarApoyo(Herramienta):
 
     def clic(self, x, y, cand):
         v = self.ventana
-        nid = nodo_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, v.dibujado.cajas_nudo)
+        nid = nodo_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, v.dibujado.cajas_nudo, self._nodos())
         if nid is None:
             v.mensaje("Haz clic sobre un nodo")
             return
@@ -258,7 +300,7 @@ class AgregarCargaNodo(Herramienta):
 
     def clic(self, x, y, cand):
         v = self.ventana
-        nid = nodo_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, v.dibujado.cajas_nudo)
+        nid = nodo_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, v.dibujado.cajas_nudo, self._nodos())
         if nid is None:
             v.mensaje("Haz clic sobre un nodo")
             return
@@ -313,7 +355,7 @@ class AgregarLosa(Herramienta):
 
     def clic(self, x, y, cand):
         v = self.ventana
-        eid = barra_cercana(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX)
+        eid = barra_cercana(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, self._barras())
         if eid is None or v.modelo.es_columna(eid):
             v.mensaje("Haz clic sobre una viga (una barra horizontal)")
             return
@@ -362,7 +404,7 @@ class AgregarCargaBarra(Herramienta):
 
     def clic(self, x, y, cand):
         v = self.ventana
-        eid = barra_cercana(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX)
+        eid = barra_cercana(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, self._barras())
         if eid is None:
             v.mensaje("Haz clic sobre una barra")
             return

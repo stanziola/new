@@ -57,13 +57,14 @@ def _interiores(geos):
     return salida
 
 
-def mallas_losas(modelo, resumenes, seccion_real):
+def mallas_losas(modelo, resumenes, seccion_real, panos=None):
     """(concreto, acero, indices, esquinas):
     - concreto: lista de (ID de paño, malla) con la losa y los nervios de cada paño (o el paño
       translúcido sin la sección real);
     - acero: lista de (radio, puntos, líneas) de las barras de las viguetas (vacía sin sección real);
     - esquinas: {ID de paño: (4 esquinas de arriba)} para elegir un paño con un clic.
-    resumenes: {ID de losa: modelo.losas.resumen(...)}."""
+    resumenes: {ID de losa: modelo.losas.resumen(...)}; panos: solo esos paños (en una planta, los de su
+    nivel), o None: todos."""
     concreto, acero, esquinas = [], {}, {}
     for lid, r in resumenes.items():
         if "error" in r:
@@ -73,6 +74,8 @@ def mallas_losas(modelo, resumenes, seccion_real):
         t, n = r["ejes"]
         interiores = _interiores(r["geos"])
         for pid, datos in r["panos"].items():
+            if panos is not None and pid not in panos:
+                continue
             g = datos["geo"]
             v0, v1 = g.va + g.ancho_a / 2, g.vb - g.ancho_b / 2       # de cara a cara de los apoyos
             arriba = g.tope
@@ -136,11 +139,13 @@ def cortes_superiores(franja, modelo_franja):
     return salida
 
 
-def cargas_de_area(modelo, resumenes, caso):
+def cargas_de_area(modelo, resumenes, caso, seccion_real=True, panos=None):
     """[(esquinas, q)] de las losas en el caso, para dibujar sus cargas de área (vista3d/cargas.py): en
-    cada paño, las 4 esquinas de arriba de la losa, de cara a cara de sus vigas, y q en kN/m² (hacia
-    abajo): la muerta adicional en el caso inicial (Carga muerta adicional), la viva en la Carga viva y
-    el peso de la losa en el de peso propio (por su factor). En los demás casos, nada."""
+    cada paño, las 4 esquinas de arriba de la losa (sin la sección real, a la altura de los ejes de las
+    vigas, donde va el paño translúcido), de cara a cara de sus vigas, y q en kN/m² (hacia abajo): la
+    muerta adicional en el caso inicial (Carga muerta adicional), la viva en la Carga viva y el peso de la
+    losa en el de peso propio (por su factor). En los demás casos, nada. panos: solo esos (en una planta,
+    los de su nivel), o None: todos."""
     from modelo.losas import peso_por_area
     caso_obj = modelo.casos.get(caso)
     salida = []
@@ -152,6 +157,8 @@ def cargas_de_area(modelo, resumenes, caso):
         losa = modelo.losas[lid]
         t, n = r["ejes"]
         for pid, datos in r["panos"].items():
+            if panos is not None and pid not in panos:
+                continue
             g, pano = datos["geo"], losa.panos[pid]
             if caso_obj.peso_propio:
                 q = peso_por_area(modelo, losa, r["s"]) * caso_obj.peso_propio
@@ -162,8 +169,9 @@ def cargas_de_area(modelo, resumenes, caso):
             else:
                 continue
             v0, v1 = g.va + g.ancho_a / 2, g.vb - g.ancho_b / 2
-            esquinas = [_punto(t, n, u, v, g.tope) for u, v in ((g.libre_0, v0), (g.libre_1, v0), (g.libre_1, v1),
-                                                                (g.libre_0, v1))]
+            z = g.tope if seccion_real else g.z
+            esquinas = [_punto(t, n, u, v, z) for u, v in ((g.libre_0, v0), (g.libre_1, v0), (g.libre_1, v1),
+                                                           (g.libre_0, v1))]
             salida.append((esquinas, q))
     return salida
 

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from interfaz.inicio.pantalla import PantallaInicio
 from interfaz.inicio.recientes import Recientes
+from interfaz.ocupado import ejecutar
 
 
 def _precargar():
@@ -57,16 +58,18 @@ class Aplicacion(QObject):
 
     # ---------- Las dos ventanas ----------
     def _la_ventana(self):
-        """La ventana del modelo (se crea la primera vez)."""
+        """La ventana del modelo (se crea la primera vez). Si PyVista todavía se está cargando, se espera con
+        el anillo de carga al centro de la pantalla de inicio (interfaz/ocupado.py)."""
         if self.ventana is None:
+            if self._precarga is not None and self._precarga.is_alive():
+                ejecutar(self._precarga.join, mensaje="Abriendo el 3D…", indicador=self.inicio.indicador)
             QApplication.setOverrideCursor(Qt.WaitCursor)
             try:
-                if self._precarga is not None:
-                    self._precarga.join()          # que termine de importar PyVista antes de usarlo aquí
                 from interfaz.ventana import Ventana
                 self.ventana = Ventana()
             finally:
                 QApplication.restoreOverrideCursor()
+                self.inicio.indicador.ocultar()
             self.ventana.conectar_inicio(self.recientes)
             self.ventana.archivo_usado.connect(self._archivo_usado)
             self.ventana.al_inicio.connect(self.mostrar_inicio)

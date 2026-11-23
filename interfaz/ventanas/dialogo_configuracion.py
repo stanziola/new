@@ -1,6 +1,8 @@
 """Diálogo de Configuración: cada cambio se aplica en el momento y se guarda.
 
-- Abajo solo hay dos botones: Restablecer (vuelve todo a la personalización base) y Cerrar.
+- Abajo: Restablecer (vuelve todo a la personalización base), Exportar… (guarda toda la configuración en
+  un .json, para otra PC o de respaldo) e Importar… (la reemplaza por la de un archivo así; pregunta antes y
+  avisa lo que no sirve en esta versión), y Cerrar.
 - Las pestañas se arman desde preferencias.PARAMETROS. La de Unidades es una tabla como la de
   Ftool: magnitud, unidad y decimales.
 - Los valores con unidades se muestran en la unidad vigente, con la unidad al lado (CampoNumero).
@@ -13,9 +15,11 @@
   tenga el valor que pide: por ejemplo, la escala fija de la deformada con la escala automática
   marcada (si no, parece que escribir 1 no hace nada).
 """
+from pathlib import Path
+
 from PySide6.QtCore import Signal, QTimer
 from PySide6.QtGui import QColor, QIcon, QPixmap
-from PySide6.QtWidgets import (QCheckBox, QColorDialog, QDialog, QFormLayout, QGridLayout,
+from PySide6.QtWidgets import (QCheckBox, QColorDialog, QDialog, QFileDialog, QFormLayout, QGridLayout,
                                QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea, QTabWidget,
                                QVBoxLayout, QWidget)
 
@@ -23,7 +27,7 @@ from configuracion import preferencias, unidades
 from configuracion import interfaz as ui
 from interfaz.paneles.comunes import CampoNumero, Lista
 
-GRUPOS = ["Unidades", "Rejilla", "Vista", "Interfaz", "Colores"]
+GRUPOS = ["Unidades", "Ejes", "Vista", "Interfaz", "Colores"]
 
 
 class BotonColor(QPushButton):
@@ -89,6 +93,10 @@ class DialogoConfiguracion(QDialog):
 
         # ---------- Las demás pestañas: una fila por parámetro ----------
         formularios = {g: QFormLayout(paginas[g]) for g in GRUPOS if g != "Unidades"}
+        nota = QLabel("Los ejes y niveles de un modelo nuevo, desde el origen. Los del modelo abierto se cambian en "
+                      "Definir → Ejes y niveles…")
+        nota.setWordWrap(True)
+        formularios["Ejes"].addRow(nota)
 
         for p in preferencias.PARAMETROS:
             if p.grupo != "Unidades":
@@ -96,14 +104,22 @@ class DialogoConfiguracion(QDialog):
                 formularios[p.grupo].addRow(etiqueta, self._registrar(p))
                 self._etiquetas[p] = etiqueta
 
-        # ---------- Abajo: Restablecer a la izquierda, Cerrar a la derecha ----------
+        # ---------- Abajo: Restablecer, Exportar e Importar a la izquierda; Cerrar a la derecha ----------
         restablecer = QPushButton("Restablecer")
         restablecer.setToolTip("Vuelve todo a la personalización base")
         restablecer.clicked.connect(self._restablecer)
+        exportar = QPushButton("Exportar…")
+        exportar.setToolTip("Guarda toda la configuración en un archivo: para llevarla a otra PC o como respaldo")
+        exportar.clicked.connect(self._exportar)
+        importar = QPushButton("Importar…")
+        importar.setToolTip("Reemplaza la configuración por la de un archivo exportado")
+        importar.clicked.connect(self._importar)
         salir = QPushButton("Cerrar")
         salir.clicked.connect(self.accept)
         abajo = QHBoxLayout()
-        abajo.addWidget(restablecer)
+        for boton in (restablecer, exportar, importar):
+            boton.setAutoDefault(False)
+            abajo.addWidget(boton)
         abajo.addStretch(1)
         abajo.addWidget(salir)
 
@@ -191,6 +207,49 @@ class DialogoConfiguracion(QDialog):
         preferencias.restablecer()
         self._mostrar_todo()
         self._reloj.start()
+
+    # ---------- Exportar e importar ----------
+    def _exportar(self):
+        """Guarda toda la configuración (todos los valores) en un archivo .json."""
+        sugerido = str(Path.home() / f"Configuración {ui.NOMBRE_PROGRAMA}.json")
+        ruta, _ = QFileDialog.getSaveFileName(self, "Exportar configuración", sugerido, "Configuración (*.json)")
+        if not ruta:
+            return
+        if not ruta.lower().endswith(".json"):
+            ruta += ".json"
+        try:
+            cuantos = preferencias.exportar(ruta)
+        except OSError as e:
+            QMessageBox.warning(self, "Exportar configuración", f"No se pudo guardar:\n{e}")
+            return
+        QMessageBox.information(self, "Exportar configuración", f"Se guardaron {cuantos} valores en {Path(ruta).name}.")
+
+    def _importar(self):
+        """Reemplaza la configuración por la de un archivo exportado (o un preferencias.json). Primero se revisa
+        el archivo: si no sirve, no cambia nada. Después se pregunta, se guarda y se aplica."""
+        ruta, _ = QFileDialog.getOpenFileName(self, "Importar configuración", str(Path.home()),
+                                              "Configuración (*.json)")
+        if not ruta:
+            return
+        try:
+            preferencias.leer_exportado(ruta)
+        except ValueError as e:
+            QMessageBox.warning(self, "Importar configuración", str(e))
+            return
+        respuesta = QMessageBox.question(
+            self, "Importar configuración", f"Se reemplaza la configuración actual por la de {Path(ruta).name}. "
+            "¿Seguir?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if respuesta != QMessageBox.Yes:
+            return
+        aplicadas, ignoradas = preferencias.importar(ruta)
+        self._mostrar_todo()
+        self._reloj.stop()
+        self._aplicar()                                # se guarda y se aplica ya
+        texto = f"Se aplicaron {aplicadas} valores de {Path(ruta).name}."
+        if ignoradas:
+            texto += (f"\n\nSe ignoraron {len(ignoradas)} que no sirven en esta versión: "
+                      + ", ".join(ignoradas[:8]) + ("…" if len(ignoradas) > 8 else ""))
+        QMessageBox.information(self, "Importar configuración", texto)
 
     def _aplicar(self):
         try:

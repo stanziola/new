@@ -35,6 +35,7 @@ from interfaz.inicio.aprendizaje import LectorMarkdown
 from interfaz.inicio.miniaturas import Generador, vencida
 from interfaz.inicio.tarjetas import (ROL_TARJETA, FiltroTarjetas, ModeloTarjetas, Tarjeta, VistaLista,
                                       VistaTarjetas, fuente)
+from interfaz.ocupado import Indicador
 from interfaz.paneles.comunes import Lista
 from interfaz.tema import fuente_nombre
 
@@ -124,6 +125,8 @@ class PantallaInicio(QWidget):
             self.paginas.addWidget(pagina)
         QShortcut(QKeySequence.Open, self, lambda: self._abrir_dialogo(False))
         QShortcut(QKeySequence.New, self, lambda: self.nuevo_pedido.emit())
+        # El anillo de carga (interfaz/ocupado.py), al centro, mientras termina de cargar el 3D
+        self.indicador = Indicador(2 * ui.TAMANO_ANILLO_PX, self, vertical=True, centrar_en=self.paginas)
         self.ir_a(RECIENTES)
         self.refrescar()
 

@@ -44,11 +44,12 @@ from dataclasses import astuple
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (QApplication, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QSlider, QStackedWidget,
+from PySide6.QtWidgets import (QFormLayout, QGroupBox, QHBoxLayout, QLabel, QSlider, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from configuracion import colores, formato, unidades
 from interfaz import textos
+from interfaz.ocupado import ejecutar
 from interfaz.paneles.comunes import Lista
 from modelo import interaccion as concreto
 
@@ -348,24 +349,42 @@ class DiagramaInteraccion(QWidget):
         return self.puntos[max(indices, key=lambda i: self.puntos[i].m)] if indices else None
 
     # ---------- Cálculo (solo lo que falte) ----------
-    def _datos(self, que, parametro=0.0):
-        """Lo calculado para la sección vigente: "direccion" (el corte en esa dirección del momento, en
-        rad) o "superficie". Con el cursor de espera."""
+    @staticmethod
+    def _clave(que, parametro=0.0):
+        return (que, round(float(parametro), 4))
+
+    def _precalcular(self, claves):
+        """Calcula de una vez lo que falte de la sección vigente: "direccion" (el corte en esa dirección del
+        momento, en rad) o "superficie". Se calcula en otro hilo, con el anillo de carga si tarda
+        (interfaz/ocupado.py); todo junto, para que el anillo cuente el tiempo total."""
         datos_seccion = astuple(self.seccion.concreto)
         if datos_seccion != self._de_seccion:
             self._calculado, self._de_seccion = {}, datos_seccion
-        clave = (que, round(float(parametro), 4))
-        if clave not in self._calculado:
-            QApplication.setOverrideCursor(Qt.WaitCursor)
-            try:
-                c = self.seccion.concreto
-                sec = concreto.propiedades(c)
-                if que == "direccion":
-                    self._calculado[clave] = concreto.curva_direccion(c, sec, clave[1])
-                else:
-                    self._calculado[clave] = concreto.superficie_3d(c, sec)
-            finally:
-                QApplication.restoreOverrideCursor()
+        faltan = sorted({c for c in claves if c not in self._calculado})
+        if not faltan:
+            return
+        c = self.seccion.concreto
+
+        def calcular():
+            sec = concreto.propiedades(c)
+            return {clave: (concreto.curva_direccion(c, sec, clave[1]) if clave[0] == "direccion"
+                            else concreto.superficie_3d(c, sec)) for clave in faltan}
+
+        self._calculado.update(ejecutar(calcular, mensaje="Calculando el diagrama de interacción…"))
+
+    def _necesarias(self):
+        """Lo que hace falta para dibujar: la curva del deslizador (2D) o la superficie (3D), y la de la
+        dirección de cada punto Pu–Mu (para el aviso de los puntos fuera)."""
+        claves = {self._clave("direccion", self._direccion_vigente()) if self.modo == "2D"
+                  else self._clave("superficie")}
+        claves |= {self._clave("direccion", self._direccion_de(p)) for p in self.puntos}
+        return claves
+
+    def _datos(self, que, parametro=0.0):
+        """Lo calculado para la sección vigente: "direccion" (el corte en esa dirección del momento, en
+        rad) o "superficie" (si falta, se calcula: _precalcular)."""
+        clave = self._clave(que, parametro)
+        self._precalcular([clave])
         return self._calculado[clave]
 
     def calcular(self):
@@ -375,9 +394,10 @@ class DiagramaInteraccion(QWidget):
 
     # ---------- Dibujo ----------
     def refrescar(self):
-        """Dibuja el diagrama (calculando lo que falte), en las unidades de pantalla vigentes."""
+        """Dibuja el diagrama (calculando lo que falte, de una vez), en las unidades de pantalla vigentes."""
         if self.seccion is None:
             return
+        self._precalcular(self._necesarias())
         for control in (self.etiqueta_direccion, self.direccion, self.valor_direccion):
             control.setVisible(self._con_direccion())
         if self.barra is not None:
