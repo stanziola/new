@@ -29,12 +29,14 @@ class Ejemplo:
 
 
 def catalogo():
-    """Los ejemplos que existen en ejemplos/, en orden: pórtico, losa y viguetas."""
+    """Los ejemplos que existen en ejemplos/, en orden: pórtico, losa, marco y viguetas."""
     lista = [
         Ejemplo("Pórtico de concreto", "5 nodos y 4 barras de concreto, f'c = 4 ksi", CARPETA / "portico.py",
                 "ejemplos.portico:crear_portico"),
         Ejemplo("Losa de viguetas", "La planta de la tarea: losa en L sobre vigas de 40 × 60",
                 CARPETA / "losa viguetas.json"),
+        Ejemplo("Marco de 3 niveles", "Marco en Y de la escuela: salón y pasillo, cargas de las viguetas y sismo",
+                CARPETA / "marco viguetas.json"),
     ]
     salon = ("en todos", "en el del medio", "en los extremos", "en el 1 y el 2", "en el 2 y el 3")
     for i, texto in enumerate(salon, 1):

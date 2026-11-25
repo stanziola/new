@@ -1,0 +1,160 @@
+"""Marco transversal de la escuela de la tarea: 3 niveles de 3.50 m, cargado con la losa de viguetas.
+
+    python -m ejemplos.marco_viguetas     -> imprime el sismo y guarda ejemplos/marco viguetas.json
+
+Geometría (elevación del usuario, 2026-11-24): niveles N.P.A. 000, 100 y 200 a 3.50 m y el techo de lámina
+a 10.50 m. El marco va en Y, sobre un eje interior que recibe las viguetas (el eje D de la planta, entre los
+claros de 7.55 y 7.43 m): salón de 7.70 m y pasillo de 3.00 m. Ancho tributario
+7.15/2 + 0.25 + 7.05/2 + 0.25 = 7.60 m (el de respaldo/VIGAS.sm). Columnas de 40 × 40 y vigas de 40 × 60,
+como en ejemplos/losa_viguetas.py; el refuerzo es de ejemplo.
+
+Cargas (respaldo/VIGAS.sm), por metro de viga = q × 7.60 m:
+- Carga muerta adicional: qD = 474.30 (baldosas, topping y paredes) + 492 (la vigueta) = 966.30 kgf/m² en
+  los niveles 100 y 200 (no hay losa en el modelo: el peso de la vigueta entra aquí), y la del techo,
+  lámina + gypsum + carriolas = 0.35 kN/m². El peso propio de vigas y columnas lo pone el programa.
+- Carga viva: 40 psf en el salón y 100 psf en el pasillo (la del primer piso, del lado seguro; la Tabla 4-1
+  da 80 arriba del primer piso). Viva de techo: 20 psf.
+- Sismo: fuerza lateral equivalente (abajo, `sismo`), con el peso tributario del marco. La fuerza de cada
+  nivel va completa en su primer nodo (y = 0), como en ETABS (decisión del usuario).
+"""
+import math
+from pathlib import Path
+
+from modelo import Modelo
+from modelo import concreto as cc
+from modelo.archivo import guardar
+from modelo.ejes import desde_nodos
+
+PSI = 6.894757293168361          # kN/m² por psi
+PSF = 0.04788025898033584        # kN/m² por lb/ft²
+KGF = 0.00980665                 # kN por kgf
+PIE = 0.3048                     # m por ft
+
+# Geometría
+Y_EJES = (0.0, 7.70, 10.70)              # salón de 7.70 m y pasillo de 3.00 m
+COTAS = (0.0, 3.50, 7.00, 10.50)         # N.P.A. 000, 100, 200 y techo
+NOMBRES_NIVELES = ("N.P.A. 000", "N.P.A. 100", "N.P.A. 200", "Techo")
+ANCHO_TRIB = (7.15 / 2 + 0.25) + (7.05 / 2 + 0.25)   # 3.825 + 3.775 = 7.60 m
+
+# Cargas de área (kN/m²)
+Q_D = (474.3022 + 2400 * 0.205) * KGF     # 966.30 kgf/m²: muerta adicional + vigueta (2.4 tonf/m³ × 0.205 m)
+Q_D_TECHO = 0.15 + 0.10 + 0.10           # lámina, gypsum y carriolas
+Q_L_SALON = 40 * PSF
+Q_L_PASILLO = 100 * PSF
+Q_LR = 20 * PSF
+
+# Sismo (ASCE 7-05 cap. 11 y 12 con el REP 2021 cap. 5)
+SS, S1 = 0.988, 0.42                     # los de respaldo/CALCULOS.sm
+FA_E = ((0.25, 2.5), (0.50, 1.7), (0.75, 1.2), (1.00, 0.9), (1.25, 0.9))   # Tabla 11.4-1, clase E
+FV_E = ((0.1, 3.5), (0.2, 3.2), (0.3, 2.8), (0.4, 2.4), (0.5, 2.4))        # Tabla 11.4-2, clase E
+CU = ((0.1, 1.7), (0.15, 1.6), (0.2, 1.5), (0.3, 1.4), (0.4, 1.4))         # Tabla 12.8-1 (con SD1)
+R, IE = 8.0, 1.25                        # pórtico especial de concreto (Tabla 12.2-1); escuela, ocupación III
+CT, X = 0.016, 0.9                       # Tabla 12.8-2, pórtico de concreto (hn en ft)
+TL = 10.0                                # REP 2021 §5.13
+TORSION = 1.15                           # el factor de la hoja (torsión accidental, simplificado)
+RHO = 1.3                                # CDS D (§12.3.4)
+
+
+def _interpolar(tabla, x):
+    """Interpolación lineal en una tabla [(x, y)…]; fuera de ella, el valor del extremo (notas de las
+    Tablas 11.4-1, 11.4-2 y 12.8-1)."""
+    if x <= tabla[0][0]:
+        return tabla[0][1]
+    for (x0, y0), (x1, y1) in zip(tabla, tabla[1:]):
+        if x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return tabla[-1][1]
+
+
+def sismo(pesos, alturas):
+    """Fuerza lateral equivalente (ASCE 7-05 §12.8) para los pesos w (kN) a las alturas h (m) sobre la base.
+    Devuelve un diccionario con los pasos (SDS, SD1, Ta, T, Cs, V, k, Cvx y Fx) y las fuerzas del marco
+    (Fx × torsión). Es de este ejemplo: el sismo del programa es la etapa 7."""
+    fa, fv = _interpolar(FA_E, SS), _interpolar(FV_E, S1)
+    sds, sd1 = 2 / 3 * fa * SS, 2 / 3 * fv * S1                       # Ec. 11.4-1 a 11.4-4
+    ta = CT * (max(alturas) / PIE) ** X                                # Ec. 12.8-7
+    cu = _interpolar(CU, sd1)
+    t = cu * ta                                                        # §12.8.2: T ≤ Cu·Ta
+    cs = sds / (R / IE)                                                # Ec. 12.8-2
+    tope = sd1 / (t * R / IE) if t <= TL else sd1 * TL / (t ** 2 * R / IE)   # Ec. 12.8-3 y 12.8-4
+    minimo = max(0.044 * sds * IE, 0.01)                               # REP 2021 §5.2.1
+    if S1 >= 0.6:
+        minimo = max(minimo, 0.5 * S1 / (R / IE))                      # Ec. 12.8-6
+    cs = max(min(cs, tope), minimo)
+    w = sum(pesos)
+    v = cs * w                                                         # Ec. 12.8-1
+    k = 1.0 if t <= 0.5 else 2.0 if t >= 2.5 else 1 + (t - 0.5) / 2   # §12.8.3
+    whk = [wi * hi ** k for wi, hi in zip(pesos, alturas)]
+    cvx = [x / sum(whk) for x in whk]                                  # Ec. 12.8-12
+    fx = [c * v for c in cvx]                                          # Ec. 12.8-11
+    return {"Fa": fa, "Fv": fv, "SDS": sds, "SD1": sd1, "Ta": ta, "Cu": cu, "T": t, "Cs": cs,
+            "Cs tope": tope, "Cs min": minimo, "W": w, "V": v, "k": k, "Cvx": cvx, "Fx": fx,
+            "F marco": [TORSION * f for f in fx]}
+
+
+def datos_sismo():
+    """El sismo del marco: W de cada nivel = q × ancho tributario × largo del marco (ASCE 7-05 §12.7.2; la qD
+    ya trae las paredes), con qD en los niveles 100 y 200 y la del techo arriba."""
+    largo = Y_EJES[-1] - Y_EJES[0]
+    pesos = [q * ANCHO_TRIB * largo for q in (Q_D, Q_D, Q_D_TECHO)]
+    return sismo(pesos, COTAS[1:])
+
+
+def crear_marco():
+    m = Modelo()
+    concreto = cc.crear_material(m, "", fc=4000 * PSI, gamma=2.4 * 9.80665)
+    columna = cc.crear_seccion(m, concreto, 0.40, 0.40, 0.06, 6, 3, 3)
+    viga = cc.crear_seccion(m, concreto, 0.40, 0.60, 0.06, 6, 3, 2)
+
+    nodo = {(y, z): m.agregar_nodo(0.0, y, z) for z in COTAS for y in Y_EJES}
+    for y in Y_EJES:
+        m.restringir(nodo[(y, 0.0)])                                     # empotrado
+        for z0, z1 in zip(COTAS, COTAS[1:]):
+            m.agregar_elemento(nodo[(y, z0)], nodo[(y, z1)], concreto, columna)
+    vigas = {}
+    for z in COTAS[1:]:
+        for y0, y1 in zip(Y_EJES, Y_EJES[1:]):
+            vigas[(z, y0)] = m.agregar_elemento(nodo[(y0, z)], nodo[(y1, z)], concreto, viga)
+
+    muerta, viva = m.caso_inicial(), m.caso_viva()
+    techo = m.agregar_caso("Viva de techo", "Lr")
+    sis = m.agregar_caso("Sismo en Y", "E")
+    salon, pasillo = Y_EJES[0], Y_EJES[1]
+    for z in COTAS[1:-1]:                                                # niveles 100 y 200
+        for y0, q_l in ((salon, Q_L_SALON), (pasillo, Q_L_PASILLO)):
+            m.agregar_carga_barra(vigas[(z, y0)], "uniforme", -Q_D * ANCHO_TRIB, "Z", caso=muerta)
+            m.agregar_carga_barra(vigas[(z, y0)], "uniforme", -q_l * ANCHO_TRIB, "Z", caso=viva)
+    for y0 in (salon, pasillo):                                          # techo
+        m.agregar_carga_barra(vigas[(COTAS[-1], y0)], "uniforme", -Q_D_TECHO * ANCHO_TRIB, "Z", caso=muerta)
+        m.agregar_carga_barra(vigas[(COTAS[-1], y0)], "uniforme", -Q_LR * ANCHO_TRIB, "Z", caso=techo)
+
+    datos = datos_sismo()
+    for z, f in zip(COTAS[1:], datos["F marco"]):                       # completa, en el primer nodo
+        m.cargar(nodo[(Y_EJES[0], z)], fy=f, caso=sis)
+    m.poner_sismo(datos["SDS"], RHO, portico_especial=True)
+
+    m.ejes = desde_nodos(m)
+    m.ejes.x[0].nombre = "D"
+    for nivel, nombre in zip(m.ejes.niveles, NOMBRES_NIVELES):
+        nivel.nombre = nombre
+    return m
+
+
+def imprimir_sismo():
+    d = datos_sismo()
+    tonf = 9.80665
+    print(f"Fa = {d['Fa']:.4f}  Fv = {d['Fv']:.4f}  SDS = {d['SDS']:.4f}  SD1 = {d['SD1']:.4f}")
+    print(f"Ta = {d['Ta']:.4f} s  Cu = {d['Cu']:.2f}  T = {d['T']:.4f} s  k = {d['k']:.4f}")
+    print(f"Cs = {d['Cs']:.4f}  (tope {d['Cs tope']:.4f}, mínimo {d['Cs min']:.4f})")
+    print(f"W = {d['W'] / tonf:.3f} tonf  V = {d['V'] / tonf:.3f} tonf")
+    for nombre, c, f, fm in zip(NOMBRES_NIVELES[1:], d["Cvx"], d["Fx"], d["F marco"]):
+        print(f"{nombre:<11} Cvx = {c:.4f}  Fx = {f / tonf:.3f} tonf  Fx·{TORSION} = {fm / tonf:.3f} tonf "
+              f"({fm:.2f} kN)")
+    assert math.isclose(sum(d["Fx"]), d["V"])
+
+
+if __name__ == "__main__":
+    imprimir_sismo()
+    ruta = Path(__file__).with_name("marco viguetas.json")
+    guardar(crear_marco(), ruta)
+    print(f"Guardado: {ruta}")
