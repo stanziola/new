@@ -109,6 +109,13 @@ def _elemento(p, color):
     _mas(p, (19.5, 5.5))
 
 
+def _columna(p, color):
+    """Agregar columna: una columna (un rectángulo alto) sobre la planta, con el "+"."""
+    p.drawRect(QRectF(7.5, 6.5, 5.0, 13.0))
+    p.drawLine(QPointF(3.5, 19.5), QPointF(16.5, 19.5))
+    _mas(p, (19.5, 5.5))
+
+
 def _mas(p, centro, brazo=3.0):
     """El "+" de agregar."""
     x, y = centro
@@ -627,6 +634,7 @@ def _bajar(p, color):
 _DIBUJOS = {
     "seleccionar": _seleccionar,
     "mano": _mano,
+    "columna": _columna,
     "nodo": _nodo,
     "elemento": _elemento,
     "apoyo": _apoyo,

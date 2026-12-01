@@ -9,15 +9,23 @@ y el Story Data de ETABS (Edit → Edit Stories and Grid Systems).
 - Generar… arma ejes y niveles parejos (cuántos y a qué separación, como el Quick Grid de ETABS) y Nombres
   automáticos los vuelve a nombrar en orden: X con letras (sin I ni O), Y con números y los niveles Base,
   Nivel 1, Nivel 2…
+- Escribir ● Coordenadas ○ Separaciones (como ETABS): en separaciones se escribe la distancia con la fila de
+  arriba (en los niveles, la altura del piso) y las coordenadas de abajo se corren solas; la primera fila
+  sigue con su coordenada.
+- Niveles similares: la columna "Similar a" lleva el nombre del nivel maestro (vacía: es maestro).
+- «Mover los nodos con los ejes» (marcada por defecto, como el glue de ETABS): los nodos que estaban sobre un
+  eje o un nivel que se movió pasan a su lugar nuevo (modelo/edicion.seguir_ejes); si eso deja algo que no
+  sirve, se avisa y nada cambia.
 - Aceptar prueba los cambios (nombres sin repetir, coordenadas separadas al menos 1 mm) y los aplica en un
-  solo paso de Deshacer. Los ejes no mueven nodos ni cambian el análisis: no lo borran.
+  solo paso de Deshacer. Si solo cambian los ejes, el análisis sigue; si se movieron nodos, se borra.
 """
 import copy
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
-                               QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+                               QHeaderView, QLabel, QMessageBox, QPushButton, QRadioButton, QTableWidget,
+                               QTableWidgetItem, QVBoxLayout)
 
 from configuracion import colores, formato, unidades
 from configuracion import interfaz as ui
@@ -90,14 +98,18 @@ class DialogoEjes(QDialog):
         for clave, titulo, coordenada, separacion in TABLAS:
             caja = QVBoxLayout()
             caja.addWidget(QLabel(f"<b>{titulo}</b>"))
-            tabla = QTableWidget(0, 3)
-            tabla.setHorizontalHeaderLabels(["Nombre", f"{coordenada} ({u})", f"{separacion} ({u})"])
+            columnas = ["Nombre", f"{coordenada} ({u})", f"{separacion} ({u})"] + (["Similar a"] if clave == "z" else [])
+            tabla = QTableWidget(0, len(columnas))
+            tabla.setHorizontalHeaderLabels(columnas)
             tabla.verticalHeader().hide()
             tabla.setSelectionBehavior(QTableWidget.SelectRows)
             tabla.setSelectionMode(QTableWidget.SingleSelection)
-            for columna in range(3):
+            for columna in range(len(columnas)):
                 tabla.horizontalHeader().setSectionResizeMode(columna, QHeaderView.Stretch)
-            tabla.itemChanged.connect(lambda *_, t=tabla: self._separaciones(t))
+            if clave == "z":
+                tabla.horizontalHeaderItem(3).setToolTip("El nivel maestro al que se parece (vacío: es maestro). En "
+                                                         "planta, con Similares, se dibuja y se elige en todo el grupo")
+            tabla.itemChanged.connect(lambda item, t=tabla: self._cambio(t, item))
             caja.addWidget(tabla, 1)
             botones = QHBoxLayout()
             agregar, eliminar = QPushButton("Agregar"), QPushButton("Eliminar")
@@ -129,39 +141,113 @@ class DialogoEjes(QDialog):
         abajo.addWidget(cancelar)
         abajo.addWidget(aceptar)
         nota = QLabel("Los ejes y niveles son del modelo: se ven en el dibujo, guían el snap y dan las vistas en "
-                      "planta (un nivel) y en elevación (un eje). Cambiarlos no mueve los nodos.")
+                      "planta (un nivel) y en elevación (un eje).")
         nota.setWordWrap(True)
+        modos = QHBoxLayout()
+        modos.addWidget(QLabel("Escribir:"))
+        self.por_coordenadas = QRadioButton("Coordenadas")
+        self.por_separaciones = QRadioButton("Separaciones")
+        grupo = QButtonGroup(self)
+        for b in (self.por_coordenadas, self.por_separaciones):
+            grupo.addButton(b)
+            modos.addWidget(b)
+        self.por_coordenadas.setChecked(True)
+        self.por_coordenadas.toggled.connect(lambda *_: self._poner_modo())
+        modos.addStretch(1)
+        self.mover_nodos = QCheckBox("Mover los nodos con los ejes")
+        self.mover_nodos.setChecked(True)
+        self.mover_nodos.setToolTip("Los nodos que están sobre un eje o un nivel que se mueve se mueven con él (las "
+                                    "barras los siguen). Si no, los nodos se quedan donde están")
+        modos.addWidget(self.mover_nodos)
         diseno = QVBoxLayout(self)
         diseno.addWidget(nota)
+        diseno.addLayout(modos)
         diseno.addLayout(fila, 1)
         diseno.addLayout(abajo)
         self._poner(copy.deepcopy(ventana.modelo.ejes).ordenar())
 
     # ---------- Tablas ----------
-    def _poner(self, ejes):
+    def _poner(self, ejes, originales=True):
+        """Llena las tablas. originales: las filas vienen del modelo (recuerdan su coordenada de antes, para
+        mover los nodos con ellas); las de Generar… son nuevas."""
         for clave, lista in (("x", ejes.x), ("y", ejes.y), ("z", ejes.niveles)):
             tabla = self.tablas[clave]
             tabla.blockSignals(True)
             tabla.setRowCount(0)
             for e in lista:
-                self._fila(tabla, e.nombre, e.coordenada if clave != "z" else e.cota)
+                valor = e.coordenada if clave != "z" else e.cota
+                self._fila(tabla, e.nombre, valor, valor if originales else None, getattr(e, "similar_a", ""))
             tabla.blockSignals(False)
             self._separaciones(tabla)
+        self._poner_modo()
 
     @staticmethod
-    def _fila(tabla, nombre, valor):
-        """Una fila al final (sin avisar a itemChanged mientras se arma: todavía le faltan celdas)."""
+    def _fila(tabla, nombre, valor, original=None, similar=""):
+        """Una fila al final (sin avisar a itemChanged mientras se arma: todavía le faltan celdas). original:
+        la coordenada que tenía en el modelo (None si es nueva)."""
         bloqueada = tabla.blockSignals(True)
         fila = tabla.rowCount()
         tabla.insertRow(fila)
         tabla.setItem(fila, 0, QTableWidgetItem(nombre))
-        tabla.setItem(fila, 1, QTableWidgetItem(_escribir(valor)))
-        celda = QTableWidgetItem("")
-        celda.setFlags(Qt.ItemIsEnabled)                        # solo para leer
-        celda.setBackground(QBrush(QColor(colores.INTERFAZ_HOVER)))
-        tabla.setItem(fila, 2, celda)
+        coordenada = QTableWidgetItem(_escribir(valor))
+        coordenada.setData(Qt.UserRole, original)
+        tabla.setItem(fila, 1, coordenada)
+        tabla.setItem(fila, 2, QTableWidgetItem(""))
+        if tabla.columnCount() > 3:
+            tabla.setItem(fila, 3, QTableWidgetItem(similar))
         tabla.blockSignals(bloqueada)
         return fila
+
+    def _separando(self):
+        return self.por_separaciones.isChecked()
+
+    def _poner_modo(self):
+        """Qué se escribe: en coordenadas, la coordenada (la separación solo se lee); en separaciones, la
+        separación (y la coordenada de la primera fila)."""
+        gris = QBrush(QColor(colores.INTERFAZ_HOVER))
+        for tabla in self.tablas.values():
+            tabla.blockSignals(True)
+            for fila in range(tabla.rowCount()):
+                for columna, editable in ((1, not self._separando() or fila == 0),
+                                          (2, self._separando() and fila > 0)):
+                    celda = tabla.item(fila, columna)
+                    if celda is None:
+                        continue
+                    banderas = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+                    celda.setFlags(banderas | Qt.ItemIsEditable if editable else banderas)
+                    celda.setBackground(QBrush() if editable else gris)
+            tabla.blockSignals(False)
+
+    def _cambio(self, tabla, item):
+        """Una celda cambió: en separaciones, las coordenadas de abajo se corren; si no, se rehacen las
+        separaciones."""
+        if item.column() == 2 and self._separando():
+            self._coordenadas(tabla)
+        elif item.column() == 1:
+            if self._separando():
+                self._coordenadas(tabla)
+            else:
+                self._separaciones(tabla)
+
+    def _coordenadas(self, tabla):
+        """En separaciones: cada coordenada = la de arriba + su separación."""
+        tabla.blockSignals(True)
+        try:
+            anterior = None
+            for fila in range(tabla.rowCount()):
+                if fila == 0:
+                    anterior = _leer(tabla.item(0, 1).text(), "coordenada")
+                    continue
+                try:
+                    separacion = _leer(tabla.item(fila, 2).text(), "separación")
+                except ValueError:
+                    break
+                anterior += separacion
+                tabla.item(fila, 1).setText(_escribir(anterior))
+        except (ValueError, AttributeError):
+            pass
+        finally:
+            tabla.blockSignals(False)
 
     def _valores(self, tabla):
         """Las coordenadas de la tabla, en internas (None donde no hay un número)."""
@@ -201,6 +287,7 @@ class DialogoEjes(QDialog):
             i += 1
         fila = self._fila(tabla, NOMBRE_SIGUIENTE[clave](i), valor)
         self._separaciones(tabla)
+        self._poner_modo()
         tabla.selectRow(fila)
 
     def _eliminar(self, tabla):
@@ -212,7 +299,7 @@ class DialogoEjes(QDialog):
     def _generar(self):
         dialogo = DialogoGenerar(self)
         if dialogo.exec():
-            self._poner(dialogo.ejes())
+            self._poner(dialogo.ejes(), originales=False)
 
     def _renombrar(self):
         try:
@@ -220,7 +307,15 @@ class DialogoEjes(QDialog):
         except ValueError as e:
             QMessageBox.warning(self, "Ejes y niveles", str(e))
             return
-        self._poner(nombres_automaticos(ejes))
+        # Las filas siguen siendo las mismas (solo cambian de nombre y de orden): cada una conserva su coordenada
+        # de antes, buscándola por lo escrito
+        originales = {clave: {tabla.item(f, 1).text(): tabla.item(f, 1).data(Qt.UserRole)
+                              for f in range(tabla.rowCount())} for clave, tabla in self.tablas.items()}
+        self._poner(nombres_automaticos(ejes), originales=False)
+        for clave, tabla in self.tablas.items():
+            for fila in range(tabla.rowCount()):
+                celda = tabla.item(fila, 1)
+                celda.setData(Qt.UserRole, originales[clave].get(celda.text()))
 
     # ---------- Leer y aplicar ----------
     def ejes(self, validar=True):
@@ -231,7 +326,11 @@ class DialogoEjes(QDialog):
             for fila in range(tabla.rowCount()):
                 nombre = (tabla.item(fila, 0).text() if tabla.item(fila, 0) else "").strip()
                 valor = _leer(tabla.item(fila, 1).text() if tabla.item(fila, 1) else "", f"{titulo}, fila {fila + 1}")
-                lista.append(Nivel(nombre, valor) if clave == "z" else Eje(nombre, valor))
+                if clave == "z":
+                    similar = (tabla.item(fila, 3).text() if tabla.item(fila, 3) else "").strip()
+                    lista.append(Nivel(nombre, valor, similar))
+                else:
+                    lista.append(Eje(nombre, valor))
             listas[clave] = lista
         ejes = Ejes(listas["x"], listas["y"], listas["z"]).ordenar()
         if validar:
@@ -251,8 +350,40 @@ class DialogoEjes(QDialog):
         if nuevos.a_lista() == copy.deepcopy(modelo.ejes).ordenar().a_lista():
             super().accept()                                   # no cambió nada
             return
+        cambios = self.cambios() if self.mover_nodos.isChecked() else {}
+        if cambios:
+            from modelo import edicion
+            try:
+                edicion.seguir_ejes(copy.deepcopy(modelo), cambios)      # primero en una copia
+            except ValueError as e:
+                QMessageBox.warning(self, "Ejes y niveles", f"Los nodos no pueden seguir a los ejes: {e}\n\n"
+                                                            "Desmarca «Mover los nodos con los ejes» o revisa las "
+                                                            "coordenadas.")
+                return
         self.ventana.antes_de_cambiar()
         modelo.ejes = nuevos
+        movidos = 0
+        if cambios:
+            from modelo import edicion
+            movidos = edicion.seguir_ejes(modelo, cambios)
         super().accept()
-        self.ventana.modelo_cambiado(f"Ejes y niveles: {len(nuevos.x)} en X, {len(nuevos.y)} en Y y "
-                                     f"{len(nuevos.niveles)} niveles", invalida=False)
+        texto = f"Ejes y niveles: {len(nuevos.x)} en X, {len(nuevos.y)} en Y y {len(nuevos.niveles)} niveles"
+        self.ventana.modelo_cambiado(texto + (f"; {movidos} nodos movidos con ellos" if movidos else ""),
+                                     invalida=movidos > 0)
+
+    def cambios(self):
+        """{0: [(x de antes, x nueva)], 1: [(y…)], 2: [(z…)]} de las filas que venían del modelo."""
+        salida = {}
+        for k, clave in enumerate(("x", "y", "z")):
+            tabla, pares = self.tablas[clave], []
+            for fila in range(tabla.rowCount()):
+                original = tabla.item(fila, 1).data(Qt.UserRole)
+                if original is None or tabla.item(fila, 1).text() == _escribir(original):
+                    continue                                   # nueva, o no se tocó (el redondeo no mueve nodos)
+                try:
+                    pares.append((float(original), _leer(tabla.item(fila, 1).text(), "coordenada")))
+                except ValueError:
+                    continue
+            if pares:
+                salida[k] = pares
+        return salida

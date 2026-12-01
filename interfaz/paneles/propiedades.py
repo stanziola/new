@@ -213,6 +213,8 @@ class PanelAsignar(QWidget):
                                           "Elígelas con un clic o una ventana:")
         indicacion.setWordWrap(True)
         diseno.addWidget(indicacion)
+        self.indicacion = indicacion
+        self._texto = indicacion.text()
         self.lista = Lista()
         self.lista.currentIndexChanged.connect(self._elegida)
         diseno.addWidget(self.lista, 0, Qt.AlignLeft)
@@ -556,11 +558,12 @@ class PanelPropiedades(QWidget):
         self.panel_asignar.poner(modelo, sid)
         self.panel_asignar.show()
 
-    def mostrar_panel_elemento(self, modelo, sid):
-        """Lo usa la herramienta Elemento: la sección de las barras nuevas."""
+    def mostrar_panel_elemento(self, modelo, sid, titulo="Agregar elemento", texto=None):
+        """Lo usan las herramientas Elemento y Columna: la sección de las barras nuevas."""
         self._vaciar()
-        self.titulo.setText("Agregar elemento")
+        self.titulo.setText(titulo)
         self.titulo.show()
+        self.panel_elemento.indicacion.setText(texto or self.panel_elemento._texto)
         self.panel_elemento.poner(modelo, sid)
         self.panel_elemento.show()
 
@@ -1196,8 +1199,8 @@ class Propiedades(QDockWidget):
         self._losa = None
         self._poner_columna(None)
 
-    def mostrar_panel_elemento(self, modelo, sid):
-        self.panel.mostrar_panel_elemento(modelo, sid)
+    def mostrar_panel_elemento(self, modelo, sid, titulo="Agregar elemento", texto=None):
+        self.panel.mostrar_panel_elemento(modelo, sid, titulo, texto)
         self._losa = None
         self._poner_columna(None)
 

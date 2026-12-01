@@ -97,8 +97,39 @@ def mover(modelo, nodos, delta):
     nodos = set(nodos)
     if not nodos or np.linalg.norm(delta) < TOL_LONGITUD:
         raise ValueError("Nada que mover")
-    nuevos = {nid: _punto(modelo, nid) + delta for nid in nodos}
+    mover_a(modelo, {nid: _punto(modelo, nid) + delta for nid in nodos})
+
+
+def seguir_ejes(modelo, cambios):
+    """Definir → Ejes y niveles con «Mover los nodos con los ejes»: cambios = {k: [(viejo, nuevo), ...]} para
+    k = 0 (ejes en X: x), 1 (ejes en Y: y) y 2 (niveles: z). Cada nodo que estaba en un valor viejo pasa al
+    nuevo en esa coordenada. Devuelve cuántos nodos se movieron."""
+    posiciones = {}
+    for nid in modelo.nodos:
+        p = _punto(modelo, nid)
+        q = p.copy()
+        for k, pares in cambios.items():
+            for viejo, nuevo in pares:
+                if abs(p[k] - viejo) < TOL_LONGITUD and abs(nuevo - viejo) >= TOL_LONGITUD:
+                    q[k] = nuevo
+                    break
+        if np.linalg.norm(q - p) >= TOL_LONGITUD:
+            posiciones[nid] = q
+    if posiciones:
+        mover_a(modelo, posiciones)
+    return len(posiciones)
+
+
+def mover_a(modelo, nuevos):
+    """Pone cada nodo en su posición nueva ({ID: punto}), con las mismas revisiones que mover."""
+    nodos = set(nuevos)
+    nuevos = {nid: np.asarray(p, dtype=float) for nid, p in nuevos.items()}
     quietos = [(nid, _punto(modelo, nid)) for nid in modelo.nodos if nid not in nodos]
+    puestos = list(nuevos.items())
+    for i, (nid, p) in enumerate(puestos):
+        for otro, q in puestos[i + 1:]:
+            if np.linalg.norm(p - q) < TOL_LONGITUD:
+                raise ValueError(f"Los nodos {nid} y {otro} quedarían en el mismo lugar")
     for nid, p in nuevos.items():
         for otro, q in quietos:
             if np.linalg.norm(p - q) < TOL_LONGITUD:

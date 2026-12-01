@@ -38,6 +38,10 @@
 - Versión 9 (noviembre de 2026): los ejes y niveles del modelo ("ejes": {"x": [[nombre, x]…], "y": […],
   "niveles": [[nombre, z]…]}, modelo/ejes.py). Los archivos anteriores los deducen de los nodos
   (ejes.desde_nodos): los ejes pasan por las columnas y los niveles por las cotas de los nodos.
+- Versión 10 (diciembre de 2026): los niveles similares (un tercer dato en cada nivel, el nombre de su
+  maestro: [nombre, z, "Nivel 1"]) y las liberaciones de las barras ("liberaciones": 12 booleanos, N, Vy,
+  Vz, T, My y Mz en i y en j; solo si alguna está liberada). Los anteriores abren con todos los niveles
+  maestros y las barras sin liberar.
 - E y G de los materiales de concreto (los que tienen f'c) se recalculan al abrir con f'c y γ
   (calculo/concreto.modulos): el E guardado no se usa. Así, los archivos guardados cuando E era
   57 000·√f'c pasan a la Ec. 19.2.2.1.a como los nuevos (decisión del usuario, noviembre de 2026).
@@ -56,8 +60,8 @@ from modelo.ejes import Ejes, desde_nodos
 from modelo.estructura import (NOMBRE_CARGA_VIVA, NOMBRE_MUERTA_ADICIONAL, NOMBRE_PESO_PROPIO, CargaBarra,
                                CargaNodal, Caso, Combinacion, Concreto, Elemento, Material, Modelo, Nodo, Seccion)
 
-VERSION_FORMATO = 9
-VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9)
+VERSION_FORMATO = 10
+VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
 CONTADORES = {"nodo", "elem", "mat", "sec", "caso", "carga", "combo", "losa", "pano"}
 UNIDADES_INTERNAS = {"fuerza": "kN", "longitud": "m"}
 

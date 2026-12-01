@@ -64,7 +64,7 @@ from interfaz.vista3d.resultados import (DEFORMADAS, NOMBRE_DEFORMADA, dibujar_d
 from interfaz.paneles.diagrama import PanelDiagrama
 from interfaz.paneles.explorador import Explorador
 from interfaz.historial import Historial
-from interfaz.herramientas import (AgregarElemento, AgregarLosa, AgregarNodo, Asignar, AsignarApoyo,
+from interfaz.herramientas import (AgregarColumna, AgregarElemento, AgregarLosa, AgregarNodo, Asignar, AsignarApoyo,
                                    AsignarCargaBarra, AsignarCargaNodo, AsignarCargasArea, AsignarGiro, AsignarSeccion,
                                    Mano, Seleccionar)
 from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes as resumenes_losas
@@ -913,6 +913,8 @@ class Ventana(QMainWindow):
         dos_d = not self.plano.es_3d
         for accion in (self._accion_selector_plano, self.accion_subir, self.accion_bajar):
             accion.setVisible(dos_d)
+        if hasattr(self, "selector_niveles"):
+            self.selector_niveles.setEnabled(self.plano.tipo == "planta")
         self.accion_subir.setEnabled(dos_d and self._vecino(1) is not None)
         self.accion_bajar.setEnabled(dos_d and self._vecino(-1) is not None)
         for tipo, accion in self.acciones_vista.items():
@@ -1415,6 +1417,8 @@ class Ventana(QMainWindow):
                 ("nodo", "Nodo", "Agregar nodo: clic sobre un punto de la rejilla o escribe x, y, z", AgregarNodo),
                 ("elemento", "Elemento", "Agregar elemento: elige su sección en Propiedades; clic en el punto "
                  "inicial y en el final (o escribe sus coordenadas)", AgregarElemento),
+                ("columna", "Columna", "Agregar columna (en planta): clic en un cruce de ejes; baja hasta el nivel de "
+                 "abajo, con la sección elegida en Propiedades", AgregarColumna),
                 ("losa", "Agregar losa", "Agregar losa de viguetas: elige la losa, la vigueta y las cargas en "
                  "Propiedades; clic en la primera viga de apoyo y en la de enfrente", AgregarLosa),
                 # Asignar (menú, no van en la barra): se aplican a lo elegido
@@ -1442,8 +1446,9 @@ class Ventana(QMainWindow):
         self.propiedades.panel_apoyo.cambiado.connect(self._tipo_apoyo)
         self.propiedades.panel_asignar.cambiado.connect(self._seccion_a_asignar)
         self.propiedades.panel_asignar.definir.connect(lambda: self.abrir_definir("seccion"))
-        self.propiedades.panel_elemento.cambiado.connect(
-            lambda sid: setattr(self.herramienta_elemento, "seccion", sid))
+        self.propiedades.panel_elemento.cambiado.connect(           # Elemento y Columna usan el mismo panel
+            lambda sid: setattr(self.herramienta, "seccion", sid)
+            if isinstance(self.herramienta, (AgregarElemento, AgregarColumna)) else None)
         self.propiedades.panel_elemento.definir.connect(lambda: self.abrir_definir("seccion"))
         self.propiedades.panel_losa.definir.connect(lambda: self.abrir_definir("seccion"))
         self.propiedades.panel_losa.losa.currentIndexChanged.connect(
@@ -1887,6 +1892,13 @@ class Ventana(QMainWindow):
         self.accion_encuadre = self._accion("encuadre", "Encuadre", "Encuadre: ajusta la vista al modelo")
         self.accion_encuadre.triggered.connect(self.encuadre)
 
+        # Un nivel, Todos o Similares (como ETABS): en planta, lo que se dibuja o se elige va también a esos niveles
+        self.selector_niveles = Lista()
+        for texto, clave in (("Un nivel", "uno"), ("Todos los niveles", "todos"), ("Niveles similares", "similares")):
+            self.selector_niveles.addItem(texto, clave)
+        self.selector_niveles.setEnabled(False)
+        barra.addWidget(self.selector_niveles)
+        barra.addSeparator()
         barra.addAction(self.accion_rejilla)
         barra.addAction(self.accion_snap)
         barra.addWidget(self.boton_etiquetas)
@@ -2824,7 +2836,7 @@ class Ventana(QMainWindow):
             items = en_rectangulo(self.vista.renderer, self.modelo, x0, y0, x, y, cruce=cruce,
                                   esquinas_pano=self.dibujado.esquinas_pano, filtro=self.filtro)
             antes = len(self.elegidos)
-            self.seleccionar_varios(items)
+            self.seleccionar_varios(items + self._en_otros_niveles(items))
             nuevos = len(self.elegidos) - antes
             self.mensaje(f"{'Cruce' if cruce else 'Ventana'}: {nuevos} más ({len(self.elegidos)} elegidos)"
                          if items else f"{'Cruce' if cruce else 'Ventana'}: nada")
@@ -2876,15 +2888,55 @@ class Ventana(QMainWindow):
         self.seleccion = self._vigente(seleccion)
         self._seleccion_cambiada()
 
+    def otras_cotas(self):
+        """En planta, con Todos o Similares (barra de abajo): las cotas de los otros niveles donde también va lo que
+        se dibuja o se elige (sin la Base, el nivel más bajo). En 3D y en elevación, ninguna."""
+        plano = self.vista_activa.plano
+        modo = self.selector_niveles.currentData() if hasattr(self, "selector_niveles") else "uno"
+        if plano.tipo != "planta" or modo == "uno":
+            return []
+        ejes = self.modelo.ejes
+        niveles = sorted(ejes.niveles, key=lambda n: n.cota)
+        actual = ejes.nivel_en(plano.valor)
+        if modo == "todos":
+            otros = niveles[1:]
+        else:
+            otros = ejes.similares(actual) if actual is not None else []
+        return [n.cota for n in otros if abs(n.cota - plano.valor) > 1e-9 and n is not niveles[0]]
+
+    def _en_otros_niveles(self, items):
+        """Lo mismo que items (nodos y barras de la planta) en los otros niveles (otras_cotas), si existe."""
+        m, extra = self.modelo, []
+        for cota in self.otras_cotas():
+            mapa = {}
+
+            def igual(nid):
+                if nid not in mapa:
+                    x, y, _z = m.nodos[nid].coords
+                    mapa[nid] = m.nodo_en(x, y, cota)
+                return mapa[nid]
+            for tipo, ident in items:
+                if tipo == "nodo" and igual(ident) is not None:
+                    extra.append(("nodo", igual(ident)))
+                elif tipo == "barra" and ident in m.elementos:
+                    el = m.elementos[ident]
+                    a, b = igual(el.ni), igual(el.nj)
+                    otra = m.elemento_entre(a, b) if a is not None and b is not None else None
+                    if otra is not None:
+                        extra.append(("barra", otra))
+        return extra
+
     def alternar(self, item):
-        """Selección aditiva, como ETABS: un clic agrega lo que no estaba y quita lo que ya estaba elegido."""
+        """Selección aditiva, como ETABS: un clic agrega lo que no estaba y quita lo que ya estaba elegido (en
+        planta con Todos o Similares, también lo mismo en esos niveles)."""
         item = self._vigente(item)
         if item is None:
             return
+        grupo = [item] + self._en_otros_niveles([item])
         if item in self.elegidos:
-            self.elegidos.remove(item)
+            self.elegidos = [e for e in self.elegidos if e not in grupo]
         else:
-            self.elegidos.append(item)
+            self.elegidos += [e for e in grupo if e not in self.elegidos]
         self._seleccion_cambiada()
 
     def seleccionar_varios(self, items, agregar=True):

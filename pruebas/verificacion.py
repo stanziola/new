@@ -1193,13 +1193,28 @@ def verificar_ejes():
         comprobar(f"Se rechazan {texto}", rechazado)
     portico.ejes = uniformes(3, 4.0, 2, 3.0, 2, 3.5)
     portico.ejes.x[1].nombre = "B'"
+    if len(portico.ejes.niveles) > 2:
+        portico.ejes.niveles[2].similar_a = portico.ejes.niveles[1].nombre
+    from modelo.ejes import Ejes, Nivel
+    malos = Ejes([], [], [Nivel("Base", 0.0), Nivel("Nivel 1", 3.0, "Nivel 2"), Nivel("Nivel 2", 6.0, "Nivel 1")])
+    try:
+        malos.validar()
+        rechazado = False
+    except ValueError:
+        rechazado = True
+    comprobar("Un nivel similar a otro que no es maestro se rechaza", rechazado)
+    grupo = Ejes([], [], [Nivel("Base", 0.0), Nivel("N1", 3.0), Nivel("N2", 6.0, "N1"), Nivel("N3", 9.0, "N1"),
+                          Nivel("Techo", 12.0)])
+    comprobar("Los similares de N2: N1 (su maestro) y N3", [n.nombre for n in grupo.similares(grupo.niveles[2])]
+              == ["N1", "N3"])
     with tempfile.TemporaryDirectory() as tmp:
         ruta = Path(tmp) / "portico.json"
         archivo.guardar(portico, ruta)
         guardado = json.loads(ruta.read_text(encoding="utf-8"))
         abierto, _vista = archivo.abrir(ruta)
-        comprobar("Archivo versión 9: los ejes y niveles (con un nombre cambiado) se guardan y vuelven iguales",
-                  guardado["version_formato"] == 9 and abierto.ejes.a_lista() == portico.ejes.a_lista())
+        comprobar("Archivo versión 10: los ejes y niveles (con un nombre cambiado y un nivel similar) se guardan y "
+                  "vuelven iguales",
+                  guardado["version_formato"] == 10 and abierto.ejes.a_lista() == portico.ejes.a_lista())
         del guardado["ejes"]
         guardado["version_formato"] = 8
         ruta.write_text(json.dumps(guardado), encoding="utf-8")

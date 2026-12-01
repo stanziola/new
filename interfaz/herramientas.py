@@ -137,13 +137,15 @@ class AgregarNodo(Herramienta):
         modelo = self.ventana.modelo
         x, y, z = (float(c) for c in punto)
         self._ultimo = np.array([x, y, z])
+        otros = [(x, y, c) for c in self.ventana.otras_cotas() if modelo.nodo_en(x, y, c) is None]
         existente = modelo.nodo_en(x, y, z)
-        if existente is not None:
+        if existente is not None and not otros:
             self.ventana.mensaje(f"Ya hay un nodo ahí (nodo {existente})")
             return
         self.ventana.antes_de_cambiar()
-        nid = modelo.agregar_nodo(x, y, z)
-        self.ventana.modelo_cambiado(f"Nodo {nid} agregado")
+        nuevos = [modelo.agregar_nodo(*p) for p in ([(x, y, z)] if existente is None else []) + otros]
+        self.ventana.modelo_cambiado(f"Nodo {nuevos[0]} agregado" if len(nuevos) == 1
+                                     else f"{len(nuevos)} nodos agregados (en {len(nuevos)} niveles)")
 
 
 class AgregarElemento(Herramienta):
@@ -210,27 +212,106 @@ class AgregarElemento(Herramienta):
         if np.linalg.norm(punto - inicio) < TOL_LONGITUD:
             self.ventana.mensaje("La barra tendría longitud cero")
             return
-        modelo = self.ventana.modelo
+        poner_barras(self.ventana, inicio, punto, self.seccion, self.ventana.otras_cotas())
+
+
+def poner_barras(ventana, inicio, punto, seccion, otras_cotas=()):
+    """Una barra de inicio a punto (y, en planta con Todos o Similares, la misma en los otros niveles: se
+    cambia la z de los dos puntos por la cota de cada uno; una columna baja lo mismo). Crea o reutiliza los
+    nodos (los que falten se crean ahora, no en el primer clic: si se cancela, no quedan sueltos). Todo en un
+    paso de Deshacer. Lo usan Elemento y Columna."""
+    modelo = ventana.modelo
+    inicio, punto = np.asarray(inicio, dtype=float), np.asarray(punto, dtype=float)
+    pares = [(inicio, punto)]
+    for cota in otras_cotas:
+        dz = cota - punto[2] if abs(inicio[2] - punto[2]) > TOL_LONGITUD else cota - inicio[2]
+        pares.append((inicio + [0, 0, dz], punto + [0, 0, dz]))
+    faltan = []
+    for a, b in pares:
+        ni, nj = modelo.nodo_en(*a), modelo.nodo_en(*b)
+        if ni is None or nj is None or modelo.elemento_entre(ni, nj) is None:
+            faltan.append((a, b))
+    if not faltan:
         ni, nj = modelo.nodo_en(*inicio), modelo.nodo_en(*punto)
-        if ni is not None and nj is not None:
-            existente = modelo.elemento_entre(ni, nj)
-            if existente is not None:
-                self.ventana.mensaje(f"Ya existe la barra {existente} entre los nodos {ni} y {nj}")
-                return
-        # Los nodos que falten se crean ahora, no en el primer clic: si se cancela, no quedan sueltos
-        sec = modelo.secciones.get(self.seccion)
-        self.ventana.antes_de_cambiar()
+        ventana.mensaje(f"Ya existe la barra {modelo.elemento_entre(ni, nj)} entre los nodos {ni} y {nj}")
+        return []
+    sec = modelo.secciones.get(seccion)
+    ventana.antes_de_cambiar()
+    nuevas = []
+    for a, b in faltan:
+        ni, nj = modelo.nodo_en(*a), modelo.nodo_en(*b)
         if ni is None:
-            ni = modelo.agregar_nodo(*(float(c) for c in inicio))
+            ni = modelo.agregar_nodo(*(float(c) for c in a))
         if nj is None:
-            nj = modelo.agregar_nodo(*(float(c) for c in punto))
-        eid = modelo.agregar_elemento(ni, nj, sec.material if sec is not None else None,
-                                      self.seccion if sec is not None else None)
-        if sec is not None:
-            self.ventana.modelo_cambiado(f"Elemento {eid} agregado (nodos {ni} y {nj}): {textos.nombre(sec, modelo)}")
-        else:
-            self.ventana.modelo_cambiado(f"Elemento {eid} agregado (nodos {ni} y {nj}), sin sección: "
-                                         "asígnala con Asignar sección")
+            nj = modelo.agregar_nodo(*(float(c) for c in b))
+        nuevas.append(modelo.agregar_elemento(ni, nj, sec.material if sec is not None else None,
+                                              seccion if sec is not None else None))
+    eid = nuevas[0]
+    el = modelo.elementos[eid]
+    if len(nuevas) > 1:
+        texto = f"{len(nuevas)} barras agregadas (en {len(nuevas)} niveles)"
+    elif sec is not None:
+        texto = f"Elemento {eid} agregado (nodos {el.ni} y {el.nj}): {textos.nombre(sec, modelo)}"
+    else:
+        texto = (f"Elemento {eid} agregado (nodos {el.ni} y {el.nj}), sin sección: asígnala con Asignar → Barras → "
+                 "Sección")
+    ventana.modelo_cambiado(texto + ("" if sec is not None or len(nuevas) == 1 else ", sin sección"))
+    return nuevas
+
+
+class AgregarColumna(Herramienta):
+    """Columna (en planta, como en ETABS): un clic en un cruce de ejes (o un nodo) pone una columna desde ese
+    nivel hasta el de abajo, con la sección elegida en Propiedades. Con Todos o Similares (barra de abajo),
+    también en esos niveles."""
+    usa_previsualizacion = True
+
+    def __init__(self, ventana):
+        super().__init__(ventana)
+        self.seccion = None
+
+    def indicacion(self):
+        return "Columna: clic en un cruce de ejes de la planta (va de este nivel al de abajo)"
+
+    def mostrar_panel(self):
+        v = self.ventana
+        if self.seccion != SIN_SECCION and self.seccion not in v.modelo.secciones:
+            columnas = [v.modelo.elementos[e].seccion for e in v.modelo.elementos if v.modelo.es_columna(e)]
+            rectangulares = [s for s, sec in v.modelo.secciones.items()
+                             if sec.concreto is not None and sec.concreto.forma == "rectangular"]
+            self.seccion = next((s for s in columnas if s in v.modelo.secciones), None) or \
+                (rectangulares or list(v.modelo.secciones) or [SIN_SECCION])[0]
+        v.propiedades.mostrar_panel_elemento(v.modelo, self.seccion, "Agregar columna",
+                                             "Las columnas nuevas llevan esta sección (y su material). En planta, "
+                                             "clic en un cruce de ejes: la columna baja hasta el nivel de abajo:")
+        return True
+
+    def _abajo(self, punto):
+        """El punto en el nivel de abajo, o None."""
+        v = self.ventana
+        cotas = sorted(n.cota for n in v.modelo.ejes.niveles if n.cota < punto[2] - TOL_LONGITUD)
+        return None if not cotas else np.array([punto[0], punto[1], cotas[-1]])
+
+    def previsualizar(self, cand):
+        v = self.ventana
+        if v.plano.tipo != "planta" or cand.punto is None or self._abajo(cand.punto) is None:
+            v.previsualizacion.ocultar()
+            return
+        v.previsualizacion.mostrar(cand.punto, desde=self._abajo(cand.punto))
+
+    def clic(self, x, y, cand):
+        v = self.ventana
+        if v.plano.tipo != "planta":
+            v.mensaje("Columna: se pone en planta (botón Planta, arriba)")
+            return
+        if cand.punto is None:
+            v.mensaje("Acércate a un cruce de ejes o a un nodo")
+            return
+        abajo = self._abajo(cand.punto)
+        if abajo is None:
+            v.mensaje("No hay un nivel debajo de este")
+            return
+        otras = [c for c in v.otras_cotas() if self._abajo(np.array([0.0, 0.0, c])) is not None]
+        poner_barras(v, abajo, cand.punto, self.seccion, otras)
 
 
 class Asignar(Seleccionar):

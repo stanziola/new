@@ -9,7 +9,11 @@
 Son parte del modelo (se guardan en el .json desde la versión 9), no de la configuración: cada edificio tiene
 los suyos, y el sismo y el viento los usan por piso (ASCE 7-05 §12.8.3 y §12.8.6; REP 4.3: la deriva de cada
 piso con su altura hsx). Por ahora sirven para dibujar, para el snap y para las vistas en planta (un nivel) y
-en elevación (un eje). No mueven nodos: si un eje cambia de lugar, los nodos se quedan donde estaban.
+en elevación (un eje). Al cambiarlos en Definir → Ejes y niveles, los nodos que estaban sobre un eje o un
+nivel que se movió pueden moverse con él (casilla «Mover los nodos con los ejes», como el glue de ETABS).
+Niveles similares (como Master Story y Similar To de ETABS): un nivel puede ser "similar a" un nivel maestro;
+en planta, con la barra de abajo en "Similares", lo que se dibuja o se elige en uno va también a los de su
+grupo (el maestro y los similares a él).
 Todo en unidades internas (m). No usa Qt.
 """
 from dataclasses import dataclass, field
@@ -50,6 +54,11 @@ class Eje:
 class Nivel:
     nombre: str
     cota: float                # z (m)
+    similar_a: str = ""        # el nombre de su nivel maestro ("" = es maestro)
+
+    @property
+    def maestro(self):
+        return not self.similar_a
 
 
 @dataclass
@@ -85,22 +94,34 @@ class Ejes:
             for a, b in zip(valores[:-1], valores[1:]):
                 if b - a < SEPARACION_MINIMA:
                     raise ValueError(f"Dos {titulo} están en la misma coordenada ({a:.3f} m)")
+        maestros = {n.nombre.strip() for n in self.niveles if n.maestro}
+        for n in self.niveles:
+            if n.similar_a and n.similar_a.strip() not in maestros:
+                raise ValueError(f"El nivel {n.nombre} es similar a «{n.similar_a}», que no es un nivel maestro")
+            if n.similar_a.strip() == n.nombre.strip():
+                raise ValueError(f"El nivel {n.nombre} no puede ser similar a sí mismo")
 
     def a_lista(self):
         """Para el .json: {"x": [[nombre, x], …], "y": […], "niveles": [[nombre, z], …]}."""
         return {"x": [[e.nombre, e.coordenada] for e in self.x], "y": [[e.nombre, e.coordenada] for e in self.y],
-                "niveles": [[n.nombre, n.cota] for n in self.niveles]}
+                "niveles": [[n.nombre, n.cota] + ([n.similar_a] if n.similar_a else []) for n in self.niveles]}
 
     @classmethod
     def de_lista(cls, datos):
         """Desde el .json (a_lista)."""
         return cls([Eje(str(n), float(c)) for n, c in datos.get("x", [])],
                    [Eje(str(n), float(c)) for n, c in datos.get("y", [])],
-                   [Nivel(str(n), float(z)) for n, z in datos.get("niveles", [])]).ordenar()
+                   [Nivel(str(d[0]), float(d[1]), str(d[2]) if len(d) > 2 else "")
+                    for d in datos.get("niveles", [])]).ordenar()
 
     def nivel_en(self, z, tolerancia=1e-6):
         """El nivel que está en la cota z, o None."""
         return next((n for n in self.niveles if abs(n.cota - z) <= tolerancia), None)
+
+    def similares(self, nivel):
+        """Los niveles del grupo de `nivel` (su maestro y los similares a él), sin el propio."""
+        maestro = nivel.similar_a or nivel.nombre
+        return [n for n in self.niveles if n is not nivel and (n.nombre == maestro or n.similar_a == maestro)]
 
 
 def nombres_automaticos(ejes):
