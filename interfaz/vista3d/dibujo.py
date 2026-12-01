@@ -407,7 +407,10 @@ def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, c
         d.mallas["barras"] = malla
         d.actores["barras"] = _agregar(vista, "barras", malla, por_celda=True, linea=ui.GROSOR_BARRA)
 
-    # Nodos (los que se ven: en una planta o una elevación, los de ese plano)
+    # Nodos (los que se ven: en una planta o una elevación, los de ese plano). Con Ver → Mostrar → Nodos
+    # apagado no se dibujan sus puntos ni sus números (los nodos siguen sirviendo para elegir y para el snap)
+    if filtro is not None and not filtro.puntos:
+        visibles = []
     if visibles:
         malla = pv.PolyData(puntos[[idx[nid] for nid in visibles]])
         d.base["nodos"] = _rgb(colores.ELEMENTO, len(visibles))
@@ -419,7 +422,7 @@ def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, c
     tamano = np.ptp(puntos, axis=0).max() or 1.0      # tamaño del modelo (todo: así no cambia entre vistas)
 
     # Apoyos: un cono o una placa por nodo con algún GDL restringido, del mismo gris
-    apoyos = [nid for nid in visibles if any(modelo.nodos[nid].apoyo)]
+    apoyos = [nid for nid in visibles if any(modelo.nodos[nid].apoyo)] if filtro is None or filtro.apoyos else []
     if apoyos:
         formas, inicio = [], 0
         for nid in apoyos:

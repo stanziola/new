@@ -152,7 +152,9 @@ class PanelApoyo(QWidget):
         super().__init__(parent)
         diseno = QVBoxLayout(self)
         diseno.setContentsMargins(0, 0, 0, 0)
-        diseno.addWidget(QLabel("Tipo de apoyo (clic sobre un nodo para asignarlo):"))
+        indicacion = QLabel("Tipo de apoyo para los nodos elegidos (elígelos con un clic o una ventana):")
+        indicacion.setWordWrap(True)
+        diseno.addWidget(indicacion)
         self.grupo = QButtonGroup(self)
         self.opciones = {}
         for tipo in TIPOS:
@@ -207,8 +209,8 @@ class PanelAsignar(QWidget):
         self._sin_seccion = sin_seccion
         diseno = QVBoxLayout(self)
         diseno.setContentsMargins(0, 0, 0, 0)
-        indicacion = QLabel(indicacion or "Elige la sección y haz clic sobre cada barra que la lleva "
-                                          "(se asigna también su material):")
+        indicacion = QLabel(indicacion or "La sección para las barras elegidas (se asigna también su material). "
+                                          "Elígelas con un clic o una ventana:")
         indicacion.setWordWrap(True)
         diseno.addWidget(indicacion)
         self.lista = Lista()
@@ -271,7 +273,9 @@ class PanelCargaNodo(QWidget):
         super().__init__(parent)
         diseno = QVBoxLayout(self)
         diseno.setContentsMargins(0, 0, 0, 0)
-        diseno.addWidget(QLabel("Clic sobre un nodo para cargarlo (ejes globales):"))
+        indicacion = QLabel("Carga para los nodos elegidos (ejes globales):")
+        indicacion.setWordWrap(True)
+        diseno.addWidget(indicacion)
         rejilla = QGridLayout()
         self.campos = []
         for k, nombre in enumerate(FUERZAS):
@@ -317,7 +321,7 @@ class PanelCargaBarra(QWidget):
         super().__init__(parent)
         diseno = QVBoxLayout(self)
         diseno.setContentsMargins(0, 0, 0, 0)
-        diseno.addWidget(QLabel("Clic sobre una barra para cargarla:"))
+        diseno.addWidget(QLabel("Carga para las barras elegidas:"))
         fila_tipo = QHBoxLayout()
         grupo = QButtonGroup(self)                 # uno activo a la vez
         self.botones_tipo = {}
@@ -409,6 +413,50 @@ class PanelCargaBarra(QWidget):
                 self.valor2.valor(), b if b > 0 else None)
 
 
+class PanelGiro(QWidget):
+    """Asignar → Barras → Giro α: el giro de la sección alrededor de su eje x local (en grados), para las
+    barras elegidas (b sigue en y local y h en z local, ya girados)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        diseno = QVBoxLayout(self)
+        diseno.setContentsMargins(0, 0, 0, 0)
+        indicacion = QLabel("Giro α de la sección de las barras elegidas, alrededor de su eje x local (0° = h "
+                            "vertical en una viga):")
+        indicacion.setWordWrap(True)
+        diseno.addWidget(indicacion)
+        self.alfa = CampoNumero(minimo=-360.0, maximo=360.0, unidad="°")
+        self.alfa.poner(0.0)
+        fila = QHBoxLayout()
+        fila.addWidget(QLabel("α"))
+        fila.addWidget(self.alfa)
+        fila.addStretch(1)
+        diseno.addLayout(fila)
+        diseno.addStretch(1)
+
+
+class PanelCargaArea(QWidget):
+    """Asignar → Paños → Cargas de área: la muerta adicional y la viva de los paños elegidos."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        diseno = QVBoxLayout(self)
+        diseno.setContentsMargins(0, 0, 0, 0)
+        indicacion = QLabel("Cargas de área de los paños elegidos (reemplazan las que tienen):")
+        indicacion.setWordWrap(True)
+        diseno.addWidget(indicacion)
+        rejilla = QGridLayout()
+        self.muerta = CampoNumero("carga_area", 0.0, 1e5)
+        self.viva = CampoNumero("carga_area", 0.0, 1e5)
+        self.muerta.poner(0.0)
+        self.viva.poner(0.0)
+        for k, (nombre, caja) in enumerate((("Muerta adicional", self.muerta), ("Viva", self.viva))):
+            rejilla.addWidget(QLabel(nombre), k, 0)
+            rejilla.addWidget(caja, k, 1)
+        diseno.addLayout(rejilla)
+        diseno.addStretch(1)
+
+
 class PanelPropiedades(QWidget):
     ver_diagrama = Signal(int, str)            # ID de la sección y "2D" o "3D"
     asignar_seccion = Signal(int, object)      # ID de la barra y ID de la sección (o None)
@@ -418,6 +466,7 @@ class PanelPropiedades(QWidget):
     formulario_abierto = Signal()              # se abrió un formulario (Propiedades lo pone a la vista)
     losa_editada = Signal(int, object)         # ID de losa y {dato: valor} (n, referencia, ξ, sostenida…)
     pano_editado = Signal(int, float, float)   # ID de paño, muerta y viva (kN/m²)
+    aplicar = Signal()                         # Asignar: "Aplicar a la selección"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -452,13 +501,19 @@ class PanelPropiedades(QWidget):
         self.panel_carga_nodo = PanelCargaNodo()
         self.panel_carga_barra = PanelCargaBarra()
         self.panel_losa = PanelLosa()
+        self.panel_giro = PanelGiro()
+        self.panel_area = PanelCargaArea()
+        # Asignar (menú): el formulario se aplica a lo elegido con este botón
+        self.boton_aplicar = QPushButton("Aplicar a la selección")
+        self.boton_aplicar.clicked.connect(self.aplicar.emit)
         self._crear_edicion()
         diseno.addWidget(self.titulo)
         diseno.addWidget(self.dibujo)
         diseno.addWidget(self.arbol, 1)
         for panel in (self.panel_apoyo, self.panel_asignar, self.panel_elemento, self.panel_carga_nodo,
-                      self.panel_carga_barra, self.panel_losa, self.edicion):
+                      self.panel_carga_barra, self.panel_losa, self.panel_giro, self.panel_area, self.edicion):
             diseno.addWidget(panel, 1)
+        diseno.addWidget(self.boton_aplicar)
         diseno.addWidget(self.botones)
         self._sid = None
         self._pedido = None
@@ -470,7 +525,8 @@ class PanelPropiedades(QWidget):
     def _vaciar(self):
         """Todo oculto: lo que se va a mostrar se vuelve a encender."""
         for w in (self.titulo, self.dibujo, self.arbol, self.panel_apoyo, self.panel_asignar, self.panel_elemento,
-                  self.panel_carga_nodo, self.panel_carga_barra, self.panel_losa, self.edicion, self.botones):
+                  self.panel_carga_nodo, self.panel_carga_barra, self.panel_losa, self.panel_giro, self.panel_area,
+                  self.edicion, self.botones, self.boton_aplicar):
             w.hide()
         self.arbol.clear()
         self.titulo.setToolTip("")
@@ -511,11 +567,29 @@ class PanelPropiedades(QWidget):
     def mostrar_panel_carga(self, tipo, nombre_caso):
         """Lo usan las herramientas de carga: el panel con los valores ("nodo" o "barra")."""
         self._vaciar()
-        self.titulo.setText("Carga en nodo" if tipo == "nodo" else "Carga en barra")
+        self.titulo.setText("Carga en nodos" if tipo == "nodo" else "Carga en barras")
         self.titulo.show()
         panel = self.panel_carga_nodo if tipo == "nodo" else self.panel_carga_barra
         panel.caso.setText(f"Caso: {nombre_caso}")
         panel.show()
+
+    def mostrar_panel_giro(self):
+        self._vaciar()
+        self.titulo.setText("Giro α de la sección")
+        self.titulo.show()
+        self.panel_giro.show()
+
+    def mostrar_panel_area(self):
+        self._vaciar()
+        self.titulo.setText("Cargas de área")
+        self.titulo.show()
+        self.panel_area.show()
+
+    def poner_aplicar(self, cuantos, que):
+        """El botón de Asignar: "Aplicar a 3 barras" (en gris si no hay nada de ese tipo elegido)."""
+        self.boton_aplicar.setText(f"Aplicar a {cuantos} {que}" if cuantos else f"Elige {que} (clic o ventana)")
+        self.boton_aplicar.setEnabled(cuantos > 0)
+        self.boton_aplicar.show()
 
     def actualizar_unidades(self):
         """Las unidades cambiaron: los campos (paneles de carga, formulario abierto) muestran el
@@ -1129,6 +1203,16 @@ class Propiedades(QDockWidget):
 
     def mostrar_panel_carga(self, tipo, nombre_caso):
         self.panel.mostrar_panel_carga(tipo, nombre_caso)
+        self._losa = None
+        self._poner_columna(None)
+
+    def mostrar_panel_giro(self):
+        self.panel.mostrar_panel_giro()
+        self._losa = None
+        self._poner_columna(None)
+
+    def mostrar_panel_area(self):
+        self.panel.mostrar_panel_area()
         self._losa = None
         self._poner_columna(None)
 

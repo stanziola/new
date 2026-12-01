@@ -19,7 +19,7 @@ from interfaz import textos
 from interfaz.paneles.propiedades import SIN_SECCION
 from interfaz.vista3d.planos import COORDENADAS
 from modelo.apoyos import NOMBRES, TIPOS
-from interfaz.vista3d.seleccion import barra_cercana, elemento_en, nodo_en
+from interfaz.vista3d.seleccion import barra_cercana, elemento_en
 
 
 AVISO_AUTOMATICO = "El peso propio es automático: elige otro caso (Carga muerta adicional…) para poner cargas"
@@ -233,84 +233,133 @@ class AgregarElemento(Herramienta):
                                          "asígnala con Asignar sección")
 
 
-class AsignarSeccion(Herramienta):
-    """Asigna la sección elegida en Propiedades (y, con ella, su material) a la barra sobre la que
-    se hace clic. Crear, editar y eliminar secciones es de Definir → Secciones."""
+class Asignar(Seleccionar):
+    """Base de las opciones del menú Asignar (decisión del usuario, noviembre de 2026: como ETABS, se asigna a
+    lo elegido). El clic y la ventana siguen eligiendo (es un Seleccionar) y Propiedades muestra el formulario
+    con el botón "Aplicar a N barras" (o nodos, o paños); cada Aplicar es un paso de Deshacer. Esc vuelve a
+    Seleccionar sin perder lo elegido."""
+    objeto = "barra"                   # a qué se aplica: "barra", "nodo" o "pano"
+    plural = "barras"
+
+    def objetivos(self):
+        """Los IDs elegidos de su tipo (un apoyo elegido cuenta como su nodo; una losa, como sus paños)."""
+        v = self.ventana
+        ids = []
+        for tipo, ident in v.elegidos:
+            if self.objeto == "nodo" and tipo == "apoyo":
+                tipo = "nodo"
+            if self.objeto == "pano" and tipo == "losa" and ident in getattr(v.modelo, "losas", {}):
+                ids.extend(p for p in v.modelo.losas[ident].panos if p not in ids)
+                continue
+            if tipo == self.objeto and ident not in ids:
+                ids.append(ident)
+        return ids
+
+    def formulario(self):
+        """Muestra el formulario de Propiedades (lo redefine cada opción)."""
+
+    def mostrar_panel(self):
+        self.formulario()
+        self.ventana.propiedades.panel.poner_aplicar(len(self.objetivos()), self.plural)
+        return True
+
+    def aplicar(self):
+        """Aplica el formulario a lo elegido (lo redefine cada opción)."""
+
+
+class AsignarSeccion(Asignar):
+    """Asignar → Barras → Sección: la sección elegida en Propiedades (y, con ella, su material) a las barras
+    elegidas. Crear, editar y eliminar secciones es de Definir → Secciones."""
 
     def __init__(self, ventana):
         super().__init__(ventana)
         self.seccion = None                # ID de la sección que se asigna
 
-    def mostrar_panel(self):
+    def formulario(self):
         v = self.ventana
         if self.seccion not in v.modelo.secciones:
             self.seccion = min(v.modelo.secciones) if v.modelo.secciones else None
         v.propiedades.mostrar_panel_asignar(v.modelo, self.seccion)
-        return True
 
     def reiniciar(self):
         self.seccion = None
 
-    def clic(self, x, y, cand):
+    def aplicar(self):
         v = self.ventana
         if self.seccion not in v.modelo.secciones:
             v.mensaje("Primero define una sección (Definir → Secciones…)")
             return
-        eid = barra_cercana(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, self._barras())
-        if eid is None:
-            v.mensaje("Haz clic sobre una barra")
-            return
+        barras = [e for e in self.objetivos() if v.modelo.elementos[e].seccion != self.seccion]
         sec = v.modelo.secciones[self.seccion]
-        if v.modelo.elementos[eid].seccion == self.seccion:
-            v.mensaje(f"La barra {eid} ya tiene {textos.nombre(sec, v.modelo)}")
+        if not barras:
+            v.mensaje(f"Las barras elegidas ya tienen {textos.nombre(sec, v.modelo)}")
             return
         v.antes_de_cambiar()
-        v.modelo.asignar_seccion(eid, self.seccion)
-        v.modelo_cambiado(f"Elemento {eid}: {textos.nombre(sec, v.modelo)}")
+        for eid in barras:
+            v.modelo.asignar_seccion(eid, self.seccion)
+        v.modelo_cambiado(f"{textos.nombre(sec, v.modelo)} en {len(barras)} barra{'s' if len(barras) != 1 else ''}")
 
 
-class AgregarApoyo(Herramienta):
-    """Asigna el tipo de apoyo elegido en Propiedades al nodo sobre el que se hace clic."""
+class AsignarGiro(Asignar):
+    """Asignar → Barras → Giro α: el giro de la sección (grados) de las barras elegidas."""
+
+    def formulario(self):
+        v = self.ventana
+        barras = self.objetivos()
+        alfas = {v.modelo.elementos[e].alfa for e in barras}
+        if len(alfas) == 1 and not v.propiedades.panel.panel_giro.isVisible():   # al abrirlo: el de todas
+            v.propiedades.panel.panel_giro.alfa.poner(float(next(iter(alfas))))
+        v.propiedades.mostrar_panel_giro()
+
+    def aplicar(self):
+        v = self.ventana
+        alfa = float(v.propiedades.panel.panel_giro.alfa.valor())
+        barras = [e for e in self.objetivos() if abs(v.modelo.elementos[e].alfa - alfa) > 1e-12]
+        if not barras:
+            v.mensaje(f"Las barras elegidas ya tienen α = {alfa:g}°")
+            return
+        v.antes_de_cambiar()
+        for eid in barras:
+            v.modelo.elementos[eid].alfa = alfa
+        v.modelo_cambiado(f"α = {alfa:g}° en {len(barras)} barra{'s' if len(barras) != 1 else ''}")
+
+
+class AsignarApoyo(Asignar):
+    """Asignar → Nodos → Apoyo: el tipo de apoyo elegido en Propiedades a los nodos elegidos."""
+    objeto, plural = "nodo", "nodos"
 
     def __init__(self, ventana):
         super().__init__(ventana)
         self.tipo = "empotrado"
 
-    def mostrar_panel(self):
+    def formulario(self):
         self.ventana.propiedades.mostrar_panel_apoyo(self.tipo)
-        return True
 
-    def clic(self, x, y, cand):
+    def aplicar(self):
         v = self.ventana
-        nid = nodo_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, v.dibujado.cajas_nudo, self._nodos())
-        if nid is None:
-            v.mensaje("Haz clic sobre un nodo")
-            return
-        if v.modelo.nodos[nid].apoyo == TIPOS[self.tipo]:
-            v.mensaje(f"El nodo {nid} ya es {NOMBRES[self.tipo].lower()}")
+        nodos = [n for n in self.objetivos() if v.modelo.nodos[n].apoyo != TIPOS[self.tipo]]
+        if not nodos:
+            v.mensaje(f"Los nodos elegidos ya son {NOMBRES[self.tipo].lower()}")
             return
         v.antes_de_cambiar()
-        v.modelo.restringir(nid, *TIPOS[self.tipo])
+        for nid in nodos:
+            v.modelo.restringir(nid, *TIPOS[self.tipo])
         texto = "sin apoyo" if self.tipo == "libre" else NOMBRES[self.tipo].lower()
-        v.modelo_cambiado(f"Nodo {nid}: {texto}")
+        v.modelo_cambiado(f"{len(nodos)} nodo{'s' if len(nodos) != 1 else ''}: {texto}")
 
 
-class AgregarCargaNodo(Herramienta):
-    """Carga en el nodo sobre el que se hace clic, con los valores del panel de Propiedades, en el
-    caso de carga activo. Reemplaza las cargas que tenía en ese caso o se suma a ellas."""
+class AsignarCargaNodo(Asignar):
+    """Asignar → Cargas → En nodos: la carga del panel (ejes globales) en los nodos elegidos, en el caso
+    activo. Reemplaza las que tenían en ese caso o se suma a ellas."""
+    objeto, plural = "nodo", "nodos"
     muestra_cargas = True
 
-    def mostrar_panel(self):
+    def formulario(self):
         v = self.ventana
         v.propiedades.mostrar_panel_carga("nodo", v.modelo.casos[v.caso_activo()].nombre)
-        return True
 
-    def clic(self, x, y, cand):
+    def aplicar(self):
         v = self.ventana
-        nid = nodo_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, v.dibujado.cajas_nudo, self._nodos())
-        if nid is None:
-            v.mensaje("Haz clic sobre un nodo")
-            return
         panel = v.propiedades.panel.panel_carga_nodo
         valores = panel.valores()
         if not any(valores):
@@ -320,12 +369,86 @@ class AgregarCargaNodo(Herramienta):
         if v.modelo.es_automatico(caso):
             v.mensaje(AVISO_AUTOMATICO)
             return
+        nodos = self.objetivos()
         v.antes_de_cambiar()
-        if panel.reemplazar.isChecked():
-            for cid in v.modelo.cargas_en("nodo", nid, caso):
-                v.modelo.eliminar_carga(cid)
-        v.modelo.agregar_carga_nodal(nid, valores, caso)
-        v.modelo_cambiado(f"Carga en el nodo {nid}")
+        for nid in nodos:
+            if panel.reemplazar.isChecked():
+                for cid in v.modelo.cargas_en("nodo", nid, caso):
+                    v.modelo.eliminar_carga(cid)
+            v.modelo.agregar_carga_nodal(nid, valores, caso)
+        v.modelo_cambiado(f"Carga en {len(nodos)} nodo{'s' if len(nodos) != 1 else ''}")
+
+
+class AsignarCargaBarra(Asignar):
+    """Asignar → Cargas → En barras: la carga del panel (uniforme, trapezoidal, puntual o momento) en las
+    barras elegidas, en el caso activo. Se suma a las que tenían o las reemplaza. Si a (o b) no cabe en alguna
+    barra, no se pone en ninguna y se avisa cuál."""
+    muestra_cargas = True
+
+    def formulario(self):
+        v = self.ventana
+        v.propiedades.mostrar_panel_carga("barra", v.modelo.casos[v.caso_activo()].nombre)
+
+    def aplicar(self):
+        v = self.ventana
+        panel = v.propiedades.panel.panel_carga_barra
+        tipo, valor, direccion, a, valor2, b = panel.valores()
+        trapezoidal = tipo == "trapezoidal"
+        if valor == 0 and (not trapezoidal or valor2 == 0):
+            v.mensaje("Escribe el valor de la carga")
+            return
+        caso = v.caso_activo()
+        if v.modelo.es_automatico(caso):
+            v.mensaje(AVISO_AUTOMATICO)
+            return
+        barras = self.objetivos()
+        for eid in barras:
+            el = v.modelo.elementos[eid]
+            largo = v.modelo.nodos[el.ni].distancia(v.modelo.nodos[el.nj])
+            if tipo != "uniforme" and a > largo + TOL_LONGITUD:
+                v.mensaje(f"a es mayor que el largo de la barra {eid} ({largo:.3f} m)")
+                return
+            if trapezoidal and (b if b is not None else largo) <= a + TOL_LONGITUD:
+                v.mensaje(f"La carga debe terminar (b) después de empezar (a); la barra {eid} mide {largo:.3f} m")
+                return
+        v.antes_de_cambiar()
+        for eid in barras:
+            if panel.reemplazar.isChecked():
+                for cid in v.modelo.cargas_en("barra", eid, caso):
+                    v.modelo.eliminar_carga(cid)
+            if trapezoidal:
+                v.modelo.agregar_carga_barra(eid, tipo, valor, direccion, a, caso, valor2=valor2, b=b)
+            else:
+                v.modelo.agregar_carga_barra(eid, tipo, valor, direccion, a, caso)
+        v.modelo_cambiado(f"Carga en {len(barras)} barra{'s' if len(barras) != 1 else ''}")
+
+
+class AsignarCargasArea(Asignar):
+    """Asignar → Paños → Cargas de área: la muerta adicional y la viva de los paños elegidos (una losa elegida
+    cuenta con todos sus paños). Se prueba como cualquier cambio de losas (ventana._cambiar_losas)."""
+    objeto, plural = "pano", "paños"
+
+    def formulario(self):
+        v = self.ventana
+        panos = self.objetivos()
+        panel = v.propiedades.panel.panel_area
+        if panos and not panel.isVisible():        # al abrirlo: los valores del primero, para partir de ahí
+            pano = v.modelo.losas[v.modelo.losa_de_pano(panos[0])].panos[panos[0]]
+            panel.muerta.poner(pano.muerta)
+            panel.viva.poner(pano.viva)
+        v.propiedades.mostrar_panel_area()
+
+    def aplicar(self):
+        v = self.ventana
+        panel = v.propiedades.panel.panel_area
+        muerta, viva = panel.muerta.valor(), panel.viva.valor()
+        panos = self.objetivos()
+
+        def cambiar(m):
+            for pid in panos:
+                pano = m.losas[m.losa_de_pano(pid)].panos[pid]
+                pano.muerta, pano.viva = muerta, viva
+        v._cambiar_losas(cambiar, f"Cargas de área en {len(panos)} paño{'s' if len(panos) != 1 else ''}")
 
 
 class AgregarLosa(Herramienta):
@@ -397,48 +520,3 @@ class AgregarLosa(Herramienta):
         nueva, pid = poner(v.modelo)
         self.losa = nueva
         v.modelo_cambiado(f"Paño {pid} agregado a {v.modelo.losas[nueva].nombre} (vigas {a} y {eid})")
-
-
-class AgregarCargaBarra(Herramienta):
-    """Carga en la barra sobre la que se hace clic (uniforme, trapezoidal, puntual o momento), con los
-    valores del panel de Propiedades, en el caso activo. Se suma a las que tenía o las reemplaza."""
-    muestra_cargas = True
-
-    def mostrar_panel(self):
-        v = self.ventana
-        v.propiedades.mostrar_panel_carga("barra", v.modelo.casos[v.caso_activo()].nombre)
-        return True
-
-    def clic(self, x, y, cand):
-        v = self.ventana
-        eid = barra_cercana(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, self._barras())
-        if eid is None:
-            v.mensaje("Haz clic sobre una barra")
-            return
-        panel = v.propiedades.panel.panel_carga_barra
-        tipo, valor, direccion, a, valor2, b = panel.valores()
-        trapezoidal = tipo == "trapezoidal"
-        if valor == 0 and (not trapezoidal or valor2 == 0):
-            v.mensaje("Escribe el valor de la carga")
-            return
-        el = v.modelo.elementos[eid]
-        largo = v.modelo.nodos[el.ni].distancia(v.modelo.nodos[el.nj])
-        if tipo != "uniforme" and a > largo + TOL_LONGITUD:
-            v.mensaje(f"a es mayor que el largo de la barra {eid} ({largo:.3f} m)")
-            return
-        if trapezoidal and (b if b is not None else largo) <= a + TOL_LONGITUD:
-            v.mensaje(f"La carga debe terminar (b) después de empezar (a); la barra {eid} mide {largo:.3f} m")
-            return
-        caso = v.caso_activo()
-        if v.modelo.es_automatico(caso):
-            v.mensaje(AVISO_AUTOMATICO)
-            return
-        v.antes_de_cambiar()
-        if panel.reemplazar.isChecked():
-            for cid in v.modelo.cargas_en("barra", eid, caso):
-                v.modelo.eliminar_carga(cid)
-        if trapezoidal:
-            v.modelo.agregar_carga_barra(eid, tipo, valor, direccion, a, caso, valor2=valor2, b=b)
-        else:
-            v.modelo.agregar_carga_barra(eid, tipo, valor, direccion, a, caso)
-        v.modelo_cambiado(f"Carga en la barra {eid}")

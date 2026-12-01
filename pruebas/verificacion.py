@@ -1254,6 +1254,16 @@ def verificar_planos():
     pl.close()
     comprobar(f"Un clic en el centro de la planta (cámara paralela) cae en el nivel: z = {clic[2]:g} m",
               clic is not None and abs(clic[2] - 3.0) < 1e-9)
+    from interfaz.vista3d.planos import TRES_D, Visibilidad
+    comprobar("Ver → Mostrar: en 3D sin nada oculto no hay filtro", filtro(m, TRES_D, Visibilidad()) is None)
+    f = filtro(m, TRES_D, Visibilidad(ocultos={"columnas", "losas"}))
+    comprobar("Sin columnas ni losas: todas las vigas, ninguna columna ni paño",
+              f.barras == set(m.elementos) - columnas and not f.panos and f.nodos == set(m.nodos))
+    viga = min(set(m.elementos) - columnas)
+    f = filtro(m, TRES_D, Visibilidad(solo={("barra", viga)}))
+    comprobar("Solo una viga: ella y sus dos nodos", f.barras == {viga} and len(f.nodos) == 2)
+    f = filtro(m, planta, Visibilidad(items={("barra", viga)}))
+    comprobar("Una viga oculta a mano tampoco está en la planta", viga not in f.barras)
 
 
 def verificar_seleccion_ventana():

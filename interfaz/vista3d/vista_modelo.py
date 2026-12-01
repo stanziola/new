@@ -35,7 +35,7 @@ from interfaz.vista3d.camara import AnimadorCamara
 from interfaz.vista3d.cubo import CuboVistas, viewport_esquina
 from interfaz.vista3d.dibujo import ModeloDibujado, Previsualizacion
 from interfaz.vista3d.medicion import Medicion
-from interfaz.vista3d.planos import TRES_D
+from interfaz.vista3d.planos import TRES_D, Visibilidad
 
 LARGO_TRAZO_PX, HUECO_TRAZO_PX = 6, 4      # la línea discontinua de la selección por cruce
 
@@ -137,6 +137,7 @@ class VistaModelo(QFrame):
         self.rejilla = None                        # la geometría de los ejes (se rehace en cada redibujar)
         self.camara_3d = None                      # la cámara 3D, guardada al pasar a planta o elevación
         self.ultimo_plano = {}                     # tipo -> (eje, valor) del último plano visto de ese tipo
+        self.ver = Visibilidad()                   # Ver → Mostrar: lo que se ve en esta vista
         self.pos_presion = None                    # dónde se presionó el botón izquierdo (lo atiende la ventana)
         self.mouse = None                          # última posición del mouse sobre la vista
         self.rectangulo = Rectangulo(self.plotter.renderer)   # la ventana de selección

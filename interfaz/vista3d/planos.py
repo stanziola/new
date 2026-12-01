@@ -12,6 +12,10 @@ dónde cae un clic.
 En planta y en elevación la cámara es paralela (sin perspectiva) y no gira: así las medidas en pantalla son
 proporcionales. Un clic cae en el plano, y el snap se pega a los nodos y a los cruces de ejes de ese plano.
 Los planos salen de los ejes y niveles del modelo (modelo/ejes.py). Todo en m. No usa Qt.
+
+Ver → Mostrar (Visibilidad, por vista): qué tipos se ven (columnas, vigas, inclinadas, losas, nodos y
+apoyos), lo que se ocultó a mano (Ocultar lo seleccionado) y "Mostrar solo lo seleccionado". Lo que no se ve
+tampoco se elige ni atrae el snap. Con algo oculto, también la vista 3D tiene filtro.
 """
 from dataclasses import dataclass, field
 
@@ -85,16 +89,73 @@ class Filtro:
     barras: set = field(default_factory=set)         # se dibujan y se eligen
     contexto: set = field(default_factory=set)       # se dibujan pero no se eligen (columnas que llegan desde abajo)
     panos: set = field(default_factory=set)          # paños de losa que se dibujan y se eligen
+    apoyos: bool = True                              # se dibujan los apoyos de sus nodos
+    puntos: bool = True                              # se dibujan los puntos y los números de sus nodos
 
     def dibujadas(self):
         """Las barras que se dibujan: las del plano y las de contexto."""
         return self.barras | self.contexto
 
 
-def filtro(modelo, plano):
-    """Lo que se ve en el plano (Filtro), o None en 3D: ahí se ve todo."""
+TIPOS_VISIBLES = (("columnas", "Columnas"), ("vigas", "Vigas"), ("inclinadas", "Barras inclinadas"),
+                  ("losas", "Losas"), ("nodos", "Nodos"), ("apoyos", "Apoyos"))
+
+
+@dataclass
+class Visibilidad:
+    """Ver → Mostrar de una vista: los tipos ocultos, lo ocultado a mano y, si no es None, lo único que se ve."""
+    ocultos: set = field(default_factory=set)        # claves de TIPOS_VISIBLES que no se ven
+    items: set = field(default_factory=set)          # ("barra", id), ("nodo", id), ("pano", id) ocultados a mano
+    solo: set = None                                 # Mostrar solo lo seleccionado: esos items (None: todo)
+
+    def todo(self):
+        return not self.ocultos and not self.items and self.solo is None
+
+
+def tipo_de_barra(modelo, eid):
+    """"columnas", "vigas" o "inclinadas" (como ETABS: vertical, horizontal o lo demás)."""
+    if modelo.es_columna(eid):
+        return "columnas"
+    el = modelo.elementos[eid]
+    return "vigas" if abs(modelo.nodos[el.ni].z - modelo.nodos[el.nj].z) <= TOL_PLANO else "inclinadas"
+
+
+def _aplicar_visibilidad(modelo, f, ver):
+    """Quita del filtro lo que Ver → Mostrar oculta."""
+    if ver.solo is not None:
+        barras = {i for t, i in ver.solo if t == "barra"}
+        nodos = {i for t, i in ver.solo if t in ("nodo", "apoyo")}
+        nodos |= {n for e in barras if e in modelo.elementos for n in (modelo.elementos[e].ni, modelo.elementos[e].nj)}
+        f.barras &= barras
+        f.contexto &= barras
+        f.nodos &= nodos
+        f.panos &= {i for t, i in ver.solo if t == "pano"}
+    for t, i in ver.items:
+        {"barra": f.barras, "nodo": f.nodos, "pano": f.panos}.get(t, set()).discard(i)
+        if t == "barra":
+            f.contexto.discard(i)
+    for clave in ("columnas", "vigas", "inclinadas"):
+        if clave in ver.ocultos:
+            quitar = {e for e in f.barras | f.contexto if tipo_de_barra(modelo, e) == clave}
+            f.barras -= quitar
+            f.contexto -= quitar
+    if "losas" in ver.ocultos:
+        f.panos = set()
+    if "nodos" in ver.ocultos:                       # sin sus puntos: siguen para elegir y para el snap
+        f.puntos = False
+    if "apoyos" in ver.ocultos:
+        f.apoyos = False
+    return f
+
+
+def filtro(modelo, plano, ver=None):
+    """Lo que se ve en el plano (Filtro), o None en 3D sin nada oculto: ahí se ve todo. ver: Visibilidad
+    (Ver → Mostrar) de la vista."""
     if plano is None or plano.es_3d:
-        return None
+        if ver is None or ver.todo():
+            return None
+        panos = {p for losa in getattr(modelo, "losas", {}).values() for p in losa.panos}
+        return _aplicar_visibilidad(modelo, Filtro(set(modelo.nodos), set(modelo.elementos), set(), panos), ver)
     nodos = {nid for nid, n in modelo.nodos.items() if plano.contiene(n.coords)}
     barras, contexto = set(), set()
     for eid, el in modelo.elementos.items():
@@ -110,7 +171,8 @@ def filtro(modelo, plano):
                 vigas = pano.apoyo_a + pano.apoyo_b
                 if vigas and all(e in barras for e in vigas):
                     panos.add(pid)
-    return Filtro(nodos, barras, contexto, panos)
+    f = Filtro(nodos, barras, contexto, panos)
+    return _aplicar_visibilidad(modelo, f, ver) if ver is not None and not ver.todo() else f
 
 
 def direccion_camara(plano):

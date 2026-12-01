@@ -63,11 +63,13 @@ from interfaz.vista3d.resultados import (DEFORMADAS, NOMBRE_DEFORMADA, dibujar_d
 from interfaz.paneles.diagrama import PanelDiagrama
 from interfaz.paneles.explorador import Explorador
 from interfaz.historial import Historial
-from interfaz.herramientas import (AgregarApoyo, AgregarCargaBarra, AgregarCargaNodo, AgregarElemento,
-                                   AgregarLosa, AgregarNodo, AsignarSeccion, Mano, Seleccionar)
+from interfaz.herramientas import (AgregarElemento, AgregarLosa, AgregarNodo, Asignar, AsignarApoyo,
+                                   AsignarCargaBarra, AsignarCargaNodo, AsignarCargasArea, AsignarGiro, AsignarSeccion,
+                                   Mano, Seleccionar)
 from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes as resumenes_losas
 from interfaz.vista3d.vista_modelo import VistaModelo
-from interfaz.vista3d.planos import TRES_D, direccion_camara, filtro as filtro_de, planos_de
+from interfaz.vista3d.planos import (TIPOS_VISIBLES, TRES_D, Visibilidad, direccion_camara, filtro as filtro_de,
+                                     planos_de, plantas, tipo_de_barra)
 from interfaz.iconos import icono
 from interfaz.paneles.comunes import BotonMenu, Lista, ListaDosColumnas, MenuPersistente, poner_titulo, sin_tooltip
 from interfaz.vista3d.rejilla import (Candidato, candidato, ejes_por_defecto, geometria_rejilla, interpretar,
@@ -553,6 +555,7 @@ class Ventana(QMainWindow):
         self.addAction(self.accion_eliminar)      # no está en el menú, pero Supr sigue borrando
 
         ver = MenuPersistente("Ver", self)                  # no se cierra al prender o apagar un panel
+        self.menu_ver = ver
         self.menuBar().addMenu(ver)
         ver.addAction(self.explorador.toggleViewAction())
         ver.addAction(self.propiedades.toggleViewAction())
@@ -1291,21 +1294,24 @@ class Ventana(QMainWindow):
                 ("nodo", "Nodo", "Agregar nodo: clic sobre un punto de la rejilla o escribe x, y, z", AgregarNodo),
                 ("elemento", "Elemento", "Agregar elemento: elige su sección en Propiedades; clic en el punto "
                  "inicial y en el final (o escribe sus coordenadas)", AgregarElemento),
-                ("asignar_seccion", "Asignar sección", "Asignar sección: elige la sección en Propiedades y "
-                 "haz clic sobre cada barra (lleva también su material)", AsignarSeccion),
-                ("apoyo", "Apoyo", "Apoyo: elige el tipo en Propiedades y haz clic sobre un nodo",
-                 AgregarApoyo),
                 ("losa", "Agregar losa", "Agregar losa de viguetas: elige la losa, la vigueta y las cargas en "
                  "Propiedades; clic en la primera viga de apoyo y en la de enfrente", AgregarLosa),
-                ("carga_nodo", "Carga en nodo", "Carga en nodo: escribe los valores en Propiedades y haz clic "
-                 "sobre un nodo", AgregarCargaNodo),
-                ("carga_barra", "Carga en barra", "Carga en barra: elige el tipo y el valor en Propiedades y "
-                 "haz clic sobre una barra", AgregarCargaBarra)):
-            accion = self._accion(nombre, texto, ayuda, activable=True)
+                # Asignar (menú, no van en la barra): se aplican a lo elegido
+                ("asignar_seccion", "Sección…", "La sección (y su material) de las barras elegidas", AsignarSeccion),
+                ("giro", "Giro α…", "El giro de la sección de las barras elegidas", AsignarGiro),
+                ("apoyo", "Apoyo…", "El apoyo de los nodos elegidos (empotrado, fijo o libre)", AsignarApoyo),
+                ("carga_nodo", "En nodos…", "Una carga en los nodos elegidos, en el caso activo", AsignarCargaNodo),
+                ("carga_barra", "En barras…", "Una carga en las barras elegidas, en el caso activo",
+                 AsignarCargaBarra),
+                ("cargas_area", "Cargas de área…", "La muerta adicional y la viva de los paños elegidos",
+                 AsignarCargasArea)):
+            accion = (self._accion(nombre, texto, ayuda, activable=True) if nombre not in ("giro", "cargas_area")
+                      else QAction(texto, self, checkable=True, toolTip=ayuda))
             herramienta = clase(self)
             accion.triggered.connect(lambda *_, h=herramienta: self.usar_herramienta(h))
             grupo.addAction(accion)
-            self.herramientas.addAction(accion)
+            if not isinstance(herramienta, Asignar):
+                self.herramientas.addAction(accion)
             self._herramientas.append((accion, herramienta))
             self._por_nombre[nombre] = (accion, herramienta)
         self.accion_seleccionar, self.herramienta = self._por_nombre["seleccionar"]
@@ -1321,7 +1327,220 @@ class Ventana(QMainWindow):
         self.propiedades.panel_losa.definir.connect(lambda: self.abrir_definir("seccion"))
         self.propiedades.panel_losa.losa.currentIndexChanged.connect(
             lambda *_: setattr(self._por_nombre["losa"][1], "losa", self.propiedades.panel_losa.losa.currentData()))
+        self.propiedades.panel.aplicar.connect(self._aplicar_asignacion)
         self.accion_seleccionar.setChecked(True)   # herramienta por defecto
+        self._crear_menus_seleccion()
+
+    def _aplicar_asignacion(self):
+        """El botón "Aplicar a N…" del formulario de Asignar."""
+        if isinstance(self.herramienta, Asignar):
+            self.herramienta.aplicar()
+
+    # ---------- Menús Seleccionar y Asignar, y Ver → Mostrar ----------
+    def _crear_menus_seleccion(self):
+        """Seleccionar y Asignar van entre Definir y Configuración (como ETABS: Select y Assign); Mostrar, en
+        Ver. Se arman aquí porque usan las acciones de las herramientas."""
+        barra = self.menuBar()
+        menu = QMenu("Seleccionar", self)
+        menu.setToolTipsVisible(True)
+
+        def agregar(m, texto, funcion, atajo=None, ayuda=None):
+            accion = m.addAction(texto)
+            accion.triggered.connect(lambda *_, f=funcion: f())
+            if atajo:
+                accion.setShortcut(QKeySequence(atajo))
+            if ayuda:
+                accion.setToolTip(ayuda)
+            return accion
+
+        self.accion_todo = agregar(menu, "Todo", self.seleccionar_todo, "Ctrl+A", "Todo lo que se ve en la vista activa")
+        agregar(menu, "Ninguno", lambda: self.seleccionar(None), ayuda="Esc también")
+        agregar(menu, "Invertir", self.invertir_seleccion, ayuda="Lo que se ve y no estaba elegido")
+        agregar(menu, "Anterior", self.seleccion_anterior, ayuda="Vuelve a elegir lo que estaba elegido antes")
+        menu.addSeparator()
+        agregar(menu, "Por sección…", lambda: self._elegir_por("seccion"), ayuda="Las barras con las secciones que marques")
+        agregar(menu, "Por material…", lambda: self._elegir_por("material"),
+                ayuda="Las barras con los materiales que marques")
+        tipos = menu.addMenu("Por tipo")
+        for clave, texto in (("columnas", "Columnas"), ("vigas", "Vigas"), ("inclinadas", "Barras inclinadas"),
+                             ("nodos", "Nodos"), ("apoyos", "Apoyos"), ("panos", "Paños de losa")):
+            agregar(tipos, texto, lambda c=clave: self._elegir_tipo(c))
+        agregar(menu, "Por nivel…", lambda: self._elegir_por("nivel"),
+                ayuda="Lo de los niveles que marques: nodos, vigas y paños del nivel y las columnas que llegan a él")
+        agregar(menu, "Por eje…", lambda: self._elegir_por("eje"),
+                ayuda="Lo que está en el plano de los ejes que marques (sus columnas, vigas y nodos)")
+        barra.insertMenu(self.accion_configuracion, menu)
+
+        asignar = QMenu("Asignar", self)
+        asignar.setToolTipsVisible(True)
+        for titulo, nombres in (("Barras", ("asignar_seccion", "giro")), ("Nodos", ("apoyo",)),
+                                ("Cargas", ("carga_nodo", "carga_barra")), ("Paños", ("cargas_area",))):
+            sub = asignar.addMenu(titulo)
+            sub.setToolTipsVisible(True)
+            for nombre in nombres:
+                sub.addAction(self._por_nombre[nombre][0])
+        barra.insertMenu(self.accion_configuracion, asignar)
+
+        # Ver → Mostrar (de la vista activa)
+        self.menu_mostrar = MenuPersistente("Mostrar", self)
+        self.acciones_mostrar = {}
+        for clave, texto in TIPOS_VISIBLES:
+            accion = self.menu_mostrar.addAction(texto)
+            accion.setCheckable(True)
+            accion.setChecked(True)
+            accion.toggled.connect(lambda visible, c=clave: self._mostrar_tipo(c, visible))
+            self.acciones_mostrar[clave] = accion
+        self.menu_mostrar.addSeparator()
+        agregar(self.menu_mostrar, "Ocultar lo seleccionado", self.ocultar_seleccion)
+        agregar(self.menu_mostrar, "Mostrar solo lo seleccionado", self.mostrar_solo_seleccion)
+        agregar(self.menu_mostrar, "Mostrar todo", self.mostrar_todo)
+        self.menu_mostrar.aboutToShow.connect(self._llenar_mostrar)
+        self.menu_ver.addSeparator()
+        self.menu_ver.addMenu(self.menu_mostrar)
+
+    def _visibles(self):
+        """(nodos, barras, paños) que se ven y se eligen en la vista activa."""
+        with self._en(self.vista_activa):
+            f = self.filtro
+        panos = {p for losa in getattr(self.modelo, "losas", {}).values() for p in losa.panos}
+        if f is None:
+            return set(self.modelo.nodos), set(self.modelo.elementos), panos if self.sistema is None else set()
+        return f.nodos, f.barras, f.panos
+
+    def seleccionar_todo(self):
+        nodos, barras, panos = self._visibles()
+        self.seleccionar_varios([("nodo", n) for n in sorted(nodos)] + [("barra", e) for e in sorted(barras)]
+                                + [("pano", p) for p in sorted(panos)], agregar=False)
+        self.mensaje(f"{len(self.elegidos)} elegidos")
+
+    def invertir_seleccion(self):
+        nodos, barras, panos = self._visibles()
+        todo = [("nodo", n) for n in sorted(nodos)] + [("barra", e) for e in sorted(barras)] + \
+               [("pano", p) for p in sorted(panos)]
+        antes = set(self.elegidos)
+        self.seleccionar_varios([i for i in todo if i not in antes], agregar=False)
+        self.mensaje(f"{len(self.elegidos)} elegidos")
+
+    def seleccion_anterior(self):
+        anterior = getattr(self, "_anterior", [])
+        if not anterior:
+            self.mensaje("No hay una selección anterior")
+            return
+        self.seleccionar_varios(anterior, agregar=False)
+
+    def _elegir_tipo(self, clave):
+        """Seleccionar → Por tipo: agrega a lo elegido todo lo de ese tipo que se ve en la vista activa."""
+        nodos, barras, panos = self._visibles()
+        m = self.modelo
+        if clave in ("columnas", "vigas", "inclinadas"):
+            items = [("barra", e) for e in sorted(barras) if tipo_de_barra(m, e) == clave]
+        elif clave == "nodos":
+            items = [("nodo", n) for n in sorted(nodos)]
+        elif clave == "apoyos":
+            items = [("apoyo", n) for n in sorted(nodos) if any(m.nodos[n].apoyo)]
+        else:
+            items = [("pano", p) for p in sorted(panos)]
+        self.seleccionar_varios(items)
+        self.mensaje(f"{len(items)} agregados ({len(self.elegidos)} elegidos)")
+
+    def _elegir_por(self, que):
+        """Seleccionar → Por sección, material, nivel o eje: una lista con casillas; agrega lo que se ve en la
+        vista activa."""
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QListWidget, QListWidgetItem, QVBoxLayout
+        m = self.modelo
+        nodos, barras, panos = self._visibles()
+        if que == "seccion":
+            opciones = [(s, textos.nombre(sec, m)) for s, sec in m.secciones.items()]
+            titulo = "Seleccionar por sección"
+        elif que == "material":
+            opciones = [(k, textos.nombre(mat, m)) for k, mat in m.materiales.items() if mat.fy is None]
+            titulo = "Seleccionar por material"
+        elif que == "nivel":
+            opciones = [(p, self._texto_plano(p)) for p in plantas(m)]
+            titulo = "Seleccionar por nivel"
+        else:
+            opciones = [(p, self._texto_plano(p)) for p in self._planos("elevacion") or planos_de(m, "elevacion")]
+            titulo = "Seleccionar por eje"
+        if not opciones:
+            self.mensaje("No hay nada que elegir")
+            return
+        dialogo = QDialog(self)
+        dialogo.setWindowTitle(titulo)
+        capa = QVBoxLayout(dialogo)
+        lista = QListWidget()
+        for clave, texto in opciones:
+            fila = QListWidgetItem(texto)
+            fila.setFlags(fila.flags() | Qt.ItemIsUserCheckable)
+            fila.setCheckState(Qt.Unchecked)
+            fila.setData(Qt.UserRole, clave)
+            lista.addItem(fila)
+        capa.addWidget(lista)
+        botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        botones.accepted.connect(dialogo.accept)
+        botones.rejected.connect(dialogo.reject)
+        capa.addWidget(botones)
+        if dialogo.exec() != QDialog.Accepted:
+            return
+        elegidas = [lista.item(i).data(Qt.UserRole) for i in range(lista.count())
+                    if lista.item(i).checkState() == Qt.Checked]
+        self.seleccionar_varios(self._items_por(que, elegidas, nodos, barras, panos))
+        self.mensaje(f"{len(self.elegidos)} elegidos")
+
+    def _items_por(self, que, claves, nodos, barras, panos):
+        """Lo que eligen las claves marcadas en Seleccionar → Por… (entre lo que se ve)."""
+        m = self.modelo
+        if que == "seccion":
+            return [("barra", e) for e in sorted(barras) if m.elementos[e].seccion in claves]
+        if que == "material":
+            return [("barra", e) for e in sorted(barras) if m.elementos[e].material in claves]
+        items = []
+        for plano in claves:
+            f = filtro_de(m, plano)
+            items += [("nodo", n) for n in sorted(f.nodos & nodos)]
+            items += [("barra", e) for e in sorted((f.barras | f.contexto) & barras)]   # en un nivel, sus columnas
+            items += [("pano", p) for p in sorted(f.panos & panos)]
+        return items
+
+    def _llenar_mostrar(self):
+        """Ver → Mostrar: las casillas de la vista activa."""
+        ver = self.vista_activa.ver
+        for clave, accion in self.acciones_mostrar.items():
+            accion.blockSignals(True)
+            accion.setChecked(clave not in ver.ocultos)
+            accion.blockSignals(False)
+
+    def _mostrar_tipo(self, clave, visible):
+        ver = self.vista_activa.ver
+        (ver.ocultos.discard if visible else ver.ocultos.add)(clave)
+        self._redibujar_activa()
+
+    def ocultar_seleccion(self):
+        """Ver → Mostrar → Ocultar lo seleccionado (en la vista activa)."""
+        items = {e for e in self.elegidos if e[0] in ("barra", "nodo", "pano")}
+        if not items:
+            self.mensaje("Elige qué ocultar (barras, nodos o paños)")
+            return
+        self.vista_activa.ver.items |= items
+        self.seleccionar(None)
+        self._redibujar_activa()
+        self.mensaje(f"{len(items)} ocultos (Ver → Mostrar → Mostrar todo los devuelve)")
+
+    def mostrar_solo_seleccion(self):
+        if not self.elegidos:
+            self.mensaje("Elige qué mostrar")
+            return
+        self.vista_activa.ver.solo = set(self.elegidos)
+        self._redibujar_activa()
+
+    def mostrar_todo(self):
+        self.vista_activa.ver = Visibilidad()
+        self._llenar_mostrar()
+        self._redibujar_activa()
+
+    def _redibujar_activa(self):
+        with self._en(self.vista_activa):
+            self.redibujar()
+        self._actualizar_puntero()
 
     def usar_herramienta(self, herramienta):
         """Cambia la herramienta activa (desde su botón o desde el código)."""
@@ -1673,7 +1892,7 @@ class Ventana(QMainWindow):
                                       and getattr(self.modelo, "losas", None)) else None
         cortes = cortes_superiores(self._sv.franja, self.modelo) if self._sv is not None else None
         # En planta o en elevación se dibuja (y se elige) solo lo de ese plano
-        self.filtro = filtro_de(self.modelo, self.plano)
+        self.filtro = filtro_de(self.modelo, self.plano, self._vista_actual().ver)
         self.dibujado = dibujar_modelo(self.vista, self.modelo, real, self.opacidad_concreto if real else 1.0,
                                        losas=losas, cortes=cortes, filtro=self.filtro)
         self.rejilla = geometria_rejilla(self.modelo)
@@ -2382,7 +2601,12 @@ class Ventana(QMainWindow):
         self._seleccion_cambiada()
 
     def _seleccion_cambiada(self):
-        """Lo elegido cambió: 3D, Explorador, Propiedades, Diagrama y el pulso."""
+        """Lo elegido cambió: 3D, Explorador, Propiedades, Diagrama y el pulso. Lo de antes queda para
+        Seleccionar → Anterior."""
+        ultima = getattr(self, "_ultima", [])
+        if ultima and ultima != self.elegidos:
+            self._anterior = list(ultima)
+        self._ultima = list(self.elegidos)
         self.marcados = []                         # una selección nueva quita lo marcado por una sección
         self._dibujar_ejes_locales()
         self.pintar()
@@ -2524,6 +2748,7 @@ class Ventana(QMainWindow):
                     self.plano = TRES_D
                     self._estilo_de_vista(True)
                 self._camara_3d, self._ultimo_plano = None, {}
+                vista.ver = Visibilidad()          # otro modelo: se ve todo
         self.explorador.reiniciar()                # otro modelo: el explorador empieza con todo cerrado
         self._cache = {}
         self.modelo, self.ruta, self.modificado = modelo, ruta, False
