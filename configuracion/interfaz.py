@@ -89,6 +89,9 @@ PERIODO_PULSO_MS = 1200               # personalización base: duración de un l
 INTERVALO_PULSO_MS = 80               # tiempo entre cuadros del latido (~12 por segundo: no carga la tarjeta)
 OPACIDAD_VENTANA_SELECCION = 0.12     # relleno del rectángulo de la selección con ventana
 
+# ---------- Vistas del modelo (Ver → Ventanas) ----------
+DISTRIBUCION_VISTAS = "Una"            # personalización base: "Una", "Dos lado a lado", "Dos arriba y abajo" o "Cuatro"
+
 # ---------- Atajos (fijos, como en Civil 3D) ----------
 ATAJO_REJILLA = "F7"
 ATAJO_SNAP = "F9"

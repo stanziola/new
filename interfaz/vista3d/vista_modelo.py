@@ -23,7 +23,7 @@ El mouse (decisión del usuario, noviembre de 2026, como en Civil 3D y ETABS):
   el derecho acerca arrastrando.
 """
 from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtWidgets import QFrame, QVBoxLayout
+from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonCore import vtkPoints
 from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
@@ -111,9 +111,16 @@ class VistaModelo(QFrame):
         self.ventana = ventana
         self.setObjectName("vista_modelo")
         self.setProperty("activa", False)
+        self.setProperty("mosaico", False)
         capa = QVBoxLayout(self)
         capa.setContentsMargins(0, 0, 0, 0)
         capa.setSpacing(0)
+        self._capa = capa
+        # El título ("3D", "Planta · Nivel 1"): solo con varias vistas (Ver → Ventanas)
+        self.titulo = QLabel("3D")
+        self.titulo.setObjectName("titulo_vista")
+        self.titulo.hide()
+        capa.addWidget(self.titulo)
         # Tres luces blancas: los grises se ven grises (las de pyvista por defecto los tiñen)
         self.plotter = QtInteractor(self, lighting="three lights")
         capa.addWidget(self.plotter)
@@ -176,6 +183,20 @@ class VistaModelo(QFrame):
         self.pos_presion = None
         if self.cubo is not None:
             self.cubo.mostrar(tres_d)
+
+    def poner_mosaico(self, mosaico, activa):
+        """Con varias vistas: borde (oscuro en la activa) y título. Con una sola, nada alrededor."""
+        self.setProperty("mosaico", bool(mosaico))
+        self.setProperty("activa", bool(activa))
+        self._capa.setContentsMargins(*((2, 2, 2, 2) if mosaico else (0, 0, 0, 0)))
+        self.titulo.setVisible(bool(mosaico))
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.titulo.style().unpolish(self.titulo)
+        self.titulo.style().polish(self.titulo)
+
+    def poner_titulo(self, texto):
+        self.titulo.setText(texto)
 
     def crear_cubo(self):
         self.cubo = CuboVistas(self.plotter, self.animador)

@@ -44,7 +44,8 @@ import numpy as np
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMainWindow, QMenu,
-                               QMessageBox, QSizePolicy, QSlider, QToolBar, QToolButton, QWidget)
+                               QMessageBox, QSizePolicy, QSlider, QSplitter, QToolBar, QToolButton, QVBoxLayout,
+                               QWidget)
 
 from configuracion import colores, formato
 from configuracion import interfaz as ui
@@ -87,6 +88,8 @@ from modelo.apoyos import TIPOS
 from modelo.diseno_vigueta import disenar_losa
 from modelo.ejes import desde_nodos
 
+# Ver → Ventanas: cuántas vistas y en qué ranuras del mosaico (0 y 1 arriba, 2 y 3 abajo)
+DISTRIBUCIONES = {"Una": (0,), "Dos lado a lado": (0, 1), "Dos arriba y abajo": (0, 2), "Cuatro": (0, 1, 2, 3)}
 ENVOLVENTE = "ENV"            # clave de la envolvente de diseño en la lista Combinación (y en la caché _combinados)
 ENVOLVENTE_SERVICIO = "ENVS"  # la de servicio (las 4 combinaciones sin mayorar: de ahí sale Ma)
 ENVOLVENTES = (ENVOLVENTE, ENVOLVENTE_SERVICIO)
@@ -178,9 +181,25 @@ class Ventana(QMainWindow):
         # la que se está dibujando, la del evento del mouse que se atiende, o si no, la activa
         self._actual = None                        # la vista que se dibuja ahora (redibujar recorre todas)
         self._evento = None                        # la vista de donde viene el evento del mouse que se atiende
-        self.vistas = [VistaModelo(self)]
+        # El mosaico (Ver → Ventanas): dos filas de dos ranuras en QSplitter; cada vista nace en su ranura y no
+        # se mueve de ahí (cambiar de padre un widget de VTK puede romper su ventana nativa): se muestra o se esconde
+        self._filas = QSplitter(Qt.Vertical)
+        self._filas.setChildrenCollapsible(False)
+        self._columnas = [QSplitter(Qt.Horizontal), QSplitter(Qt.Horizontal)]
+        for fila in self._columnas:
+            fila.setChildrenCollapsible(False)
+            self._filas.addWidget(fila)
+        self._ranuras = [VistaModelo(self), None, None, None]
+        self._columnas[0].addWidget(self._ranuras[0])
+        self._columnas[1].hide()
+        self.vistas = [self._ranuras[0]]
         self.vista_activa = self.vistas[0]
-        self.setCentralWidget(self.vista_activa)
+        self.distribucion = "Una"
+        centro = QWidget()
+        capa = QVBoxLayout(centro)
+        capa.setContentsMargins(0, 0, 0, 0)
+        capa.addWidget(self._filas)
+        self.setCentralWidget(centro)
         self.ventana_matriz = VentanaMatriz(self)
 
         self._crear_paneles()
@@ -194,6 +213,8 @@ class Ventana(QMainWindow):
         self.redibujar(reiniciar_camara=True)
         for vista in self.vistas:
             vista.crear_cubo()                     # cubo de vistas, arriba a la derecha
+        if ui.DISTRIBUCION_VISTAS in DISTRIBUCIONES and ui.DISTRIBUCION_VISTAS != "Una":
+            self.poner_distribucion(ui.DISTRIBUCION_VISTAS, guardar=False)
         self.explorador.actualizar(self.modelo, self.caso_activo())
         self._mostrar_propiedades(None)
         self._actualizar_titulo()
@@ -247,14 +268,91 @@ class Ventana(QMainWindow):
         """La vista pasa a ser la activa (la del último clic): los botones de la vista la siguen."""
         if vista is self.vista_activa or vista not in self.vistas:
             return
-        self.vista_activa.setProperty("activa", False)
-        vista.setProperty("activa", True)
-        for v in (self.vista_activa, vista):
-            v.style().unpolish(v)
-            v.style().polish(v)
         self.vista_activa = vista
+        self._marcar_activa()
         self._llenar_planos()
         self.actualizar_indicacion()
+
+    def _marcar_activa(self):
+        mosaico = len(self.vistas) > 1
+        for v in self.vistas:
+            v.poner_mosaico(mosaico, v is self.vista_activa)
+
+    def _titular(self, vista):
+        """El título de una vista en el mosaico: "3D", "Planta · Nivel 1" o "Elevación · Eje B"."""
+        p = vista.plano
+        vista.poner_titulo("3D" if p.es_3d else f"{'Planta' if p.tipo == 'planta' else 'Elevación'} · {p.nombre}")
+
+    def poner_distribucion(self, nombre, guardar=True):
+        """Ver → Ventanas: una vista, dos (lado a lado o arriba y abajo) o cuatro, en mosaico (como ETABS). Las
+        vistas nuevas abren en la planta del primer nivel, en la elevación del primer eje o en 3D; cada una
+        tiene su cámara, su plano y su Mostrar. Una sola selección se ve en todas."""
+        if nombre not in DISTRIBUCIONES:
+            return
+        ranuras = DISTRIBUCIONES[nombre]
+        nuevas = []
+        for i in ranuras:
+            if self._ranuras[i] is None:
+                vista = VistaModelo(self)
+                self._ranuras[i] = vista
+                fila = self._columnas[i // 2]
+                fila.insertWidget(0 if i % 2 == 0 else fila.count(), vista)
+                nuevas.append(vista)
+        for i, vista in enumerate(self._ranuras):
+            if vista is not None:
+                vista.setVisible(i in ranuras)
+        self._columnas[1].setVisible(any(i >= 2 for i in ranuras))
+        self.vistas = [self._ranuras[i] for i in ranuras]
+        if self.vista_activa not in self.vistas:
+            self.vista_activa = self.vistas[0]
+        self.distribucion = nombre
+        for vista in self.vistas:                  # las que vuelven a verse, al día con el modelo
+            if vista in nuevas:
+                continue
+            with self._en(vista):
+                self._actualizar_plano()
+                self.redibujar()
+        for vista in nuevas:
+            self._preparar_vista(vista, self._ranuras.index(vista))
+        self._marcar_activa()
+        for vista in self.vistas:
+            self._titular(vista)
+        for fila in self._columnas:                # partes iguales
+            visibles = [fila.widget(k) for k in range(fila.count()) if fila.widget(k).isVisible()]
+            if visibles:
+                fila.setSizes([1000] * fila.count())
+        self._filas.setSizes([1000, 1000])
+        self._llenar_planos()
+        if hasattr(self, "acciones_ventanas"):
+            self.acciones_ventanas[nombre].setChecked(True)
+        if guardar:
+            from configuracion import preferencias
+            ui.DISTRIBUCION_VISTAS = nombre
+            try:
+                preferencias.guardar()
+            except OSError:
+                pass
+        QTimer.singleShot(0, self._ajustar_y_dibujar)
+
+    def _preparar_vista(self, vista, ranura):
+        """Una vista nueva del mosaico: dibujada, con su cubo y en su plano (la ranura 1, la planta del primer
+        nivel sobre la base; la 2, la elevación del primer eje en X; la 3, la del primer eje en Y; si no hay, 3D)."""
+        with self._en(vista):
+            self.redibujar(reiniciar_camara=True)
+        vista.crear_cubo()
+        tipo = {1: "planta", 2: "elevacion", 3: "elevacion"}.get(ranura)
+        planos = self._planos(tipo) if tipo else []
+        if ranura == 3:                            # un eje en Y, si hay (la 2 ya mira uno en X)
+            planos = [p for p in planos if p.eje == 1] or planos
+        if planos:
+            plano = planos[1] if tipo == "planta" and len(planos) > 1 else planos[0]
+            with self._en(vista):
+                antes = self.vista_activa
+                self.vista_activa = vista          # _poner_plano llena la lista de la activa: un momento esta
+                try:
+                    self._poner_plano(plano)
+                finally:
+                    self.vista_activa = antes
 
     vista = property(lambda self: self._vista_actual().plotter)
     cubo = property(lambda self: self._vista_actual().cubo)
@@ -865,6 +963,7 @@ class Ventana(QMainWindow):
             self._camara_plano(encuadrar=antes.tipo != plano.tipo or antes.eje != plano.eje)
         self.actualizar_indicacion()
         self._actualizar_puntero()
+        self._titular(self._vista_actual())
         if plano.es_3d:
             self.mensaje("Vista 3D")
         else:
@@ -905,6 +1004,7 @@ class Ventana(QMainWindow):
                 poner_camara(self.vista.renderer.GetActiveCamera(), *self._camara_3d)
         else:
             self.plano = nuevo
+        self._titular(self._vista_actual())
         self._llenar_planos()
 
     # ---------- Casos, combinaciones, análisis y los tres estados ----------
@@ -1397,6 +1497,16 @@ class Ventana(QMainWindow):
         self.menu_mostrar.aboutToShow.connect(self._llenar_mostrar)
         self.menu_ver.addSeparator()
         self.menu_ver.addMenu(self.menu_mostrar)
+        ventanas = self.menu_ver.addMenu("Ventanas")
+        grupo = QActionGroup(self)
+        self.acciones_ventanas = {}
+        for nombre in DISTRIBUCIONES:
+            accion = ventanas.addAction(nombre)
+            accion.setCheckable(True)
+            accion.setChecked(nombre == self.distribucion)
+            accion.triggered.connect(lambda *_, n=nombre: self.poner_distribucion(n))
+            grupo.addAction(accion)
+            self.acciones_ventanas[nombre] = accion
 
     def _visibles(self):
         """(nodos, barras, paños) que se ven y se eligen en la vista activa."""
@@ -2742,7 +2852,7 @@ class Ventana(QMainWindow):
         los toma de sus nodos o, si está vacío, los de un modelo nuevo; eso no cuenta como un cambio."""
         _completar_ejes(modelo)
         self.salir_de_sistema(redibujar=False)
-        for vista in self.vistas:
+        for vista in [v for v in self._ranuras if v is not None]:
             with self._en(vista):
                 if not self.plano.es_3d:           # otro modelo: se empieza en la vista 3D
                     self.plano = TRES_D
@@ -2792,6 +2902,8 @@ class Ventana(QMainWindow):
             boton.setIconSize(inferior)
         for vista in self.vistas:
             vista.cubo.actualizar_colores()
+        if ui.DISTRIBUCION_VISTAS != self.distribucion:
+            self.poner_distribucion(ui.DISTRIBUCION_VISTAS, guardar=False)
         self._ajustar_esquinas()
         self._llenar_planos()                      # la lista de la vista, con las coordenadas en las unidades nuevas
         self.propiedades.actualizar_unidades()     # campos a medias (cargas, formularios) en las nuevas
@@ -2831,6 +2943,6 @@ class Ventana(QMainWindow):
             ventana.close()
         self.ventana_matriz.close()
         self.propiedades.interaccion.cerrar()      # la vista 3D de la pestaña Interacción, si se creó
-        for vista in self.vistas:                  # el giro se detiene, el cubo se apaga y se libera el 3D
-            vista.cerrar()
+        for vista in [v for v in self._ranuras if v is not None]:   # el giro se detiene, el cubo se apaga
+            vista.cerrar()                                             # y se libera el 3D
         super().closeEvent(evento)

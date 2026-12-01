@@ -144,6 +144,11 @@ def _hoja_de_estilo():
         QToolTip {{ background: {c.INTERFAZ_FONDO}; color: {c.INTERFAZ_TEXTO};
                     border: 1px solid {c.INTERFAZ_ACTIVO_BORDE}; padding: 3px; }}
         QFrame#inicio_barra {{ background: {c.INICIO_BARRA}; border-right: 1px solid {c.INTERFAZ_BORDE}; }}
+        /* Vistas del modelo en mosaico (Ver → Ventanas): la activa, con un borde oscuro y su título */
+        QFrame#vista_modelo[mosaico="true"] {{ border: 1px solid {c.INTERFAZ_ACTIVO_BORDE}; }}
+        QFrame#vista_modelo[mosaico="true"][activa="true"] {{ border: 2px solid {c.INTERFAZ_TEXTO}; }}
+        QLabel#titulo_vista {{ background: {c.INTERFAZ_FONDO}; padding: 1px 6px; }}
+        QFrame#vista_modelo[activa="true"] QLabel#titulo_vista {{ font-weight: bold; }}
         QStackedWidget#inicio_principal {{ background: {c.INTERFAZ_FONDO}; }}
         QPushButton#seccion_inicio {{ text-align: left; padding-left: 21px; border: none;
                                       border-left: 3px solid transparent; background: transparent; }}

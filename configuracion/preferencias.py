@@ -95,6 +95,8 @@ PARAMETROS = [
     P(interfaz, "ANCHO_PANEL_INTERACCION", "Ancho de Propiedades con la pestaña Interacción (píxeles)", "entero",
       "Interfaz", 300, 2000),
     P(interfaz, "DIAGRAMA_VISIBLE", "Panel Diagrama abierto al iniciar", "bool", "Interfaz"),
+    P(interfaz, "DISTRIBUCION_VISTAS", "Vistas del modelo (Ver → Ventanas)", "opcion", "Interfaz",
+      opciones=("Una", "Dos lado a lado", "Dos arriba y abajo", "Cuatro")),
     P(interfaz, "RECIENTES_MAXIMO", "Proyectos recientes que se recuerdan (sin contar los fijados)", "entero",
       "Interfaz", 5, 200),
     # ---------- Colores del dibujo ----------
