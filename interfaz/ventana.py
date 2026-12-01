@@ -70,7 +70,7 @@ from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes 
 from interfaz.vista3d.medicion import Medicion
 from interfaz.vista3d.planos import TRES_D, direccion_camara, filtro as filtro_de, planos_de
 from interfaz.iconos import icono
-from interfaz.paneles.comunes import BotonMenu, Lista, ListaDosColumnas, MenuPersistente, poner_titulo
+from interfaz.paneles.comunes import BotonMenu, Lista, ListaDosColumnas, MenuPersistente, poner_titulo, sin_tooltip
 from interfaz.vista3d.rejilla import (Candidato, candidato, ejes_por_defecto, geometria_rejilla, interpretar,
                                       texto_coordenadas)
 from interfaz.paneles.propiedades import Propiedades
@@ -81,7 +81,7 @@ from modelo import Modelo, archivo
 from modelo import combinaciones as comb
 from modelo import concreto as cc
 from modelo import losas as ml
-from modelo.analisis import analizar, cargas_de_losas, combinar, demandas_columna, envolvente
+from modelo.analisis import analizar, cargas_de_losas, combinar, demandas_columna, envolvente, preparar_deformadas
 from modelo.apoyos import TIPOS
 from modelo.diseno_vigueta import disenar_losa
 from modelo.ejes import desde_nodos
@@ -768,6 +768,10 @@ class Ventana(QMainWindow):
             self.vista.enable_custom_trackball_style(left="pan", shift_left="pan", control_left="pan", middle="pan",
                                                      shift_middle="pan", control_middle="pan", right="dolly",
                                                      shift_right="dolly", control_right="dolly")
+        # PyVista (0.49) registra el "soltar" del botón izquierdo en el estilo, no en el interactor: el estilo
+        # nuevo no lo trae y, sin esto, ningún clic volvía a funcionar después de pasar por Planta o Elevación
+        self.vista.iren.add_observer("LeftButtonReleaseEvent", self._al_soltar)
+        self._pos_presion = None
         if hasattr(self, "cubo"):
             self.cubo.mostrar(tres_d)
 
@@ -1421,7 +1425,7 @@ class Ventana(QMainWindow):
         self.deslizador_transparencia = QSlider(Qt.Horizontal)
         self.deslizador_transparencia.setRange(0, round((1 - ui.OPACIDAD_MINIMA) * 100))
         self.deslizador_transparencia.setFixedWidth(ui.ANCHO_DESLIZADOR_PX)
-        self.deslizador_transparencia.setToolTip("Transparencia del concreto: 0 % (opaco)")
+        self.deslizador_transparencia.setToolTip("0 %")      # solo su valor (sin descripción, pedido del usuario)
         self.deslizador_transparencia.valueChanged.connect(self._cambio_transparencia)
         self.deslizador_transparencia.setEnabled(ui.SECCION_REAL_VISIBLE)
         # Cargas: como Etiquetas, un botón que abre un menú que no se cierra al marcar (decisión del usuario,
@@ -1472,6 +1476,11 @@ class Ventana(QMainWindow):
         barra.addAction(self.accion_reacciones)
         barra.addSeparator()                       # a la izquierda, estados; a la derecha, una acción
         barra.addAction(self.accion_encuadre)
+        # Sin tooltips en los botones de abajo (pedido del usuario): se reconocen por su ícono. Las opciones
+        # de sus menús (Etiquetas, Cargas) sí conservan su ayuda
+        sin_tooltip(self.boton_etiquetas, self.boton_cargas,
+                    *(barra.widgetForAction(a) for a in (self.accion_rejilla, self.accion_snap, self.accion_seccion_real,
+                                                         self.accion_reacciones, self.accion_encuadre)))
 
         estado = self.statusBar()
         estado.setSizeGripEnabled(False)
@@ -1537,8 +1546,7 @@ class Ventana(QMainWindow):
         dentro (lo tapa el concreto opaco) y basta cambiar la opacidad. Con depth peeling el acero
         aparece poco a poco, sin saltos."""
         self.opacidad_concreto = 1.0 - porcentaje / 100
-        self.deslizador_transparencia.setToolTip(f"Transparencia del concreto: {porcentaje} %"
-                                                 + (" (opaco)" if not porcentaje else ""))
+        self.deslizador_transparencia.setToolTip(f"{porcentaje} %")
         for nombre in ("solidos", "losas"):
             actor = self.dibujado.actores.get(nombre)
             if actor is not None:
@@ -1619,6 +1627,9 @@ class Ventana(QMainWindow):
                                                         filtro=filtro))
         elif rc is not None:
             if self.resultado_visible in DEFORMADAS:
+                faltan = [eid for eid in self.modelo.elementos if eid not in rc.curvas]
+                if faltan:                          # numpy puro: en otro hilo, con el anillo si tarda
+                    ocupado.ejecutar(preparar_deformadas, self.modelo, rc, faltan, mensaje="Calculando la deformada…")
                 actores, self.factor_deformada = dibujar_deformada(self.vista, self.modelo, rc, tamano,
                                                                    self.resultado_visible, filtro=filtro)
                 self.dibujado.actores.update(actores)

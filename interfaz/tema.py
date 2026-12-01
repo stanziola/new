@@ -122,6 +122,8 @@ def _hoja_de_estilo():
         QToolButton:checked {{ background: {c.INTERFAZ_ACTIVO}; border-color: {c.INTERFAZ_ACTIVO_BORDE}; }}
         QToolButton:pressed {{ background: {c.INTERFAZ_PRESIONADO}; }}
         QToolButton:disabled {{ background: transparent; border-color: transparent; }}
+        QToolButton[popupMode="2"] {{ padding-right: 11px; }}
+        QToolButton::menu-indicator {{ subcontrol-origin: padding; subcontrol-position: right center; }}
         QStatusBar {{ background: {c.INTERFAZ_FONDO}; color: {c.INTERFAZ_TEXTO};
                       border-top: 1px solid {c.INTERFAZ_BORDE}; }}
         QStatusBar::item {{ border: none; }}

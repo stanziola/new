@@ -58,6 +58,9 @@ class ResultadoCaso:
     cargas_locales: dict = field(default_factory=dict)   # ID de barra -> cargas en ejes locales
     nombre: str = ""                              # el del caso o la combinación (para mostrar)
     bruta: object = None                          # Resultados con la inercia bruta Ig (None: igual a res)
+    # Caché de la deformada de cada barra (deformada_de): un resultado no cambia (si el modelo cambia, el
+    # análisis se vuelve a hacer y salen resultados nuevos), así que se calcula una vez y se redibuja rápido
+    curvas: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     @property
     def deformacion(self):
@@ -460,10 +463,21 @@ def desplazamientos_globales(modelo, rc, eid, x=None, n_fino=801):
 
 
 def deformada_de(modelo, rc, eid):
-    """Deformada de la barra: (puntos originales, desplazamientos globales) a lo largo de x."""
-    el = modelo.elementos[eid]
-    r, _t, _largo = geometria(modelo, eid)
-    d = desplazamientos_globales(modelo, rc, eid)
-    pi = np.asarray(modelo.nodos[el.ni].coords, dtype=float)
-    puntos = pi + np.outer(d["x"], r[0])
-    return puntos, np.column_stack([d["Dx"], d["Dy"], d["Dz"]])
+    """Deformada de la barra: (puntos originales, desplazamientos globales) a lo largo de x. Se guarda en
+    rc.curvas: la segunda vez sale de ahí (no hay que modificar lo que devuelve)."""
+    guardada = rc.curvas.get(eid)
+    if guardada is None:
+        el = modelo.elementos[eid]
+        r, _t, _largo = geometria(modelo, eid)
+        d = desplazamientos_globales(modelo, rc, eid)
+        pi = np.asarray(modelo.nodos[el.ni].coords, dtype=float)
+        puntos = pi + np.outer(d["x"], r[0])
+        guardada = rc.curvas[eid] = (puntos, np.column_stack([d["Dx"], d["Dy"], d["Dz"]]))
+    return guardada
+
+
+def preparar_deformadas(modelo, rc, barras=None):
+    """Calcula y guarda la deformada de las barras que falten (todas, o `barras`). Es numpy puro: la ventana
+    lo corre en otro hilo, con el anillo de carga si tarda (interfaz/ocupado.py), antes de dibujarla."""
+    for eid in (modelo.elementos if barras is None else barras):
+        deformada_de(modelo, rc, eid)

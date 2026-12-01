@@ -2,8 +2,8 @@
 
 - Las dibuja otro proceso, sin pantalla (previsualizar.py), que Generador lanza con QProcess: la pantalla de
   inicio no se congela y cada tarjeta se actualiza cuando su imagen está lista (señal lista).
-- Una imagen está vencida si falta o si el archivo del modelo es más nuevo (se guardó después): se vuelve a
-  dibujar sola.
+- Una imagen está vencida si falta, si el archivo del modelo es más nuevo (se guardó después) o si se dibujó con
+  otros colores (la firma que lleva adentro no es la vigente, previsualizar.firma): se vuelve a dibujar sola.
 - Van en %APPDATA%/Analisis3D/previsualizaciones/ (recientes.Recientes.miniatura): el .json del modelo no cambia.
   Una imagen de 0 bytes es un modelo que no se pudo dibujar (vacío o dañado): la tarjeta queda con el ícono gris.
 """
@@ -12,18 +12,25 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QImageReader, QPixmap
+
+from interfaz.inicio.previsualizar import CLAVE_FIRMA, firma
 
 RAIZ = Path(__file__).resolve().parents[2]       # desde aquí corre "python -m interfaz.inicio.previsualizar"
 _guardadas = {}                                  # {ruta: (fecha del archivo, QPixmap)}
 
 
 def vencida(fuente, destino):
-    """True si la imagen destino falta o es más vieja que el archivo fuente del modelo."""
+    """True si la imagen destino falta, es más vieja que el archivo fuente del modelo o se dibujó con otro estilo
+    (otros colores: su firma no es la vigente). Una de 0 bytes (el modelo no se pudo dibujar) no tiene firma: solo
+    se rehace si el archivo cambia."""
     try:
-        return Path(destino).stat().st_mtime < Path(fuente).stat().st_mtime
+        datos = Path(destino).stat()
+        if datos.st_mtime < Path(fuente).stat().st_mtime:
+            return True
     except OSError:
         return True
+    return datos.st_size > 0 and QImageReader(str(destino)).text(CLAVE_FIRMA) != firma()
 
 
 def pixmap(ruta):

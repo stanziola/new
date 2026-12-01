@@ -127,6 +127,18 @@ def verificar_desplazamientos_globales():
             peor = max(peor, float(np.abs(barra - np.asarray(rc.deformacion.desplazamientos[nid][:3])).max()))
     comprobar(f"Pórtico: en los extremos de cada barra = desplazamientos de los nodos (dif. {peor:.1e})",
               peor < 1e-12)
+    # La deformada que se dibuja se guarda en el resultado (rc.curvas): la segunda vez sale de ahí, igual a la de
+    # desplazamientos_globales, y un resultado nuevo (otra combinación) empieza sin nada guardado
+    from modelo.analisis import deformada_de, preparar_deformadas
+    preparar_deformadas(m, rc)
+    eid = next(iter(m.elementos))
+    _puntos, u = deformada_de(m, rc, eid)
+    d = desplazamientos_globales(m, rc, eid)
+    otro = combinar(m, analizar(m), comb.predeterminadas(m.sds, m.rho)[comb.MUERTA])
+    comprobar(f"Deformada guardada: las {len(rc.curvas)} barras, la misma la segunda vez, igual a la calculada y un "
+              "resultado nuevo sin nada guardado",
+              set(rc.curvas) == set(m.elementos) and deformada_de(m, rc, eid)[1] is u
+              and np.array_equal(u, np.column_stack([d["Dx"], d["Dy"], d["Dz"]])) and not otro.curvas)
 
     teorico = -10 * 1.5 ** 2 * (3 * 3 - 1.5) / (6 * 200e6 * 8e-5)
     for nombre, punta, carga, clave, esperado in (("Voladizo en X", (3, 0, 0), {"fz": -10}, "Dz", teorico),
@@ -1044,19 +1056,43 @@ def verificar_previsualizacion():
     comprobar(f"Encuadre: {ancho} × {alto} px (4:3), recortado al dibujo y con el dibujo centrado",
               abs(ancho / alto - 4 / 3) < 0.01 and ancho < 150
               and abs(centro[0] - (alto - 1) / 2) < 1 and abs(centro[1] - (ancho - 1) / 2) < 1)
+    import os
+    from PIL import PngImagePlugin
+    from configuracion import colores
+    from interfaz.inicio.miniaturas import vencida
+    from interfaz.inicio.previsualizar import CLAVE_FIRMA, firma
+    fondo = np.array(colores.rgb(colores.FONDO_VISTA))
     with tempfile.TemporaryDirectory() as tmp:
         destino = Path(tmp) / "portico.png"
         guardar(imagen(crear_portico()), destino)
         png = np.asarray(Image.open(destino).convert("RGB")).astype(int)
-        dibujo = np.abs(png - 255).max(axis=2) > 10
+        dibujo = np.abs(png - fondo).max(axis=2) > 10
         negros = int((png.max(axis=2) < 60).sum())  # los números se escriben en negro; el modelo va en gris
         comprobar(f"El pórtico de ejemplo: {png.shape[1]} × {png.shape[0]} px, con dibujo ({dibujo.mean():.0%} de la "
-                  f"imagen) y sin números ({negros} píxeles casi negros)",
-                  png.shape[:2] == (252, 336) and dibujo.mean() > 0.05 and negros < 0.01 * dibujo.sum())
+                  f"imagen, sobre el fondo {colores.FONDO_VISTA}) y sin números ({negros} píxeles casi negros)",
+                  png.shape[:2] == (252, 336) and 0.05 < dibujo.mean() < 0.9 and negros < 0.01 * dibujo.sum())
         vacio = Path(tmp) / "vacio.png"
         guardar(imagen(Modelo()), vacio)
         comprobar("Un modelo vacío deja una imagen de 0 bytes (la tarjeta queda con el ícono y no se reintenta)",
                   vacio.stat().st_size == 0)
+        # La firma del estilo va dentro del PNG: con otros colores la imagen queda vencida y se rehace
+        fuente = Path(tmp) / "portico.json"
+        fuente.write_text("{}", encoding="utf-8")
+        antes = min(destino.stat().st_mtime, vacio.stat().st_mtime) - 60
+        os.utime(fuente, (antes, antes))            # el modelo se guardó antes que sus imágenes
+        al_dia = not vencida(fuente, destino) and not vencida(fuente, vacio)
+        with Image.open(destino) as abierta:
+            con_firma = abierta.text.get(CLAVE_FIRMA) == firma()
+            copia = abierta.copy()
+        info = PngImagePlugin.PngInfo()
+        info.add_text(CLAVE_FIRMA, "0 #ffffff #9a9a9a #c8c8c8")      # dibujada con otros colores
+        copia.save(destino, "PNG", pnginfo=info)
+        otro_estilo = vencida(fuente, destino)
+        despues = vacio.stat().st_mtime + 60
+        os.utime(fuente, (despues, despues))        # el modelo se volvió a guardar
+        comprobar(f"Firma del estilo dentro del PNG ({firma()}): al día no se rehace; dibujada con otros colores, sí; "
+                  "la de 0 bytes (sin firma) solo cuando el modelo cambia",
+                  al_dia and con_firma and otro_estilo and vencida(fuente, vacio))
 
 
 def verificar_flechas():

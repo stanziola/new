@@ -13,6 +13,7 @@ programa; sin números, puntos de nodo, acero, rejilla, cargas, cubo ni ejes. Se
 (ui.TAMANO_RENDER_MINIATURA), se recorta al dibujo, se completa con el fondo hasta 4:3 y se reduce a
 ui.MINIATURA_PX, que deja los bordes suaves. Un modelo vacío o un archivo que no se puede leer deja una imagen de
 0 bytes: la tarjeta queda con el pórtico gris y no se vuelve a intentar hasta que el archivo cambie.
+Cada PNG lleva adentro la firma del estilo (firma: los colores con que se dibujó): si cambian, se rehace.
 """
 import importlib
 import json
@@ -28,6 +29,14 @@ from configuracion import interfaz as ui
 OCULTOS = ("etiquetas", "numeros_barras", "nodos", "acero", "acero_losas")   # no van en el 3D limpio
 MARGEN = 0.06          # alrededor del dibujo, fracción de su lado mayor
 TOLERANCIA = 10        # diferencia de color (0 a 255) desde la que un píxel ya no es fondo
+CLAVE_FIRMA = "frameS-estilo"   # texto del PNG con la firma del estilo con que se dibujó
+VERSION = 1            # se sube si cambia cómo se dibuja la previsualización: todas se rehacen
+
+
+def firma():
+    """Con qué se dibuja la previsualización: la versión y los colores que usa. Va dentro del PNG; si el usuario
+    cambia esos colores (o el programa los cambia de base), las imágenes viejas quedan vencidas y se rehacen."""
+    return f"{VERSION} {colores.FONDO_VISTA} {colores.ELEMENTO} {colores.SIN_ASIGNAR}"
 
 
 def encuadrar(imagen, fondo, relacion=4 / 3, margen=MARGEN):
@@ -87,16 +96,20 @@ def imagen(modelo):
 
 
 def guardar(lienzo, destino):
-    """Reduce la imagen a ui.MINIATURA_PX y la guarda como PNG en destino (sin imagen, un archivo vacío). Se
-    escribe en un temporal que después se renombra: quien la lea nunca ve una imagen a medias."""
-    from PIL import Image
+    """Reduce la imagen a ui.MINIATURA_PX y la guarda como PNG en destino (sin imagen, un archivo vacío), con la
+    firma del estilo adentro (un texto del PNG). Se escribe en un temporal que después se renombra: quien la lea
+    nunca ve una imagen a medias."""
+    from PIL import Image, PngImagePlugin
     destino = Path(destino)
     destino.parent.mkdir(parents=True, exist_ok=True)
     temporal = destino.with_name(destino.name + ".tmp")
     if lienzo is None:
         temporal.write_bytes(b"")
     else:
-        Image.fromarray(lienzo).resize(tuple(ui.MINIATURA_PX), Image.Resampling.LANCZOS).save(temporal, "PNG")
+        info = PngImagePlugin.PngInfo()
+        info.add_text(CLAVE_FIRMA, firma())
+        Image.fromarray(lienzo).resize(tuple(ui.MINIATURA_PX), Image.Resampling.LANCZOS).save(
+            temporal, "PNG", pnginfo=info)
     os.replace(temporal, destino)
 
 

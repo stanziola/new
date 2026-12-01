@@ -8,6 +8,7 @@
   menú Ver), la cambia sin cerrarse. Así se pueden prender y apagar varias seguidas.
 - BotonMenu: un botón que abre su menú con un clic y queda sombreado solo cuando el programa lo dice
   (el botón Cargas: sombreado mientras se ven las cargas).
+- sin_tooltip: que un widget no muestre su tooltip (los botones de la barra inferior, pedido del usuario).
 - ArbolLimpio: el árbol del explorador y de Definir. Qt, al darle el foco a un árbol, deja la
   primera fila como "actual" y la dibuja marcada aunque nadie la haya elegido; este árbol no toma
   el foco, así que eso no pasa. Además, un clic en el vacío o sobre la fila ya elegida la
@@ -23,7 +24,7 @@
 """
 import math
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMenu, QSizePolicy, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
@@ -97,6 +98,27 @@ class BotonMenu(QToolButton):
 
     def nextCheckState(self):                      # noqa: N802 (nombre de Qt)
         """Un clic no cambia el sombreado."""
+
+
+class _SinTooltip(QObject):
+    """Filtro de eventos que se come el aviso de tooltip. Poner el tooltip vacío no basta: un botón de una
+    QAction muestra el texto de la acción y Qt se lo vuelve a poner cada vez que la acción cambia."""
+
+    def eventFilter(self, _objeto, evento):          # noqa: N802 (nombre de Qt)
+        return evento.type() == QEvent.ToolTip
+
+
+_filtro_sin_tooltip = None
+
+
+def sin_tooltip(*widgets):
+    """Que estos widgets no muestren tooltip al pasar el mouse."""
+    global _filtro_sin_tooltip
+    if _filtro_sin_tooltip is None:
+        _filtro_sin_tooltip = _SinTooltip()
+    for widget in widgets:
+        if widget is not None:
+            widget.installEventFilter(_filtro_sin_tooltip)
 
 
 def carpeta(item):

@@ -28,14 +28,14 @@ CUMPLE = "#1e7e34"                    # comprobaciones de la vigueta que cumplen
 NO_CUMPLE = "#c62828"                 # y las que no (rojo)
 
 # ---------- Dibujo 3D (personalización base) ----------
-FONDO_VISTA = "#ffffff"
+FONDO_VISTA = "#e9e9e9"               # un gris claro (pedido del usuario: sobre blanco no se veían los ejes)
 ELEMENTO = "#9a9a9a"                  # nodos, barras y apoyos, sin seleccionar
 RESALTADO = "#707070"                 # lo relacionado con lo seleccionado y lo que está bajo el mouse
 SELECCIONADO = "#333333"              # lo seleccionado: gris oscuro
-SIN_ASIGNAR = "#c8c8c8"               # barras sin material o sección (un gris más claro)
+SIN_ASIGNAR = "#bcbcbc"               # barras sin material o sección (un gris más claro)
 ETIQUETA = "#000000"
-REJILLA = "#d4d4d4"                   # líneas de los ejes
-BURBUJA_EJE = "#e8e8e8"               # recuadro con el nombre de cada eje (como los globos de ETABS, en gris)
+REJILLA = "#b0b0b0"                   # líneas de los ejes: se ven sobre el fondo y siguen más claras que las barras
+BURBUJA_EJE = "#ffffff"               # recuadro con el nombre de cada eje (como los globos de ETABS)
 EJE_X = "#ff0000"                     # ejes X, Y y Z (fijos): los globales de la esquina y los locales
 EJE_Y = "#2e8b57"                     # (x, y, z) de la barra seleccionada usan los mismos tres colores
 EJE_Z = "#0000cd"
