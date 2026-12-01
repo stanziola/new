@@ -52,47 +52,51 @@ def secciones(L, cargas, n=41):
     return np.array([x for x, _ in xs]), np.array([lado for _, lado in xs])
 
 
+def _e1_cruz(v):
+    """e1 × v = (0, −vz, vy), para v de forma (..., 3). Un brazo r = s·e1 va sobre el eje de la barra, así que
+    r × v = s·(e1 × v): es lo mismo que np.cross, pero para todas las secciones de una vez."""
+    v = np.asarray(v, dtype=float)
+    return np.stack([np.zeros_like(v[..., 0]), -v[..., 2], v[..., 1]], axis=-1)
+
+
 def internas(L, fuerzas, cargas, x=None, lado=None):
-    """Fuerzas internas en cada sección: diccionario {"N", "Vy", "Vz", "T", "My", "Mz", "x"}."""
+    """Fuerzas internas en cada sección: diccionario {"N", "Vy", "Vz", "T", "My", "Mz", "x"}.
+
+    Todas las secciones a la vez (filas de `fuerza` y `momento`), con las mismas operaciones y en el mismo
+    orden que sección por sección: da lo mismo, unas 100 veces más rápido (la deformada usa 801 secciones)."""
     if x is None:
         x, lado = secciones(L, cargas)
     x = np.asarray(x, dtype=float)
     lado = np.ones_like(x) if lado is None else np.asarray(lado)
     f = np.asarray(fuerzas, dtype=float)
     fi, mi = f[0:3], f[3:6]
-    e1 = np.array([1.0, 0.0, 0.0])
-    S = np.zeros((len(x), 3))
-    M = np.zeros((len(x), 3))
-    for k, xk in enumerate(x):
-        fuerza = fi.copy()
-        momento = mi + np.cross(-xk * e1, fi)          # r_i = (−x, 0, 0)
-        for tipo, vector, a in cargas:
-            v = np.asarray(vector, dtype=float)
-            if tipo == "uniforme":                     # resultante q·x en el centro del tramo, x/2
-                fuerza += v * xk
-                momento += np.cross(-xk / 2 * e1, v * xk)
-                continue
-            if tipo == "trapezoidal":                  # la parte de la carga entre a1 y min(x, a2)
-                (q1, q2), (a1, a2) = v, a
-                fin = min(xk, a2)
-                if fin > a1:
-                    mitad, centro = (fin - a1) / 2, (fin + a1) / 2
-                    for t, peso in GAUSS_2:
-                        s = centro + mitad * t
-                        q = (q1 + (q2 - q1) * (s - a1) / (a2 - a1)) * peso * mitad
-                        fuerza += q
-                        momento += np.cross((s - xk) * e1, q)
-                continue
-            antes = a < xk or (a == xk and lado[k] > 0)
-            if not antes:
-                continue
-            if tipo == "puntual":
-                fuerza += v
-                momento += np.cross((a - xk) * e1, v)
-            else:                                      # momento concentrado
-                momento += v
-        S[k] = -fuerza
-        M[k] = -momento
+    fuerza = np.tile(fi, (len(x), 1))
+    momento = mi + (-x)[:, None] * _e1_cruz(fi)        # r_i = (−x, 0, 0)
+    for tipo, vector, a in cargas:
+        v = np.asarray(vector, dtype=float)
+        if tipo == "uniforme":                         # resultante q·x en el centro del tramo, x/2
+            w = v * x[:, None]
+            fuerza += w
+            momento += (-x / 2)[:, None] * _e1_cruz(w)
+            continue
+        if tipo == "trapezoidal":                      # la parte de la carga entre a1 y min(x, a2)
+            (q1, q2), (a1, a2) = v, a
+            fin = np.minimum(x, a2)
+            k = fin > a1                               # las secciones a las que ya llegó la carga
+            mitad, centro = (fin[k] - a1) / 2, (fin[k] + a1) / 2
+            for t, peso in GAUSS_2:
+                s = centro + mitad * t
+                q = (q1 + (q2 - q1) * (s - a1)[:, None] / (a2 - a1)) * peso * mitad[:, None]
+                fuerza[k] += q
+                momento[k] += (s - x[k])[:, None] * _e1_cruz(q)
+            continue
+        k = (a < x) | ((a == x) & (lado > 0))          # las secciones que ya pasaron la carga
+        if tipo == "puntual":
+            fuerza[k] += v
+            momento[k] += (a - x[k])[:, None] * _e1_cruz(v)
+        else:                                          # momento concentrado
+            momento[k] += v
+    S, M = -fuerza, -momento
     return {"x": x, "N": S[:, 0], "Vy": -S[:, 1], "Vz": -S[:, 2],
             "T": M[:, 0], "My": -M[:, 1], "Mz": M[:, 2]}
 

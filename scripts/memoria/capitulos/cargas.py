@@ -44,6 +44,9 @@ def capitulo(m):
     m.ecuacion(r"N = S_x \quad V_y = -S_y \quad V_z = -S_z \quad T = M_{cx} \quad M_y = -M_{cy} \quad M_z = M_{cz}")
     m.parrafo("La trapezoidal aporta su parte entre $a$ y $\\min(x, b)$: $\\int q$ y $\\int (s - x)\\,e_1 \\times q$, "
               "con Gauss de 2 puntos (exacto hasta grado 3).")
+    m.parrafo("Los brazos van sobre el eje de la barra ($r = s\\,e_1$), así que el producto vectorial es directo y se "
+              "calcula para todas las secciones a la vez:")
+    m.ecuacion(r"r \times F = s \left( e_1 \times F \right) = s \left( 0,\; -F_z,\; F_y \right)", cita="`_e1_cruz`")
     m.codigo(diagramas.internas)
 
     m.titulo("Limitaciones", 2)
