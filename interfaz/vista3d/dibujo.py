@@ -105,18 +105,40 @@ class ModeloDibujado:
     def pintar(self, resaltado=None, seleccion=None, enlazados=(), marcados=()):
         """Colores vigentes, en este orden (el último gana): base gris; lo relacionado con la
         selección (los nodos y apoyos de una barra, el apoyo y las barras de un nodo) y lo que está
-        bajo el mouse, en un gris intermedio (RESALTADO); y lo seleccionado, en gris oscuro, también
-        `marcados` (las barras de la sección o el material elegidos en el Explorador)."""
+        bajo el mouse, en un gris intermedio (RESALTADO); y lo seleccionado (un item o una lista), en gris
+        oscuro, también `marcados` (las barras de la sección o el material elegidos en el Explorador)."""
+        seleccionados = seleccion if isinstance(seleccion, (list, tuple)) and (
+            not seleccion or isinstance(seleccion[0], (list, tuple))) else [seleccion]
         nuevos = {nombre: base.copy() for nombre, base in self.base.items()}
         capas = [(item, colores.RESALTADO) for item in enlazados]
-        capas += [(resaltado, colores.RESALTADO), (seleccion, colores.SELECCIONADO)]
+        capas += [(resaltado, colores.RESALTADO)] + [(item, colores.SELECCIONADO) for item in seleccionados]
         capas += [(item, colores.SELECCIONADO) for item in marcados]
         for item, color in capas:
             for malla, i in self._lugares(item):
                 nuevos[malla][i] = colores.rgb(color)
+        # Lo seleccionado, para el pulso (pulsar): solo cambia el color de sus celdas
+        self._pintados = nuevos
+        self._seleccionados = [lugar for item in seleccionados for lugar in self._lugares(item)]
         for nombre, malla in self.mallas.items():
             datos = malla.point_data if nombre == "nodos" else malla.cell_data
             datos["color"] = nuevos[nombre]
+
+    def pulsar(self, rgb):
+        """El latido de lo seleccionado: sus celdas toman el color rgb (lo demás queda como lo dejó pintar).
+        False si no hay nada seleccionado dibujado."""
+        lugares = getattr(self, "_seleccionados", None)
+        if not lugares:
+            return False
+        cambiadas = set()
+        for malla, i in lugares:
+            if malla in self._pintados:
+                self._pintados[malla][i] = rgb
+                cambiadas.add(malla)
+        for nombre in cambiadas:
+            malla = self.mallas[nombre]
+            datos = malla.point_data if nombre == "nodos" else malla.cell_data
+            datos["color"] = self._pintados[nombre]
+        return bool(cambiadas)
 
 
 def _rgb(color, n):

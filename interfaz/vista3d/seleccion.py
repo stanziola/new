@@ -133,6 +133,64 @@ def pano_en(renderer, esquinas, x, y, con_profundidad=False):
     return (mejor[1], mejor[0]) if con_profundidad else mejor[1]
 
 
+def _segmento_cruza(a, b, c, d):
+    """True si los segmentos ab y cd (2D) se cortan."""
+    def lado(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    d1, d2, d3, d4 = lado(c, d, a), lado(c, d, b), lado(a, b, c), lado(a, b, d)
+    return (d1 * d2 < 0) and (d3 * d4 < 0)
+
+
+def _toca_rectangulo(puntos, bajo, alto):
+    """True si el polígono (o el segmento, con 2 puntos) toca el rectángulo [bajo, alto] de la pantalla:
+    un vértice adentro, una esquina del rectángulo dentro del polígono o dos lados que se cortan."""
+    puntos = np.asarray(puntos, dtype=float)
+    if np.any(np.all((puntos >= bajo) & (puntos <= alto), axis=1)):
+        return True
+    esquinas = np.array([bajo, (alto[0], bajo[1]), alto, (bajo[0], alto[1])], dtype=float)
+    if len(puntos) > 2 and any(_dentro(e, puntos) for e in esquinas):
+        return True
+    lados = list(zip(puntos, np.roll(puntos, -1, axis=0))) if len(puntos) > 2 else [(puntos[0], puntos[1])]
+    bordes = list(zip(esquinas, np.roll(esquinas, -1, axis=0)))
+    return any(_segmento_cruza(a, b, c, d) for a, b in lados for c, d in bordes)
+
+
+def en_rectangulo(renderer, modelo, x0, y0, x1, y1, cruce=False, esquinas_pano=None, filtro=None):
+    """Lo que elige un rectángulo de la pantalla (selección con ventana, como en ETABS y AutoCAD):
+    - ventana (cruce=False, arrastre de izquierda a derecha): solo lo que queda **entero** adentro: un nodo,
+      una barra con sus dos extremos, un paño con sus cuatro esquinas;
+    - cruce (cruce=True, de derecha a izquierda): además, lo que el rectángulo **toca** (una barra que lo
+      atraviesa, un paño que lo pisa).
+    Solo lo que se ve y se elige en la vista (filtro: el plano; None, todo) y está delante de la cámara.
+    Devuelve una lista de ("nodo", id), ("barra", id) y ("pano", id), en ese orden."""
+    bajo = np.array([min(x0, x1), min(y0, y1)], dtype=float)
+    alto = np.array([max(x0, x1), max(y0, y1)], dtype=float)
+    nodos_ok, barras_ok = (filtro.nodos, filtro.barras) if filtro is not None else (None, None)
+    ids = list(modelo.nodos)
+    if not ids:
+        return []
+    xy, _p, delante = proyectar(renderer, [modelo.nodos[n].coords for n in ids])
+    pantalla = {n: (xy[i], bool(delante[i])) for i, n in enumerate(ids)}
+    adentro = {n for n, (p, d) in pantalla.items() if d and np.all(p >= bajo) and np.all(p <= alto)}
+    elegidos = [("nodo", n) for n in ids if n in adentro and (nodos_ok is None or n in nodos_ok)]
+    for eid, el in modelo.elementos.items():
+        if barras_ok is not None and eid not in barras_ok:
+            continue
+        (pi, di), (pj, dj) = pantalla[el.ni], pantalla[el.nj]
+        if not (di and dj):
+            continue
+        if (el.ni in adentro and el.nj in adentro) or (cruce and _toca_rectangulo([pi, pj], bajo, alto)):
+            elegidos.append(("barra", eid))
+    for pid, esquinas in (esquinas_pano or {}).items():
+        xy, _p, delante = proyectar(renderer, esquinas)
+        if not delante.all():
+            continue
+        todas = bool(np.all((xy >= bajo) & (xy <= alto)))
+        if todas or (cruce and _toca_rectangulo(xy, bajo, alto)):
+            elegidos.append(("pano", pid))
+    return elegidos
+
+
 def elemento_en(renderer, modelo, x, y, tol_px, cajas_apoyo=None, cajas_nudo=None, esquinas_pano=None, filtro=None):
     """Nodo, apoyo, barra o paño de losa bajo el clic (x, y): ("nodo", id), ("apoyo", id del nodo),
     ("barra", id), ("pano", id) o None.

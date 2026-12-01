@@ -64,7 +64,7 @@ from interfaz.paneles.diagrama import PanelDiagrama
 from interfaz.paneles.explorador import Explorador
 from interfaz.historial import Historial
 from interfaz.herramientas import (AgregarApoyo, AgregarCargaBarra, AgregarCargaNodo, AgregarElemento,
-                                   AgregarLosa, AgregarNodo, AsignarSeccion, Seleccionar)
+                                   AgregarLosa, AgregarNodo, AsignarSeccion, Mano, Seleccionar)
 from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes as resumenes_losas
 from interfaz.vista3d.vista_modelo import VistaModelo
 from interfaz.vista3d.planos import TRES_D, direccion_camara, filtro as filtro_de, planos_de
@@ -73,7 +73,7 @@ from interfaz.paneles.comunes import BotonMenu, Lista, ListaDosColumnas, MenuPer
 from interfaz.vista3d.rejilla import (Candidato, candidato, ejes_por_defecto, geometria_rejilla, interpretar,
                                       texto_coordenadas)
 from interfaz.paneles.propiedades import Propiedades
-from interfaz.vista3d.seleccion import elemento_en
+from interfaz.vista3d.seleccion import elemento_en, en_rectangulo
 from interfaz.ventanas.matriz import VentanaMatriz
 from interfaz.tema import aplicar_tema
 from modelo import Modelo, archivo
@@ -141,7 +141,8 @@ class Ventana(QMainWindow):
         _completar_ejes(self.modelo)
         self.ruta = Path(ruta) if ruta else None   # archivo del modelo (None = todavía sin guardar)
         self.modificado = False
-        self.seleccion = None                      # ("nodo", id), ("apoyo", id), ("barra", id), ("carga", id) o None
+        self.elegidos = []                         # lo seleccionado, en orden: ("nodo", id), ("barra", id)...
+        self.seleccion = None                      # el principal: el último elegido (o None)
         self.resaltado = None                      # lo que está bajo el mouse con Seleccionar
         self.marcados = []                         # barras de la sección o el material elegidos en el Explorador
         self._en_propiedades = None                # lo que muestra el panel Propiedades
@@ -199,6 +200,22 @@ class Ventana(QMainWindow):
         self._actualizar_puntero()
         esc = QShortcut(QKeySequence(Qt.Key_Escape), self)
         esc.activated.connect(self.cancelar)
+        # El pulso de lo seleccionado: lo elegido late suavemente en grises (Configuración → Vista)
+        self._pulso = QTimer(self)
+        self._pulso.setInterval(ui.INTERVALO_PULSO_MS)
+        self._pulso.timeout.connect(self._latir)
+        self._fase_pulso = 0.0
+
+    # ---------- Selección: varios elegidos, con un principal ----------
+    @property
+    def seleccion(self):
+        """El principal de la selección: el último elegido (el que muestran Propiedades, Diagrama, los ejes
+        locales y la pestaña Interacción), o None."""
+        return self.elegidos[-1] if self.elegidos else None
+
+    @seleccion.setter
+    def seleccion(self, item):
+        self.elegidos = [item] if item is not None else []
 
     # ---------- Las vistas: la actual, la activa y los eventos de cada una ----------
     def _vista_actual(self):
@@ -323,7 +340,11 @@ class Ventana(QMainWindow):
         """Propiedades muestra lo seleccionado, salvo que la herramienta use el panel (Apoyo...).
         También pone al día el panel Diagrama, que sigue a la barra seleccionada."""
         self._en_propiedades = item
-        if not self.herramienta.mostrar_panel():
+        if self.herramienta.mostrar_panel():
+            pass
+        elif item is not None and item == self.seleccion and len(self.elegidos) > 1:
+            self.propiedades.mostrar_varios(self.modelo, self.elegidos)
+        else:
             caso = None if self.modo_combinaciones else self.caso_activo()
             self.propiedades.mostrar(self.modelo, item, caso=caso, rc=self._rc(),
                                      editable=not self.modo_resultados and self.sistema is None,
@@ -454,7 +475,10 @@ class Ventana(QMainWindow):
     def _elegido_en_explorador(self, item):
         tipo, ident = item
         if tipo in ("nodo", "apoyo", "barra", "carga", "losa", "pano"):
-            self.seleccionar(item)
+            if QApplication.keyboardModifiers() & Qt.ControlModifier:
+                self.alternar(item)                # Ctrl + clic: agrega (o quita) sin perder lo elegido
+            else:
+                self.seleccionar(item)
         elif tipo == "matriz":
             self.seleccionar(("barra", ident))
             self.ventana_matriz.mostrar(self.modelo, ident)
@@ -811,19 +835,7 @@ class Ventana(QMainWindow):
         """La cámara y el mouse de la vista: en 3D, con perspectiva y el arrastre gira (el cubo, a la vista); en
         planta y en elevación, paralela y sin girar (decisión del usuario): arrastrar con el botón izquierdo o
         el del medio desplaza y la rueda acerca. El cubo se esconde."""
-        if tres_d:
-            self.vista.disable_parallel_projection()
-            self.vista.enable_trackball_style()
-        else:
-            self.vista.enable_parallel_projection()
-            self.vista.enable_custom_trackball_style(left="pan", shift_left="pan", control_left="pan", middle="pan",
-                                                     shift_middle="pan", control_middle="pan", right="dolly",
-                                                     shift_right="dolly", control_right="dolly")
-        # PyVista (0.49) registra el "soltar" del botón izquierdo en el estilo, no en el interactor: el estilo
-        # nuevo no lo trae y, sin esto, ningún clic volvía a funcionar después de pasar por Planta o Elevación
-        self._vista_actual().registrar_soltar()
-        if self.cubo is not None:
-            self.cubo.mostrar(tres_d)
+        self._vista_actual().poner_estilo(tres_d)
 
     def _poner_plano(self, plano):
         """Pasa a ver ese plano (o la vista 3D): la cámara, el cubo, lo que se dibuja y lo que se puede elegir.
@@ -1111,14 +1123,13 @@ class Ventana(QMainWindow):
         for widget in (self.accion_cargas, self.boton_cargas):
             widget.setEnabled(not resultados)                # las cargas se ven al editar
         self.accion_reacciones.setEnabled(resultados and not self.viendo_envolvente())   # sin envolvente
-        # Herramientas: con resultados quedan todas en gris, también Seleccionar (el clic sobre un
-        # nodo o una barra sigue seleccionando: es la herramienta activa, aunque su botón no se
-        # pueda tocar). En el caso automático (peso propio) no se ponen cargas a
+        # Herramientas: con resultados quedan en gris las que cambian el modelo; Seleccionar y la Mano
+        # sirven siempre (no lo cambian). En el caso automático (peso propio) no se ponen cargas a
         # mano. Un sistema de vigueta no se edita: como con resultados
         automatico = self.modelo.es_automatico(self.caso_activo())
         for nombre, (accion, _h) in self._por_nombre.items():
-            accion.setEnabled(not resultados and not en_sistema
-                              and not (automatico and nombre in HERRAMIENTAS_DE_CARGA))
+            accion.setEnabled(nombre in ("seleccionar", "mano") or (
+                not resultados and not en_sistema and not (automatico and nombre in HERRAMIENTAS_DE_CARGA)))
         for accion in (self.accion_ejes, self.accion_material, self.accion_seccion, self.accion_casos,
                        self.accion_combinaciones):
             accion.setEnabled(not en_sistema)
@@ -1271,7 +1282,12 @@ class Ventana(QMainWindow):
         self._herramientas = []                    # (acción, herramienta)
         self._por_nombre = {}                      # nombre -> (acción, herramienta)
         for nombre, texto, ayuda, clase in (
-                ("seleccionar", "Seleccionar", "Seleccionar: clic sobre un nodo, un apoyo o una barra", Seleccionar),
+                ("seleccionar", "Seleccionar", "Seleccionar: clic sobre un nodo, un apoyo, una barra o un paño (otro "
+                 "clic lo quita); arrastrando, una ventana: de izquierda a derecha elige lo que queda adentro y de "
+                 "derecha a izquierda lo que toca. Esc deselecciona", Seleccionar),
+                ("mano", "Mano", "Mano: arrastra para girar la vista (en planta y elevación, para desplazarla). "
+                 "Con cualquier herramienta: Shift + botón del medio gira, el del medio desplaza y la rueda "
+                 "acerca", Mano),
                 ("nodo", "Nodo", "Agregar nodo: clic sobre un punto de la rejilla o escribe x, y, z", AgregarNodo),
                 ("elemento", "Elemento", "Agregar elemento: elige su sección en Propiedades; clic en el punto "
                  "inicial y en el final (o escribe sus coordenadas)", AgregarElemento),
@@ -1704,12 +1720,13 @@ class Ventana(QMainWindow):
                          "internas y las reacciones van con la agrietada del concreto (0.70·Ig columnas, 0.35·Ig vigas)"
                          + (f". Ahora, ×{_factor_texto(self.factor_deformada)} el tamaño real"
                             if self.factor_deformada is not None else ""))
-        self.seleccion, self.resaltado = self._vigente(self.seleccion), self._vigente(self.resaltado)
+        self.elegidos = [e for e in map(self._vigente, self.elegidos) if e is not None]
+        self.resaltado = self._vigente(self.resaltado)
         self._dibujar_ejes_locales()
         self._dibujar_corte(self._corte, dibujar=False)
         self._aplicar_visibilidad(dibujar=False)
         self.marcados = [m for m in self.marcados if m[1] in self.modelo.elementos]
-        self.dibujado.pintar(self.resaltado, self._en_3d(self.seleccion), self._enlazados(), self.marcados)
+        self.dibujado.pintar(self.resaltado, self._pintados(), self._enlazados(), self.marcados)
         self.previsualizacion.actualizar_estilo()
         if reiniciar_camara:
             if self.plano.es_3d:
@@ -1843,19 +1860,57 @@ class Ventana(QMainWindow):
             return self._relacionados(seleccion)[1][0]
         return seleccion
 
+    def _pintados(self):
+        """Lo que se pinta como seleccionado en 3D: cada elegido (una carga, en su nodo o su barra)."""
+        return [self._en_3d(e) for e in self.elegidos]
+
     def _enlazados(self):
-        """Lo que se pinta como relacionado en 3D junto con la selección (sin las cargas; de un paño,
-        sus vigas y no toda su losa)."""
-        if self.seleccion is None or self.seleccion[0] == "carga":
-            return []
-        return [r for r in self._relacionados(self.seleccion)[1] if r[0] not in ("carga", "losa")]
+        """Lo que se pinta como relacionado en 3D junto con la selección: lo de cada elegido (sin las cargas;
+        de un paño, sus vigas y no toda su losa), menos lo que ya está elegido."""
+        vistos, salida = set(self.elegidos), []
+        for elegido in self.elegidos:
+            if elegido[0] == "carga":
+                continue
+            for r in self._relacionados(elegido)[1]:
+                if r[0] not in ("carga", "losa") and r not in vistos:
+                    vistos.add(r)
+                    salida.append(r)
+        return salida
 
     @_por_vista
     def pintar(self):
         """Colores vigentes: gris; un gris intermedio lo relacionado y lo que está bajo el mouse;
         gris oscuro lo seleccionado."""
-        self.dibujado.pintar(self.resaltado, self._en_3d(self.seleccion), self._enlazados(), self.marcados)
+        self.dibujado.pintar(self.resaltado, self._pintados(), self._enlazados(), self.marcados)
         self.vista.render()
+
+    def _pulso_al_dia(self):
+        """El pulso corre mientras haya algo elegido (y esté prendido en Configuración → Vista)."""
+        if self.elegidos and ui.PULSO_SELECCION and not self._cerrando:
+            self._pulso.setInterval(ui.INTERVALO_PULSO_MS)
+            if not self._pulso.isActive():
+                self._fase_pulso = 0.0
+                self._pulso.start()
+        elif self._pulso.isActive():
+            self._pulso.stop()
+            self.pintar()                          # lo elegido vuelve a su gris oscuro
+
+    def _latir(self):
+        """Un cuadro del pulso: el gris de lo elegido va y viene entre el de selección y uno intermedio (solo
+        cambia el color de sus celdas). No late con la ventana minimizada ni mientras se calcula algo."""
+        if not self.elegidos or not ui.PULSO_SELECCION or self._cerrando:
+            self._pulso_al_dia()
+            return
+        if self.isMinimized() or not self.isVisible() or ocupado.ocupado():
+            return
+        import math
+        self._fase_pulso = (self._fase_pulso + ui.INTERVALO_PULSO_MS / max(ui.PERIODO_PULSO_MS, 1)) % 1.0
+        t = 0.5 - 0.5 * math.cos(2 * math.pi * self._fase_pulso)       # 0 → 1 → 0, suave
+        oscuro, claro = np.array(colores.rgb(colores.SELECCIONADO)), np.array(colores.rgb(colores.RESALTADO))
+        rgb = np.round(oscuro + 0.6 * t * (claro - oscuro)).astype(np.uint8)
+        for vista in self.vistas:
+            if vista.dibujado.pulsar(rgb):
+                vista.plotter.render()
 
     # ---------- Cambios, Deshacer y Eliminar ----------
     def antes_de_cambiar(self):
@@ -1881,7 +1936,7 @@ class Ventana(QMainWindow):
         self._actualizar_modo()
         self._actualizar_plano()
         self.redibujar()
-        self.seleccionar(self.seleccion)
+        self.seleccionar_varios(self.elegidos, agregar=False)
         self._refrescar_paneles()
         self._actualizar_deshacer()
         self.mensaje(texto)
@@ -1907,25 +1962,33 @@ class Ventana(QMainWindow):
         if self.sistema is not None:
             self.mensaje("Un sistema de vigueta no se edita: vuelve al Modelo 3D (lista Sistema)")
             return
-        if self.seleccion is None:
+        if not self.elegidos:
             self.mensaje("Selecciona un nodo, un apoyo, una barra, una carga, un paño o una losa para eliminar")
             return
-        tipo, ident = self.seleccion
+        # Todo lo elegido, en un solo paso de Deshacer: primero lo que depende de lo demás (cargas, apoyos,
+        # paños y losas), después las barras y al final los nodos. Lo que ya se fue con otro, se salta
+        orden = {"carga": 0, "apoyo": 1, "pano": 2, "losa": 3, "barra": 4, "nodo": 5}
+        elegidos = sorted(self.elegidos, key=lambda e: orden.get(e[0], 9))
         self.antes_de_cambiar()
+        textos_ = [t for t in (self._borrar(e) for e in elegidos if self._vigente(e) is not None) if t]
+        self.seleccion = None
+        if len(textos_) == 1:
+            self.modelo_cambiado(textos_[0])
+        else:
+            self.modelo_cambiado(f"{len(textos_)} objetos eliminados")
+
+    def _borrar(self, item):
+        """Borra un objeto elegido (ver eliminar) y devuelve el aviso."""
+        tipo, ident = item
         if tipo == "pano":
             lid = self.modelo.losa_de_pano(ident)
             nombre = self.modelo.losas[lid].nombre
             self.modelo.eliminar_pano(ident)
-            texto = f"Paño {ident} de {nombre} eliminado" + ("" if lid in self.modelo.losas else " (y su losa)")
-            self.seleccion = None
-            self.modelo_cambiado(texto)
-            return
+            return f"Paño {ident} de {nombre} eliminado" + ("" if lid in self.modelo.losas else " (y su losa)")
         if tipo == "losa":
             nombre = self.modelo.losas[ident].nombre
             self.modelo.eliminar_losa(ident)
-            self.seleccion = None
-            self.modelo_cambiado(f"{nombre} eliminada")
-            return
+            return f"{nombre} eliminada"
         if tipo == "carga":
             self.modelo.eliminar_carga(ident)
             texto = f"Carga {ident} eliminada"
@@ -1946,8 +2009,7 @@ class Ventana(QMainWindow):
         else:
             self.modelo.eliminar_elemento(ident)
             texto = f"Elemento {ident} eliminado (sus nodos quedan)"
-        self.seleccion = None
-        self.modelo_cambiado(texto)
+        return texto
 
     def _asignar_seccion(self, eid, sid):
         el = self.modelo.elementos.get(eid)
@@ -2163,7 +2225,7 @@ class Ventana(QMainWindow):
             self.modelo, caso,
             cargas_losas=cargas_de_losas(self.modelo, caso, self._cargas_losas()) if con_losas and caso else None,
             resumenes=self._resumenes() if con_losas else None)
-        self.explorador.marcar(self.seleccion, *self._relacionados(self.seleccion))
+        self._marcar_explorador()
         self._mostrar_propiedades(self._en_propiedades)
         self.modelo_actualizado.emit()
         if self.ventana_matriz.isVisible():
@@ -2201,11 +2263,65 @@ class Ventana(QMainWindow):
             self.resaltado = nuevo
             self.pintar()
 
-    def _al_presionar(self, *_):
+    def _izquierdo_a_vtk(self, vista, x, y):
+        """True si el botón izquierdo debe llegar a VTK (girar o desplazar la cámara): con la Mano, o sobre
+        el cubo de vistas (que se atiende solo)."""
+        if isinstance(self.herramienta, Mano):
+            self.activar_vista(vista)
+            return True
+        return vista.cubo is not None and vista.cubo.contiene(x, y)
+
+    def _presionar(self, x, y):
+        """Botón izquierdo presionado sobre una vista (que pasa a ser la activa)."""
         if self._evento is not None:
             self.activar_vista(self._evento)       # la vista del clic pasa a ser la activa
         self.animador.detener()                    # si la cámara estaba girando, manda el usuario
-        self._pos_presion = self.vista.iren.get_event_position()
+        self._pos_presion = (x, y)
+
+    def _arrastrar(self, x, y):
+        """Arrastrando con el botón izquierdo: con Seleccionar, la ventana de selección (de izquierda a
+        derecha, continua: lo que queda adentro; de derecha a izquierda, discontinua: lo que toca)."""
+        if self._pos_presion is None:
+            return
+        x0, y0 = self._pos_presion
+        rect = self._vista_actual().rectangulo
+        lejos = abs(x - x0) > ui.TOL_CLIC_PX or abs(y - y0) > ui.TOL_CLIC_PX
+        if lejos and isinstance(self.herramienta, Seleccionar) and not self.accion_medir.isChecked():
+            rect.mostrar(x0, y0, x, y, cruce=x < x0)
+            self.vista.render()
+        elif rect.visible:
+            rect.ocultar()
+            self.vista.render()
+
+    def _soltar(self, x, y):
+        """Se soltó el botón izquierdo: un clic (casi sin moverse) o el final de la ventana de selección."""
+        if self._pos_presion is None:
+            return
+        x0, y0 = self._pos_presion
+        self._pos_presion = None
+        rect = self._vista_actual().rectangulo
+        if rect.visible:
+            rect.ocultar()
+            self.vista.render()
+            cruce = x < x0
+            items = en_rectangulo(self.vista.renderer, self.modelo, x0, y0, x, y, cruce=cruce,
+                                  esquinas_pano=self.dibujado.esquinas_pano, filtro=self.filtro)
+            antes = len(self.elegidos)
+            self.seleccionar_varios(items)
+            nuevos = len(self.elegidos) - antes
+            self.mensaje(f"{'Cruce' if cruce else 'Ventana'}: {nuevos} más ({len(self.elegidos)} elegidos)"
+                         if items else f"{'Cruce' if cruce else 'Ventana'}: nada")
+            self._al_mover_a(x, y)
+            return
+        if abs(x - x0) > ui.TOL_CLIC_PX or abs(y - y0) > ui.TOL_CLIC_PX:
+            return                                 # un arrastre con otra herramienta: no es un clic
+        self._clic(x, y)
+
+    def _al_mover_a(self, x, y):
+        """El mouse está en (x, y): resaltado, snap y coordenadas (después de soltar una ventana)."""
+        self._mouse = (x, y)
+        self._actualizar_resaltado()
+        self._actualizar_puntero()
 
     def _al_mover(self, *_):
         if self._pos_presion is not None:          # arrastrando para rotar: no se recalcula nada
@@ -2223,16 +2339,6 @@ class Ventana(QMainWindow):
         self._actualizar_resaltado()
         self._actualizar_puntero()
 
-    def _al_soltar(self, *_):
-        if self._pos_presion is None:
-            return
-        x, y = self.vista.iren.get_event_position()
-        x0, y0 = self._pos_presion
-        self._pos_presion = None
-        if abs(x - x0) > ui.TOL_CLIC_PX or abs(y - y0) > ui.TOL_CLIC_PX:
-            return                                 # fue un arrastre para rotar, no un clic
-        self._clic(x, y)
-
     def _clic(self, x, y):
         if self.cubo.contiene(x, y):               # clic en la zona del cubo: lo atiende el propio cubo
             return
@@ -2247,15 +2353,50 @@ class Ventana(QMainWindow):
 
     # ---------- Selección ----------
     def seleccionar(self, seleccion):
-        """Selecciona un ("nodo", id), ("apoyo", id), ("barra", id) o ("carga", id): gris oscuro en
-        3D (con lo relacionado en un gris más tenue), marcado en el explorador con todo lo
-        relacionado y sus datos en Propiedades. None quita la selección."""
+        """Selecciona solo un ("nodo", id), ("apoyo", id), ("barra", id) o ("carga", id) (reemplaza lo
+        elegido): gris oscuro en 3D (con lo relacionado en un gris más tenue), marcado en el explorador con
+        todo lo relacionado y sus datos en Propiedades. None quita la selección."""
         self.seleccion = self._vigente(seleccion)
+        self._seleccion_cambiada()
+
+    def alternar(self, item):
+        """Selección aditiva, como ETABS: un clic agrega lo que no estaba y quita lo que ya estaba elegido."""
+        item = self._vigente(item)
+        if item is None:
+            return
+        if item in self.elegidos:
+            self.elegidos.remove(item)
+        else:
+            self.elegidos.append(item)
+        self._seleccion_cambiada()
+
+    def seleccionar_varios(self, items, agregar=True):
+        """Agrega varios a la selección (la ventana, el menú Seleccionar) o, con agregar=False, la reemplaza.
+        Lo que ya estaba elegido queda (no se alterna)."""
+        nuevos = list(self.elegidos) if agregar else []
+        for item in items:
+            item = self._vigente(item)
+            if item is not None and item not in nuevos:
+                nuevos.append(item)
+        self.elegidos = nuevos
+        self._seleccion_cambiada()
+
+    def _seleccion_cambiada(self):
+        """Lo elegido cambió: 3D, Explorador, Propiedades, Diagrama y el pulso."""
         self.marcados = []                         # una selección nueva quita lo marcado por una sección
         self._dibujar_ejes_locales()
         self.pintar()
-        self.explorador.marcar(self.seleccion, *self._relacionados(self.seleccion))
+        self._marcar_explorador()
         self._mostrar_propiedades(self.seleccion)
+        self._pulso_al_dia()
+
+    def _marcar_explorador(self):
+        """En el Explorador: las filas de todo lo elegido y, con uno solo, lo relacionado con él."""
+        principal = self.seleccion
+        mismos, enlazados = self._relacionados(principal)
+        if len(self.elegidos) > 1:
+            mismos, enlazados = [e for e in self.elegidos if e != principal] + list(mismos), []
+        self.explorador.marcar(principal, mismos, enlazados)
 
     # ---------- Archivo ----------
     def _actualizar_titulo(self):

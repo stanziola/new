@@ -1256,6 +1256,43 @@ def verificar_planos():
               clic is not None and abs(clic[2] - 3.0) < 1e-9)
 
 
+def verificar_seleccion_ventana():
+    """La selección con ventana (interfaz/vista3d/seleccion.en_rectangulo), sin pantalla: de izquierda a
+    derecha solo lo que queda entero adentro; de derecha a izquierda, también lo que toca."""
+    import pyvista as pv
+    from interfaz.vista3d.planos import filtro, plantas
+    from interfaz.vista3d.seleccion import a_pantalla, en_rectangulo
+    from ejemplos.losa_viguetas import crear_losa_viguetas
+    from modelo.ejes import desde_nodos
+    print("\n===== SELECCIÓN CON VENTANA =====")
+    m = crear_losa_viguetas()
+    m.ejes = desde_nodos(m)
+    planta = plantas(m)[1]
+    f = filtro(m, planta)
+    pl = pv.Plotter(off_screen=True, window_size=(800, 500))
+    pl.add_mesh(pv.Box(bounds=(-1, 23.6, -1, 11.7, 0, 3)))
+    pl.enable_parallel_projection()
+    pl.view_xy()
+    pl.reset_camera()
+    pl.render()
+    r = pl.renderer
+    xy = np.array([a_pantalla(r, m.nodos[n].coords) for n in f.nodos])
+    (x0, y0), (x1, y1) = xy.min(axis=0) - 5, xy.max(axis=0) + 5
+    todo = en_rectangulo(r, m, x0, y0, x1, y1, filtro=f)
+    comprobar(f"Ventana sobre toda la planta del {planta.nombre}: sus {len(f.nodos)} nodos y {len(f.barras)} vigas, "
+              "sin las columnas de abajo", {i for t, i in todo if t == "nodo"} == f.nodos
+              and {i for t, i in todo if t == "barra"} == f.barras)
+    viga = min(f.barras)
+    el = m.elementos[viga]
+    medio = a_pantalla(r, (np.array(m.nodos[el.ni].coords) + np.array(m.nodos[el.nj].coords)) / 2)
+    chica = (medio[0] - 4, medio[1] - 4, medio[0] + 4, medio[1] + 4)
+    comprobar(f"Una ventana chica a la mitad de la viga {viga} no la elige (sus extremos quedan fuera)",
+              ("barra", viga) not in en_rectangulo(r, m, *chica, filtro=f))
+    comprobar("El cruce en el mismo lugar sí la elige (la toca)",
+              ("barra", viga) in en_rectangulo(r, m, *chica, cruce=True, filtro=f))
+    pl.close()
+
+
 def verificar_configuracion():
     """Exportar e importar la configuración (configuracion/preferencias.py), en una carpeta temporal: no toca
     las preferencias guardadas del usuario."""
@@ -1326,6 +1363,7 @@ if __name__ == "__main__":
     verificar_flechas()
     verificar_ejes()
     verificar_planos()
+    verificar_seleccion_ventana()
     verificar_configuracion()
     print("\n===== INTEGRIDAD DEL CÁLCULO (calculo/) =====")
     revisar()

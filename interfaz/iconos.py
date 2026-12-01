@@ -8,7 +8,8 @@ Deshabilitados se dibujan en gris. El color se lee al dibujar, así que sigue a 
 import math
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import (QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap, QPolygonF,
+                           QTransform)
 
 from configuracion import colores
 from configuracion import interfaz as ui
@@ -76,6 +77,22 @@ def _punto(p, color, centro, radio):
 
 def _seleccionar(p, color):
     p.drawPolygon(_flecha((6.5, 3.5)))
+
+
+def _mano(p, color):
+    """Mano: la mano abierta (girar y desplazar la vista con el botón izquierdo). Una sola silueta: los dedos,
+    la palma y el pulgar unidos (QPainterPath.united), sin las líneas de adentro."""
+    silueta = QPainterPath()
+    silueta.addRoundedRect(QRectF(6.6, 10.5, 11.6, 10.8), 3.6, 3.6)              # la palma
+    for x, arriba in ((6.6, 6.2), (9.5, 3.2), (12.4, 3.6), (15.3, 5.6)):          # los cuatro dedos
+        dedo = QPainterPath()
+        dedo.addRoundedRect(QRectF(x, arriba, 2.9, 12.0 - arriba + 1.0), 1.45, 1.45)
+        silueta = silueta.united(dedo)
+    pulgar = QPainterPath()
+    pulgar.addRoundedRect(QRectF(-1.45, -5.6, 2.9, 7.2), 1.45, 1.45)
+    giro = QTransform().translate(18.6, 15.4).rotate(38).map(pulgar)
+    silueta = silueta.united(giro)
+    p.drawPath(silueta.simplified())
 
 
 def _nodo(p, color):
@@ -609,6 +626,7 @@ def _bajar(p, color):
 
 _DIBUJOS = {
     "seleccionar": _seleccionar,
+    "mano": _mano,
     "nodo": _nodo,
     "elemento": _elemento,
     "apoyo": _apoyo,

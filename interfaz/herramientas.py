@@ -89,13 +89,20 @@ class Herramienta:
 
 
 class Seleccionar(Herramienta):
-    """Clic sobre un nodo, un apoyo (su cono o su placa) o una barra: lo selecciona."""
+    """Clic sobre un nodo, un apoyo (su cono o su placa), una barra o un paño: lo agrega a la selección (o lo
+    quita, si ya estaba). La ventana de selección (arrastrar) la atiende la ventana. Esc deselecciona."""
 
     def clic(self, x, y, cand):
         v = self.ventana
-        v.seleccionar(elemento_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX,
-                                  v.dibujado.cajas_apoyo, v.dibujado.cajas_nudo, v.dibujado.esquinas_pano,
-                                  v.filtro))
+        item = elemento_en(v.vista.renderer, v.modelo, x, y, ui.TOL_SELECCION_PX, v.dibujado.cajas_apoyo,
+                           v.dibujado.cajas_nudo, v.dibujado.esquinas_pano, v.filtro)
+        if item is not None:
+            v.alternar(item)                     # aditiva, como ETABS: agrega o, si ya estaba, lo quita
+
+
+class Mano(Herramienta):
+    """Mano: el botón izquierdo gira la vista (en planta y en elevación, la desplaza), como el botón del medio
+    con Shift. No elige ni cambia nada (la ventana le pasa el botón a VTK)."""
 
 
 class AgregarNodo(Herramienta):

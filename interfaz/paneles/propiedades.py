@@ -473,6 +473,7 @@ class PanelPropiedades(QWidget):
                   self.panel_carga_nodo, self.panel_carga_barra, self.panel_losa, self.edicion, self.botones):
             w.hide()
         self.arbol.clear()
+        self.titulo.setToolTip("")
         self._sid = None
 
     def mostrar_panel_losa(self, modelo, losa, primera):
@@ -582,6 +583,47 @@ class PanelPropiedades(QWidget):
             self._losa(modelo, ident, editable)
         elif tipo == "pano" and getattr(modelo, "losas", None) and modelo.losa_de_pano(ident) is not None:
             self._pano(modelo, ident, editable)
+        self.arbol.resizeColumnToContents(0)
+
+    def mostrar_varios(self, modelo, items):
+        """Una selección de varias cosas: cuántas de cada tipo y, de las barras, la sección y el material si
+        son los mismos en todas (si no, "varias"). Se asignan desde el menú Asignar."""
+        self._vaciar()
+        self._caso, self._rc = None, None
+        nombres = {"nodo": ("nodo", "nodos"), "apoyo": ("apoyo", "apoyos"), "barra": ("barra", "barras"),
+                   "carga": ("carga", "cargas"), "pano": ("paño", "paños"), "losa": ("losa", "losas")}
+        cuenta = {}
+        for tipo, _ident in items:
+            cuenta[tipo] = cuenta.get(tipo, 0) + 1
+        partes = [f"{n} {nombres.get(t, (t, t + 's'))[n != 1]}" for t, n in cuenta.items()]
+        self._ver(f"{len(items)} elegidos")
+        g = self._grupo("Selección")
+        for t, n in cuenta.items():
+            self._fila(g, nombres.get(t, (t, t))[1].capitalize(), str(n))
+        barras = [ident for tipo, ident in items if tipo == "barra" and ident in modelo.elementos]
+        if barras:
+            g = self._grupo("Barras")
+            columnas = sum(1 for e in barras if modelo.es_columna(e))
+            self._fila(g, "Columnas", str(columnas))
+            self._fila(g, "Vigas y otras", str(len(barras) - columnas))
+            secciones = {modelo.elementos[e].seccion for e in barras}
+            materiales = {modelo.elementos[e].material for e in barras}
+            if len(secciones) == 1:
+                sid = next(iter(secciones))
+                sec = modelo.secciones.get(sid)
+                self._fila(g, "Sección", textos.nombre(sec, modelo) if sec is not None else "sin sección")
+            else:
+                self._fila(g, "Sección", f"varias ({len(secciones)})")
+            if len(materiales) == 1:
+                mid = next(iter(materiales))
+                mat = modelo.materiales.get(mid)
+                self._fila(g, "Material", textos.nombre(mat, modelo) if mat is not None else "sin material")
+            else:
+                self._fila(g, "Material", f"varios ({len(materiales)})")
+            largo = sum(modelo.nodos[modelo.elementos[e].ni].distancia(modelo.nodos[modelo.elementos[e].nj])
+                        for e in barras)
+            self._fila(g, "Largo total", formato.cantidad(largo, "longitud"))
+        self.titulo.setToolTip(", ".join(partes))
         self.arbol.resizeColumnToContents(0)
 
     # ---------- Losas ----------
@@ -1062,6 +1104,13 @@ class Propiedades(QDockWidget):
         seccion = self._seccion_columna(modelo, item)
         self._barra = item[1] if seccion is not None else None
         self._poner_columna(seccion)
+
+    def mostrar_varios(self, modelo, items):
+        """Varias cosas elegidas: el resumen (sin pestañas Interacción ni Comprobaciones)."""
+        self.panel.mostrar_varios(modelo, items)
+        self._losa = None
+        self._barra = None
+        self._poner_columna(None)
 
     def mostrar_panel_apoyo(self, tipo):
         self.panel.mostrar_panel_apoyo(tipo)

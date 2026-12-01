@@ -80,6 +80,9 @@ PARAMETROS = [
     P(interfaz, "FACTOR_DEFORMADA", "Escala de la deformada, si no es automática (× real; 1 = real)", "real",
       "Vista", 0.01, 1e7, depende="interfaz.DEFORMADA_AUTOMATICA", activo_si=False),
     P(interfaz, "FACTOR_DIAGRAMA", "Escala de los diagramas (1 = automática)", "real", "Vista", 0.05, 20),
+    P(interfaz, "PULSO_SELECCION", "Lo seleccionado late (animación suave en grises)", "bool", "Vista"),
+    P(interfaz, "PERIODO_PULSO_MS", "Duración de cada latido de lo seleccionado (ms)", "entero", "Vista", 300, 6000,
+      depende="interfaz.PULSO_SELECCION", activo_si=True),
     # ---------- Interfaz ----------
     P(interfaz, "TAMANO_ICONO", "Íconos de las barras izquierda y Definir (píxeles)", "entero", "Interfaz", 12, 64),
     P(interfaz, "TAMANO_ICONO_INFERIOR", "Íconos de la barra inferior (píxeles)", "entero", "Interfaz", 12, 64),
