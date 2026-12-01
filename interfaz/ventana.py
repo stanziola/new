@@ -651,6 +651,25 @@ class Ventana(QMainWindow):
         for accion in (self.accion_deshacer, self.accion_rehacer):
             editar.addAction(accion)
         self.addAction(self.accion_eliminar)      # no está en el menú, pero Supr sigue borrando
+        # Edición sobre lo elegido (como ETABS: Edit → Move, Replicate, Extrude, Divide, Join)
+        editar.addSeparator()
+        editar.setToolTipsVisible(True)
+        self.acciones_edicion = []
+        for texto, funcion, ayuda in (
+                ("Mover…", self.editar_mover, "Mueve lo elegido Δx, Δy, Δz; lo demás queda unido (se estira)"),
+                ("Replicar…", self.editar_replicar, "Copias de lo elegido a una distancia, o a otros niveles"),
+                ("Extruir nodos a barras…", self.editar_extruir, "De cada nodo elegido sale una barra (o una cadena)"),
+                ("Dividir barras…", self.editar_dividir, "En partes, a una distancia, en sus nodos, en sus cruces "
+                                                         "o en los ejes y niveles"),
+                ("Unir barras", self.editar_unir, "Las barras elegidas en línea, consecutivas e iguales, en una"),
+                ("Dividir paños", self.editar_dividir_panos, "Un paño por claro (sus vigas partidas en los mismos "
+                                                             "puntos)"),
+                ("Unir paños", self.editar_unir_panos, "Paños vecinos de la misma losa y con las mismas cargas, "
+                                                       "en uno")):
+            accion = editar.addAction(texto)
+            accion.setToolTip(ayuda)
+            accion.triggered.connect(lambda *_, f=funcion: f())
+            self.acciones_edicion.append(accion)
 
         ver = MenuPersistente("Ver", self)                  # no se cierra al prender o apagar un panel
         self.menu_ver = ver
@@ -1236,6 +1255,8 @@ class Ventana(QMainWindow):
         for accion in (self.accion_ejes, self.accion_material, self.accion_seccion, self.accion_casos,
                        self.accion_combinaciones):
             accion.setEnabled(not en_sistema)
+        for accion in self.acciones_edicion:
+            accion.setEnabled(not resultados and not en_sistema)
         actual = next(accion for accion, h in self._herramientas if h is self.herramienta)
         if not actual.isEnabled():
             self.usar_herramienta(self._por_nombre["seleccionar"][1])
@@ -2339,6 +2360,173 @@ class Ventana(QMainWindow):
             self.modelo.eliminar_elemento(ident)
             texto = f"Elemento {ident} eliminado (sus nodos quedan)"
         return texto
+
+    # ---------- Editar: mover, replicar, extruir, dividir y unir (modelo/edicion.py) ----------
+    def _editar(self, funcion, aviso):
+        """Hace una edición del modelo: se prueba en una copia (si no sirve, se avisa y nada cambia) y se aplica
+        en un paso de Deshacer. aviso: texto, o función del resultado que da el texto. Devuelve el resultado."""
+        import copy
+        if self.modo_resultados or self.sistema is not None:
+            self.mensaje("Con resultados (o un sistema de vigueta) a la vista no se edita")
+            return None
+        try:
+            funcion(copy.deepcopy(self.modelo))
+        except (ValueError, KeyError) as e:
+            self.mensaje(f"No se pudo: {e}")
+            return None
+        self.antes_de_cambiar()
+        resultado = funcion(self.modelo)
+        self.modelo_cambiado(aviso(resultado) if callable(aviso) else aviso)
+        return resultado
+
+    def _elegidos_de(self, tipo):
+        """IDs elegidos de un tipo ("nodo" cuenta también los apoyos; "pano", los paños de una losa elegida)."""
+        ids = []
+        for t, i in self.elegidos:
+            if tipo == "nodo" and t == "apoyo":
+                t = "nodo"
+            if tipo == "pano" and t == "losa" and i in getattr(self.modelo, "losas", {}):
+                ids += [p for p in self.modelo.losas[i].panos if p not in ids]
+            elif t == tipo and i not in ids:
+                ids.append(i)
+        return ids
+
+    def editar_mover(self):
+        from interfaz.ventanas.edicion import pedir_mover
+        from modelo import edicion as ed
+        nodos = set(self._elegidos_de("nodo"))
+        for e in self._elegidos_de("barra"):
+            nodos |= {self.modelo.elementos[e].ni, self.modelo.elementos[e].nj}
+        if not nodos:
+            self.mensaje("Elige qué mover (nodos o barras)")
+            return
+        datos = pedir_mover(self, len(nodos))
+        if datos:
+            self._editar(lambda m: ed.mover(m, nodos, datos["delta"]), f"{len(nodos)} nodos movidos")
+
+    def editar_replicar(self):
+        from interfaz.ventanas.edicion import pedir_replicar
+        from modelo import edicion as ed
+        nodos, barras = self._elegidos_de("nodo"), self._elegidos_de("barra")
+        if not nodos and not barras:
+            self.mensaje("Elige qué replicar (nodos o barras)")
+            return
+        datos = pedir_replicar(self, [(p, self._texto_plano(p)) for p in plantas(self.modelo)], len(nodos) + len(barras))
+        if not datos:
+            return
+        if datos["lineal"]:
+            desplazamientos = [[k * c for c in datos["delta"]] for k in range(1, datos["n"] + 1)]
+        else:
+            todos = set(nodos) | {n for e in barras for n in (self.modelo.elementos[e].ni, self.modelo.elementos[e].nj)}
+            base = min(self.modelo.nodos[n].z for n in todos)
+            desplazamientos = [[0.0, 0.0, cota - base] for cota in datos["cotas"] if abs(cota - base) > 1e-9]
+        if not desplazamientos:
+            self.mensaje("Nada que replicar: marca un nivel distinto o pon un Δ")
+            return
+        hecho = self._editar(lambda m: ed.replicar(m, nodos, barras, desplazamientos, datos["apoyos"], datos["cargas"]),
+                             lambda r: f"Replicado: {len(r[1])} barras y {len(r[0])} nodos nuevos")
+        if hecho:
+            self.seleccionar_varios([("barra", e) for e in hecho[1]] + [("nodo", n) for n in hecho[0]], agregar=False)
+
+    def editar_extruir(self):
+        from interfaz.ventanas.edicion import pedir_extruir
+        from modelo import edicion as ed
+        nodos = self._elegidos_de("nodo")
+        if not nodos:
+            self.mensaje("Elige los nodos que se extruyen")
+            return
+        datos = pedir_extruir(self, self.modelo, len(nodos), self.herramienta_elemento.seccion)
+        if not datos:
+            return
+        hecho = self._editar(lambda m: ed.extruir(m, nodos, datos["delta"], datos["n"], datos["material"],
+                                                   datos["seccion"]),
+                             lambda r: f"Extruido: {len(r)} barras nuevas")
+        if hecho:
+            self.seleccionar_varios([("barra", e) for e in hecho], agregar=False)
+
+    def editar_dividir(self):
+        from interfaz.ventanas.edicion import pedir_dividir
+        from modelo import edicion as ed
+        barras = self._elegidos_de("barra")
+        if not barras:
+            self.mensaje("Elige las barras que se dividen")
+            return
+        datos = pedir_dividir(self, len(barras))
+        if not datos:
+            return
+
+        def dividir(m):
+            if datos["modo"] == "cruces":
+                return ed.dividir_en_cruces(m, barras)
+            partes = []
+            for e in barras:
+                if datos["modo"] == "partes":
+                    partes += ed.dividir_en_partes(m, e, datos["n"])
+                elif datos["modo"] == "distancia":
+                    partes += ed.dividir(m, e, [datos["x"]])
+                elif datos["modo"] == "nodos":
+                    partes += ed.dividir_en_nodos(m, e)
+                else:
+                    partes += ed.dividir_en_ejes(m, e)
+            return partes
+        hecho = self._editar(dividir, lambda r: f"{len(barras)} barras divididas en {len(r)} partes")
+        if hecho:
+            self.seleccionar_varios([("barra", e) for e in hecho], agregar=False)
+
+    def editar_unir(self):
+        from modelo import edicion as ed
+        barras = self._elegidos_de("barra")
+        if len(barras) < 2:
+            self.mensaje("Elige dos barras o más, en línea y consecutivas")
+            return
+        hecho = self._editar(lambda m: ed.unir_en_linea(m, barras),
+                             lambda r: f"{len(barras)} barras unidas en {len(r)}")
+        if hecho:
+            if len(hecho) == len(barras):
+                self.mensaje("Ninguna se pudo unir: deben estar en línea, ser consecutivas e iguales (material, "
+                             "sección y α) y el nodo del medio sin otras barras, apoyo ni cargas")
+            self.seleccionar_varios([("barra", e) for e in hecho], agregar=False)
+
+    def editar_dividir_panos(self):
+        from modelo import edicion as ed
+        panos = self._elegidos_de("pano")
+        if not panos:
+            self.mensaje("Elige los paños que se dividen")
+            return
+        hecho = self._editar(lambda m: [p for pid in panos for p in ed.dividir_pano(m, pid)],
+                             lambda r: f"{len(panos)} paños divididos en {len(r)}")
+        if hecho:
+            self.seleccionar_varios([("pano", p) for p in hecho], agregar=False)
+
+    def editar_unir_panos(self):
+        from modelo import edicion as ed
+        panos = self._elegidos_de("pano")
+        if len(panos) < 2:
+            self.mensaje("Elige dos paños vecinos o más")
+            return
+
+        def unir(m):
+            quedan = list(panos)
+            unidos = True
+            while unidos:
+                unidos = False
+                for i, p1 in enumerate(quedan):
+                    for p2 in quedan[i + 1:]:
+                        try:
+                            nuevo = ed.unir_panos(m, p1, p2)
+                        except (ValueError, KeyError):
+                            continue
+                        quedan = [p for p in quedan if p not in (p1, p2)] + [nuevo]
+                        unidos = True
+                        break
+                    if unidos:
+                        break
+            if len(quedan) == len(panos):
+                raise ValueError("ninguno se pudo unir: deben ser vecinos, de la misma losa y con las mismas cargas")
+            return quedan
+        hecho = self._editar(unir, lambda r: f"{len(panos)} paños unidos en {len(r)}")
+        if hecho:
+            self.seleccionar_varios([("pano", p) for p in hecho], agregar=False)
 
     def _asignar_seccion(self, eid, sid):
         el = self.modelo.elementos.get(eid)

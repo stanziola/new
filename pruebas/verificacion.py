@@ -1266,6 +1266,120 @@ def verificar_planos():
     comprobar("Una viga oculta a mano tampoco está en la planta", viga not in f.barras)
 
 
+def verificar_edicion():
+    """Editar (modelo/edicion.py): dividir una viga no cambia sus reacciones ni sus momentos; unirla la devuelve;
+    mover deja las barras unidas; replicar y extruir; los paños siguen a sus vigas."""
+    from modelo import edicion as ed
+    print("\n===== EDICIÓN: MOVER, REPLICAR, EXTRUIR, DIVIDIR Y UNIR =====")
+    L = 8.0
+    m = Modelo()
+    mat = m.agregar_material("C", e=25e6, g=10e6)
+    sec = m.agregar_seccion("S", a=0.15, iy=3.125e-3, iz=1.125e-3, j=2.8e-3)
+    m.agregar_nodo(0, 0, 0)
+    m.agregar_nodo(L, 0, 0)
+    m.agregar_elemento(1, 2, mat, sec)
+    m.restringir(1)
+    m.restringir(2, True, True, True, False, False, False)
+    m.agregar_carga_barra(1, "uniforme", -5.0, "Z")
+    m.agregar_carga_barra(1, "puntual", -20.0, "Z", a=3.0)
+    m.agregar_carga_barra(1, "trapezoidal", -4.0, "z", a=1.0, valor2=-10.0, b=6.5)
+    m.agregar_carga_barra(1, "momento", 7.0, "Y", a=5.2)
+    entera = analizar_caso(m, m.caso_inicial())
+    d = copy.deepcopy(m)
+    partes = ed.dividir(d, 1, [2.0, 3.0, 5.5])
+    partida = analizar_caso(d, d.caso_inicial())
+    comprobar(f"Viga de {L:g} m partida en {len(partes)} (en 2.0, 3.0 y 5.5 m): las mismas reacciones",
+              np.allclose([entera.res.reacciones[n] for n in (1, 2)], [partida.res.reacciones[n] for n in (1, 2)]))
+    xs, ok = [0.7, 2.5, 4.0, 6.0, 7.9], True
+    inicios = [0.0, 2.0, 3.0, 5.5]
+    for x in xs:
+        k = max(i for i, x0 in enumerate(inicios) if x0 <= x)
+        ok &= np.isclose(fuerzas_en_x(m, entera, 1, x)["My"], fuerzas_en_x(d, partida, partes[k], x - inicios[k])["My"])
+    comprobar("Y los mismos momentos My a lo largo (en 5 puntos)", ok)
+    total = lambda mm: sum((c.valor + c.valor2) / 2 * (c.b - c.a) if c.tipo == "trapezoidal" else c.valor
+                           * (ed._largo(mm, c.barra) if c.tipo == "uniforme" else 1.0)
+                           for c in mm.cargas.values() if c.tipo != "momento")
+    comprobar(f"Las cargas repartidas suman lo mismo ({total(m):.3f} kN)", np.isclose(total(m), total(d)))
+    u = copy.deepcopy(d)
+    restante = ed.unir_en_linea(u, partes)
+    unida = analizar_caso(u, u.caso_inicial())
+    comprobar(f"Unir las partes devuelve una sola barra ({restante}) con las mismas reacciones y la uniforme otra vez "
+              "uniforme", len(restante) == 1 and len(u.nodos) == 2 and np.allclose(
+                  [entera.res.reacciones[n] for n in (1, 2)], [unida.res.reacciones[n] for n in (1, 2)])
+              and any(c.tipo == "uniforme" for c in u.cargas.values()))
+    try:
+        ed.unir(d, partes[0], partes[2])
+        rechazado = False
+    except ValueError:
+        rechazado = True
+    comprobar("Dos barras que no se tocan no se unen", rechazado)
+    # Mover: un pórtico, mover el nodo de arriba deja sus barras unidas al de abajo
+    p = crear_portico()
+    arriba = max(p.nodos, key=lambda n: p.nodos[n].z)
+    barras = p.elementos_conectados(arriba)
+    ed.mover(p, [arriba], (0.5, 0.0, 0.25))
+    comprobar(f"Mover el nodo {arriba}: sus {len(barras)} barras siguen unidas a él y a sus otros nodos",
+              all(arriba in (p.elementos[e].ni, p.elementos[e].nj) for e in barras))
+    try:
+        otro = next(n for n in p.nodos if n != arriba)
+        delta = np.array(p.nodos[otro].coords) - np.array(p.nodos[arriba].coords)
+        ed.mover(p, [arriba], delta)
+        rechazado = False
+    except ValueError:
+        rechazado = True
+    comprobar("Mover un nodo sobre otro se rechaza", rechazado)
+    # Replicar y extruir
+    r = copy.deepcopy(m)
+    nn, nb = ed.replicar(r, [], [1], [(0, 3, 0), (0, 6, 0)], con_apoyos=True, con_cargas=True)
+    comprobar(f"Replicar la viga 2 veces a 3 m: {len(nb)} barras y {len(nn)} nodos nuevos, con apoyos y cargas",
+              len(nb) == 2 and len(nn) == 4 and len(r.cargas) == 3 * len(m.cargas)
+              and all(any(r.nodos[n].apoyo) for n in nn))
+    e = copy.deepcopy(m)
+    nuevas = ed.extruir(e, [1, 2], (0, 0, -3.0), n=2, material=mat, seccion=sec)
+    comprobar(f"Extruir los 2 nodos 3 m hacia abajo en 2 tramos: {len(nuevas)} columnas",
+              len(nuevas) == 4 and all(e.es_columna(b) for b in nuevas))
+    # Dividir en los ejes y los paños de la losa siguen a sus vigas
+    from ejemplos.losa_viguetas import crear_losa_viguetas
+    from modelo import losas as ml
+    from modelo.ejes import desde_nodos
+    lv = crear_losa_viguetas()
+    lv.ejes = desde_nodos(lv)
+    losa = next(iter(lv.losas.values()))
+    pid, pano = next(iter(losa.panos.items()))
+    viga = pano.apoyo_a[0]
+    rz_antes = sum(r[2] for r in analizar_caso(lv, lv.caso_viva()).res.reacciones.values())
+    partes = ed.dividir_en_partes(lv, viga, 2)
+    comprobar(f"Dividir una viga de apoyo de un paño: el paño se apoya en sus {len(partes)} partes",
+              all(p in losa.panos[pid].apoyo_a + losa.panos[pid].apoyo_b for p in partes))
+    ed.revisar_losas(lv)
+    rz = sum(r[2] for r in analizar_caso(lv, lv.caso_viva()).res.reacciones.values())
+    comprobar(f"Y la Carga viva de la losa llega igual al suelo: ΣRz = {rz:.3f} kN (antes {rz_antes:.3f})",
+              np.isclose(rz, rz_antes))
+    comprobar("La losa sigue armándose (sus franjas)", bool(ml.franjas(lv, losa)))
+    lv2 = crear_losa_viguetas()
+    lv2.ejes = desde_nodos(lv2)
+    losa2 = next(iter(lv2.losas.values()))
+    t, n = ml.ejes_losa(lv2, losa2)
+    pid2 = next(p for p, pa in losa2.panos.items() if len(pa.apoyo_a) == len(pa.apoyo_b) == 1
+                and np.allclose(ml._intervalo(lv2, pa.apoyo_a[0], t, n)[:2], ml._intervalo(lv2, pa.apoyo_b[0], t, n)[:2]))
+    pa = losa2.panos[pid2]
+    rz0 = sum(r[2] for r in analizar_caso(lv2, lv2.caso_viva()).res.reacciones.values())
+    for viga2 in (pa.apoyo_a[0], pa.apoyo_b[0]):
+        ed.dividir_en_partes(lv2, viga2, 2)
+    nuevos = ed.dividir_pano(lv2, pid2)
+    rz1 = sum(r[2] for r in analizar_caso(lv2, lv2.caso_viva()).res.reacciones.values())
+    comprobar(f"Dividir el paño {pid2} (sus vigas partidas a la mitad): {len(nuevos)} paños, ΣRz igual "
+              f"({rz1:.3f} kN)", len(nuevos) == 2 and np.isclose(rz0, rz1))
+    junto = ed.unir_panos(lv2, *nuevos)
+    rz2 = sum(r[2] for r in analizar_caso(lv2, lv2.caso_viva()).res.reacciones.values())
+    comprobar(f"Unirlos otra vez: un paño ({junto}) con sus vigas partidas y la misma ΣRz",
+              junto in losa2.panos and len(losa2.panos[junto].apoyo_a) == 2 and np.isclose(rz0, rz2))
+    nodos_eje = len(lv.nodos)
+    columna = next(e for e in lv.elementos if lv.es_columna(e))
+    comprobar("Dividir una columna en los niveles: no hay niveles en medio, queda igual",
+              ed.dividir_en_ejes(lv, columna) == [columna] and len(lv.nodos) == nodos_eje)
+
+
 def verificar_seleccion_ventana():
     """La selección con ventana (interfaz/vista3d/seleccion.en_rectangulo), sin pantalla: de izquierda a
     derecha solo lo que queda entero adentro; de derecha a izquierda, también lo que toca."""
@@ -1374,6 +1488,7 @@ if __name__ == "__main__":
     verificar_ejes()
     verificar_planos()
     verificar_seleccion_ventana()
+    verificar_edicion()
     verificar_configuracion()
     print("\n===== INTEGRIDAD DEL CÁLCULO (calculo/) =====")
     revisar()
