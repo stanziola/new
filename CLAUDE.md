@@ -96,7 +96,8 @@ interfaz/       aplicacion (coordina la pantalla de inicio y la ventana del mode
                   (lector de Markdown)
   fuentes/        Outfit (solo el nombre frameS) y su licencia (OFL.txt)
   vista3d/        dibujo, losas, cargas, resultados, medicion (Medir), cubo, cámara, animación, selección,
-                  rejilla (los ejes y el snap) y planos (las vistas en planta y elevación)
+                  rejilla (los ejes y el snap), planos (las vistas en planta y elevación) y vista_modelo (una
+                  vista: su QtInteractor, cubo, cámara, plano, lo dibujado y Medir; la ventana puede tener varias)
   paneles/        explorador, propiedades (y pestañas Interacción y Comprobaciones), comprobaciones, diagrama
                   (abajo), formularios y comunes (ArbolLimpio, TituloPanel, MenuPersistente, CampoNumero, Lista,
                   ListaDosColumnas)

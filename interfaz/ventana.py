@@ -35,30 +35,29 @@ V, M y T), en los ejes locales de cada barra, que se dibujan sobre la barra sele
 deformada a la vista, para que no se confundan con los globales).
 La lógica de cada herramienta está en herramientas.py; la de la rejilla 3D y el snap, en vista3d/rejilla.py.
 """
+from contextlib import contextmanager
+from functools import wraps
 from pathlib import Path
 
 import numpy as np
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (QApplication, QDockWidget, QFileDialog, QLabel, QLineEdit, QMainWindow, QMenu,
                                QMessageBox, QSizePolicy, QSlider, QToolBar, QToolButton, QWidget)
-from pyvistaqt import QtInteractor
 
 from configuracion import colores, formato
 from configuracion import interfaz as ui
 from interfaz import ocupado, textos
 from interfaz.ocupado import Indicador
-from interfaz.vista3d.camara import AnimadorCamara, leer_camara, poner_camara
-from interfaz.vista3d.cubo import CuboVistas, viewport_esquina
+from interfaz.vista3d.camara import leer_camara, poner_camara
 from interfaz.ventanas.casos import DialogoCasos, DialogoCombinaciones
 from interfaz.ventanas.definir import Destino, DialogoDefinir, menu_definir
 from interfaz.ventanas.ejes import DialogoEjes
 from interfaz.ventanas.interaccion import VentanaDiagrama
 from interfaz.ventanas.dialogo_configuracion import DialogoConfiguracion
 from interfaz.vista3d.cargas import dibujar_cargas
-from interfaz.vista3d.dibujo import (ModeloDibujado, Previsualizacion, dibujar_ejes_locales, dibujar_modelo,
-                                     dibujar_rejilla)
+from interfaz.vista3d.dibujo import dibujar_ejes_locales, dibujar_modelo, dibujar_rejilla
 from interfaz.vista3d.resultados import (DEFORMADAS, NOMBRE_DEFORMADA, dibujar_deformada, dibujar_diagrama,
                                          dibujar_envolvente, dibujar_reacciones)
 from interfaz.paneles.diagrama import PanelDiagrama
@@ -67,7 +66,7 @@ from interfaz.historial import Historial
 from interfaz.herramientas import (AgregarApoyo, AgregarCargaBarra, AgregarCargaNodo, AgregarElemento,
                                    AgregarLosa, AgregarNodo, AsignarSeccion, Seleccionar)
 from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes as resumenes_losas
-from interfaz.vista3d.medicion import Medicion
+from interfaz.vista3d.vista_modelo import VistaModelo
 from interfaz.vista3d.planos import TRES_D, direccion_camara, filtro as filtro_de, planos_de
 from interfaz.iconos import icono
 from interfaz.paneles.comunes import BotonMenu, Lista, ListaDosColumnas, MenuPersistente, poner_titulo, sin_tooltip
@@ -105,6 +104,21 @@ def _completar_ejes(modelo):
         modelo.ejes = desde_nodos(modelo) if modelo.nodos else ejes_por_defecto()
 
 
+def _por_vista(metodo):
+    """Lo que se dibuja se dibuja en cada vista: si no se está dibujando una en particular (ventana._actual),
+    el método se repite en todas, con self.vista, self.plano, self.dibujado... de cada una."""
+    @wraps(metodo)
+    def envoltura(self, *args, **kwargs):
+        if self._actual is not None:
+            return metodo(self, *args, **kwargs)
+        resultado = None
+        for vista in self.vistas:
+            with self._en(vista):
+                resultado = metodo(self, *args, **kwargs)
+        return resultado
+    return envoltura
+
+
 def _factor_texto(factor):
     """×236, ×12.5 o ×0.75: el factor de la deformada, sin decimales de más."""
     decimales = 0 if factor >= 100 else 1 if factor >= 10 else 2
@@ -131,11 +145,7 @@ class Ventana(QMainWindow):
         self.resaltado = None                      # lo que está bajo el mouse con Seleccionar
         self.marcados = []                         # barras de la sección o el material elegidos en el Explorador
         self._en_propiedades = None                # lo que muestra el panel Propiedades
-        self.dibujado = ModeloDibujado()
-        self.rejilla = None                        # rejilla 3D (se rehace en cada redibujar)
         self.candidato = Candidato()               # dónde caería un clic ahora
-        self._pos_presion = None                   # dónde se presionó el botón izquierdo
-        self._mouse = None                         # última posición del mouse sobre la vista
         self._cerrando = False
         self.diagramas = []                        # ventanas de diagramas de interacción abiertas
         self.historial = Historial()               # Deshacer (Ctrl+Z) y Rehacer (Ctrl+Y)
@@ -159,27 +169,15 @@ class Ventana(QMainWindow):
         self._principal = None
         self._resultados_principal = None
         self._cache = {}                           # cálculos de las losas: "resumenes", "cargas", ("diseno", ID)
-        # Vistas (barra de arriba, a la derecha): 3D, la planta de un nivel o la elevación de un eje
-        self.plano = TRES_D                        # planos.Plano que se ve
-        self.filtro = None                         # lo que se ve en él (planos.Filtro; None en 3D: todo)
-        self._camara_3d = None                     # la cámara 3D, guardada al pasar a planta o elevación
-        self._ultimo_plano = {}                    # tipo -> (eje, valor) del último plano visto de ese tipo
-
-        # Tres luces blancas: los grises se ven grises (las de pyvista por defecto los tiñen)
-        self.vista = QtInteractor(self, lighting="three lights")
-        self.setCentralWidget(self.vista)
-        # Transparencia bien ordenada (depth peeling). Sin esto VTK dibuja lo translúcido sin ordenar:
-        # con 1 % de transparencia el acero y las caras interiores de los nudos aparecían de golpe
-        try:
-            self.vista.enable_depth_peeling(number_of_peels=6, occlusion_ratio=0.0)
-        except Exception:                          # tarjetas que no lo soportan: se ve igual, menos preciso
-            pass
-        # Ejes X (rojo), Y (verde) y Z (azul) abajo a la izquierda: los mismos colores de los ejes
-        # locales x, y, z de la barra seleccionada
-        self.vista.add_axes(x_color=colores.EJE_X, y_color=colores.EJE_Y, z_color=colores.EJE_Z)
-        self.animador = AnimadorCamara(self.vista)  # giro suave de la cámara (cubo y Encuadre)
-        self.previsualizacion = Previsualizacion(self.vista)
-        self.medicion = Medicion(self)              # Medir (barra de arriba, a la derecha)
+        # Vistas del modelo (vista3d/vista_modelo.py): cada una con su cámara, su plano (3D, la planta de un
+        # nivel o la elevación de un eje), lo dibujado, el cubo y Medir. La activa es la del último clic.
+        # self.vista, self.plano, self.filtro, self.dibujado... son los de la vista "actual" (_vista_actual):
+        # la que se está dibujando, la del evento del mouse que se atiende, o si no, la activa
+        self._actual = None                        # la vista que se dibuja ahora (redibujar recorre todas)
+        self._evento = None                        # la vista de donde viene el evento del mouse que se atiende
+        self.vistas = [VistaModelo(self)]
+        self.vista_activa = self.vistas[0]
+        self.setCentralWidget(self.vista_activa)
         self.ventana_matriz = VentanaMatriz(self)
 
         self._crear_paneles()
@@ -191,27 +189,75 @@ class Ventana(QMainWindow):
 
         self._actualizar_modo()
         self.redibujar(reiniciar_camara=True)
-        self.cubo = CuboVistas(self.vista, self.animador)   # cubo de vistas, arriba a la derecha
+        for vista in self.vistas:
+            vista.crear_cubo()                     # cubo de vistas, arriba a la derecha
         self.explorador.actualizar(self.modelo, self.caso_activo())
         self._mostrar_propiedades(None)
         self._actualizar_titulo()
         self._actualizar_deshacer()
         self.actualizar_indicacion()
         self._actualizar_puntero()
-
-        iren = self.vista.iren
-        # Clic = presionar y soltar casi en el mismo punto. Arrastrar sigue rotando la vista.
-        iren.add_observer("LeftButtonPressEvent", self._al_presionar)
-        iren.add_observer("LeftButtonReleaseEvent", self._al_soltar)
-        # Si el usuario desplaza o hace zoom a mitad de un giro, manda el usuario.
-        for evento in ("MiddleButtonPressEvent", "RightButtonPressEvent",
-                       "MouseWheelForwardEvent", "MouseWheelBackwardEvent"):
-            iren.add_observer(evento, lambda *_: self.animador.detener())
-        iren.add_observer("MouseMoveEvent", self._al_mover)
-        iren.add_observer("LeaveEvent", self._al_salir)
-        self.vista.installEventFilter(self)       # números escritos sobre la vista -> comandos
         esc = QShortcut(QKeySequence(Qt.Key_Escape), self)
         esc.activated.connect(self.cancelar)
+
+    # ---------- Las vistas: la actual, la activa y los eventos de cada una ----------
+    def _vista_actual(self):
+        """La vista sobre la que se trabaja ahora: la que se está dibujando, la del evento que se atiende o
+        la activa."""
+        return self._actual or self._evento or self.vista_activa
+
+    @contextmanager
+    def _en(self, vista):
+        """Dentro del with, self.vista, self.plano, self.dibujado... son los de esa vista."""
+        antes, self._actual = self._actual, vista
+        try:
+            yield
+        finally:
+            self._actual = antes
+
+    def _en_evento(self, vista, funcion):
+        """Atiende un evento del mouse de esa vista: lo que mire el mouse (el plano, la cámara, lo dibujado)
+        es de ella. Presionar el botón la vuelve la activa."""
+        antes, self._evento = self._evento, vista
+        try:
+            funcion()
+        finally:
+            self._evento = antes
+
+    def activar_vista(self, vista):
+        """La vista pasa a ser la activa (la del último clic): los botones de la vista la siguen."""
+        if vista is self.vista_activa or vista not in self.vistas:
+            return
+        self.vista_activa.setProperty("activa", False)
+        vista.setProperty("activa", True)
+        for v in (self.vista_activa, vista):
+            v.style().unpolish(v)
+            v.style().polish(v)
+        self.vista_activa = vista
+        self._llenar_planos()
+        self.actualizar_indicacion()
+
+    vista = property(lambda self: self._vista_actual().plotter)
+    cubo = property(lambda self: self._vista_actual().cubo)
+    animador = property(lambda self: self._vista_actual().animador)
+    previsualizacion = property(lambda self: self._vista_actual().previsualizacion)
+    medicion = property(lambda self: self._vista_actual().medicion)
+    plano = property(lambda self: self._vista_actual().plano,
+                     lambda self, valor: setattr(self._vista_actual(), "plano", valor))
+    filtro = property(lambda self: self._vista_actual().filtro,
+                      lambda self, valor: setattr(self._vista_actual(), "filtro", valor))
+    dibujado = property(lambda self: self._vista_actual().dibujado,
+                        lambda self, valor: setattr(self._vista_actual(), "dibujado", valor))
+    rejilla = property(lambda self: self._vista_actual().rejilla,
+                       lambda self, valor: setattr(self._vista_actual(), "rejilla", valor))
+    _camara_3d = property(lambda self: self._vista_actual().camara_3d,
+                          lambda self, valor: setattr(self._vista_actual(), "camara_3d", valor))
+    _ultimo_plano = property(lambda self: self._vista_actual().ultimo_plano,
+                             lambda self, valor: setattr(self._vista_actual(), "ultimo_plano", valor))
+    _pos_presion = property(lambda self: self._vista_actual().pos_presion,
+                            lambda self, valor: setattr(self._vista_actual(), "pos_presion", valor))
+    _mouse = property(lambda self: self._vista_actual().mouse,
+                      lambda self, valor: setattr(self._vista_actual(), "mouse", valor))
 
     def _accion(self, nombre_icono, texto, ayuda, activable=False, activa=False, atajo=None):
         """Botón (QAction) con ícono, tooltip y, si se pide, atajo de teclado."""
@@ -706,7 +752,12 @@ class Ventana(QMainWindow):
 
     def _llenar_planos(self):
         """La lista de la vista (los niveles en planta, los ejes en elevación) y los botones: en 3D la lista y
-        ▲ ▼ se esconden; Planta y Elevación quedan en gris si no hay niveles o ejes (y en un sistema)."""
+        ▲ ▼ se esconden; Planta y Elevación quedan en gris si no hay niveles o ejes (y en un sistema). Son los
+        de la vista activa."""
+        with self._en(self.vista_activa):
+            self._llenar_planos_activa()
+
+    def _llenar_planos_activa(self):
         lista = self.selector_plano
         planos = self._planos(self.plano.tipo)
         lista.blockSignals(True)
@@ -770,9 +821,8 @@ class Ventana(QMainWindow):
                                                      shift_right="dolly", control_right="dolly")
         # PyVista (0.49) registra el "soltar" del botón izquierdo en el estilo, no en el interactor: el estilo
         # nuevo no lo trae y, sin esto, ningún clic volvía a funcionar después de pasar por Planta o Elevación
-        self.vista.iren.add_observer("LeftButtonReleaseEvent", self._al_soltar)
-        self._pos_presion = None
-        if hasattr(self, "cubo"):
+        self._vista_actual().registrar_soltar()
+        if self.cubo is not None:
             self.cubo.mostrar(tres_d)
 
     def _poner_plano(self, plano):
@@ -822,6 +872,7 @@ class Ventana(QMainWindow):
         self.vista.renderer.ResetCameraClippingRange()
         self.vista.render()
 
+    @_por_vista
     def _actualizar_plano(self):
         """El modelo cambió (otro modelo, Deshacer, otros ejes): el plano que se ve, puesto al día. Si su nivel
         o su eje ya no existe, el primero de su tipo; si no hay, la vista 3D."""
@@ -1339,17 +1390,24 @@ class Ventana(QMainWindow):
     def _cambio_medir(self, activa):
         """Medir prendido: los clics miden (no seleccionan ni editan). Apagado: se borra la medición."""
         if activa:
-            self.previsualizacion.ocultar()
+            for vista in self.vistas:
+                vista.previsualizacion.ocultar()
             self.mensaje("Medir: clic en el primer punto y en el segundo (con snap). Esc borra; otro Esc apaga Medir")
         else:
-            self.medicion.cancelar()
+            for vista in self.vistas:
+                with self._en(vista):
+                    vista.medicion.cancelar()
             self._actualizar_puntero()
 
     def cancelar(self):
         """Esc: cancela lo que esté a medias; si no hay nada, vuelve a Seleccionar o deselecciona. Con
         Medir: borra la medición y, si no había, apaga Medir."""
         if self.accion_medir.isChecked():
-            if not self.medicion.cancelar():
+            habia = False
+            for vista in self.vistas:
+                with self._en(vista):
+                    habia = vista.medicion.cancelar() or habia
+            if not habia:
                 self.accion_medir.setChecked(False)
             return
         self.comando.clear()
@@ -1363,20 +1421,16 @@ class Ventana(QMainWindow):
         self.actualizar_indicacion()
         self._actualizar_puntero()
 
-    def eventFilter(self, objeto, evento):
-        if objeto is self.vista and evento.type() == QEvent.Resize and hasattr(self, "cubo"):
-            # La vista cambió de tamaño (la ventana, o un panel que se ensancha): el cubo y los ejes
-            # vuelven a quedar cuadrados, después de que la vista tome su tamaño
-            QTimer.singleShot(0, self._ajustar_y_dibujar)
-        if (objeto is self.vista and evento.type() == QEvent.KeyPress and evento.text()
-                and evento.text() in TECLAS_A_COMANDOS and self.barra_comandos.isEnabled()
+    def _tecla_en_vista(self, evento):
+        """Una tecla sobre una vista: los números van a la barra de comandos. True si se usó."""
+        if (evento.text() and evento.text() in TECLAS_A_COMANDOS and self.barra_comandos.isEnabled()
                 and not evento.modifiers() & (Qt.ControlModifier | Qt.AltModifier)):
             if not self.comando.hasFocus():
                 self.comando.clear()               # escribir sobre la vista empieza un comando nuevo
             self.comando.setFocus()
             self.comando.insert(evento.text())
             return True
-        return super().eventFilter(objeto, evento)
+        return False
 
     # ---------- Barra inferior: coordenadas y vista ----------
     def _crear_barra_inferior(self):
@@ -1504,6 +1558,7 @@ class Ventana(QMainWindow):
         if actor is not None:
             actor.SetVisibility(visible)
 
+    @_por_vista
     def _aplicar_visibilidad(self, dibujar=True):
         """Rejilla, etiquetas, cargas y reacciones, según sus botones. Los valores de las cargas y de
         las reacciones se ven solo si se ven sus flechas."""
@@ -1541,6 +1596,7 @@ class Ventana(QMainWindow):
             self._poner_seccion_real(self._seccion_real_antes)
             self._seccion_real_antes = None
 
+    @_por_vista
     def _cambio_transparencia(self, porcentaje):
         """Deslizador: opacidad de las cajas de concreto. No se redibuja: el acero ya está dibujado
         dentro (lo tapa el concreto opaco) y basta cambiar la opacidad. Con depth peeling el acero
@@ -1585,6 +1641,7 @@ class Ventana(QMainWindow):
         puntos = np.array([n.coords for n in self.modelo.nodos.values()], dtype=float)
         return float(np.ptp(puntos, axis=0).max()) or 1.0
 
+    @_por_vista
     def redibujar(self, reiniciar_camara=False):
         """Vuelve a dibujar el modelo y la rejilla. No mueve la cámara, salvo que se pida.
         Editando se dibujan las cargas del caso elegido; con resultados, lo prendido arriba y las
@@ -1663,6 +1720,7 @@ class Ventana(QMainWindow):
         self.vista.renderer.ResetCameraClippingRange()
         self.vista.render()
 
+    @_por_vista
     def _dibujar_corte(self, dato, dibujar=True):
         """El punto verde del corte del panel Diagrama sobre su barra (pedido del usuario): dice en qué
         barra y en qué punto se lee. dato: (ID de barra, x desde el nodo i) o None (sin corte).
@@ -1717,6 +1775,7 @@ class Ventana(QMainWindow):
         if dibujar:
             self.vista.render()
 
+    @_por_vista
     def _dibujar_ejes_locales(self):
         """Los ejes locales x, y, z de la barra seleccionada (o de la barra de la carga elegida). Se
         rehacen al cambiar la selección y al redibujar; el menú Etiquetas los muestra u oculta.
@@ -1791,6 +1850,7 @@ class Ventana(QMainWindow):
             return []
         return [r for r in self._relacionados(self.seleccion)[1] if r[0] not in ("carga", "losa")]
 
+    @_por_vista
     def pintar(self):
         """Colores vigentes: gris; un gris intermedio lo relacionado y lo que está bajo el mouse;
         gris oscuro lo seleccionado."""
@@ -2142,6 +2202,8 @@ class Ventana(QMainWindow):
             self.pintar()
 
     def _al_presionar(self, *_):
+        if self._evento is not None:
+            self.activar_vista(self._evento)       # la vista del clic pasa a ser la activa
         self.animador.detener()                    # si la cámara estaba girando, manda el usuario
         self._pos_presion = self.vista.iren.get_event_position()
 
@@ -2315,10 +2377,12 @@ class Ventana(QMainWindow):
         los toma de sus nodos o, si está vacío, los de un modelo nuevo; eso no cuenta como un cambio."""
         _completar_ejes(modelo)
         self.salir_de_sistema(redibujar=False)
-        if not self.plano.es_3d:                   # otro modelo: se empieza en la vista 3D
-            self.plano = TRES_D
-            self._estilo_de_vista(True)
-        self._camara_3d, self._ultimo_plano = None, {}
+        for vista in self.vistas:
+            with self._en(vista):
+                if not self.plano.es_3d:           # otro modelo: se empieza en la vista 3D
+                    self.plano = TRES_D
+                    self._estilo_de_vista(True)
+                self._camara_3d, self._ultimo_plano = None, {}
         self.explorador.reiniciar()                # otro modelo: el explorador empieza con todo cerrado
         self._cache = {}
         self.modelo, self.ruta, self.modificado = modelo, ruta, False
@@ -2360,7 +2424,8 @@ class Ventana(QMainWindow):
         self.barra_inferior.setIconSize(inferior)
         for boton in (self.boton_etiquetas, self.boton_cargas):
             boton.setIconSize(inferior)
-        self.cubo.actualizar_colores()
+        for vista in self.vistas:
+            vista.cubo.actualizar_colores()
         self._ajustar_esquinas()
         self._llenar_planos()                      # la lista de la vista, con las coordenadas en las unidades nuevas
         self.propiedades.actualizar_unidades()     # campos a medias (cargas, formularios) en las nuevas
@@ -2373,14 +2438,10 @@ class Ventana(QMainWindow):
 
     # ---------- Ventana ----------
     def _ajustar_esquinas(self):
-        """Cubo arriba a la derecha y ejes abajo a la izquierda: cuadrados y con el mismo margen."""
-        ancho, alto = self.vista.ren_win.GetSize()
-        if ancho <= 0 or alto <= 0:
-            return
-        self.cubo.ajustar_tamano()
-        ejes = self.vista.renderer.axes_widget
-        if ejes is not None:
-            ejes.SetViewport(*viewport_esquina(ancho, alto, ui.EJES_TAMANO, "abajo_izquierda"))
+        """Cubo arriba a la derecha y ejes abajo a la izquierda, en cada vista: cuadrados y con el mismo
+        margen."""
+        for vista in self.vistas:
+            vista.ajustar_esquinas()
 
     def showEvent(self, evento):
         super().showEvent(evento)
@@ -2388,24 +2449,22 @@ class Ventana(QMainWindow):
 
     def resizeEvent(self, evento):
         super().resizeEvent(evento)
-        if hasattr(self, "cubo"):
+        if self.vista_activa.cubo is not None:
             QTimer.singleShot(0, self._ajustar_y_dibujar)   # después de que la vista tome su tamaño
 
     def _ajustar_y_dibujar(self):
-        if not self._cerrando:
-            self._ajustar_esquinas()
-            self.vista.render()
+        for vista in self.vistas:
+            vista.ajustar_y_dibujar()
 
     def closeEvent(self, evento):
         if not self._confirmar_descartar():
             evento.ignore()
             return
         self._cerrando = True
-        self.animador.detener()                    # que el giro no siga con la ventana cerrándose
         for ventana in list(self.diagramas):
             ventana.close()
         self.ventana_matriz.close()
         self.propiedades.interaccion.cerrar()      # la vista 3D de la pestaña Interacción, si se creó
-        self.cubo.apagar()                         # apaga el cubo antes de cerrar la vista 3D
-        self.vista.close()                         # libera la ventana 3D al cerrar
+        for vista in self.vistas:                  # el giro se detiene, el cubo se apaga y se libera el 3D
+            vista.cerrar()
         super().closeEvent(evento)
