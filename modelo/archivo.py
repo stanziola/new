@@ -75,7 +75,8 @@ def a_diccionario(modelo, vista=None):
         "nodos": {str(i): asdict(n) for i, n in modelo.nodos.items()},
         "materiales": {str(i): asdict(m) for i, m in modelo.materiales.items()},
         "secciones": {str(i): asdict(s) for i, s in modelo.secciones.items()},
-        "elementos": {str(i): asdict(e) for i, e in modelo.elementos.items()},
+        "elementos": {str(i): {k: v for k, v in asdict(e).items() if k != "liberaciones" or (v and any(v))}
+                      for i, e in modelo.elementos.items()},
         "casos": {str(i): asdict(c) for i, c in modelo.casos.items()},
         "cargas": {str(i): {"clase": "nodal" if isinstance(c, CargaNodal) else "barra", **asdict(c)}
                    for i, c in modelo.cargas.items()},

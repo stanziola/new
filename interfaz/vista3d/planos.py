@@ -91,6 +91,7 @@ class Filtro:
     panos: set = field(default_factory=set)          # paños de losa que se dibujan y se eligen
     apoyos: bool = True                              # se dibujan los apoyos de sus nodos
     puntos: bool = True                              # se dibujan los puntos y los números de sus nodos
+    liberaciones: bool = True                        # se dibujan las bolitas de las liberaciones
 
     def dibujadas(self):
         """Las barras que se dibujan: las del plano y las de contexto."""
@@ -98,7 +99,7 @@ class Filtro:
 
 
 TIPOS_VISIBLES = (("columnas", "Columnas"), ("vigas", "Vigas"), ("inclinadas", "Barras inclinadas"),
-                  ("losas", "Losas"), ("nodos", "Nodos"), ("apoyos", "Apoyos"))
+                  ("losas", "Losas"), ("nodos", "Nodos"), ("apoyos", "Apoyos"), ("liberaciones", "Liberaciones"))
 
 
 @dataclass
@@ -145,6 +146,8 @@ def _aplicar_visibilidad(modelo, f, ver):
         f.puntos = False
     if "apoyos" in ver.ocultos:
         f.apoyos = False
+    if "liberaciones" in ver.ocultos:
+        f.liberaciones = False
     return f
 
 

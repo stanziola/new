@@ -1395,6 +1395,90 @@ def verificar_edicion():
               ed.dividir_en_ejes(lv, columna) == [columna] and len(lv.nodos) == nodos_eje)
 
 
+def verificar_liberaciones():
+    """Liberaciones (articulaciones en los extremos de barra, condensación estática) contra casos de libro."""
+    from modelo.estructura import validar_liberaciones
+    from modelo.analisis import desplazamientos_locales
+    print("\n===== LIBERACIONES =====")
+    L, w, E, I = 6.0, 10.0, 25e6, 3.125e-3
+
+    def viga(lib=None):
+        m = Modelo()
+        mat = m.agregar_material("C", e=E, g=10e6)
+        sec = m.agregar_seccion("S", a=0.15, iy=I, iz=1.125e-3, j=2.8e-3)
+        m.agregar_nodo(0, 0, 0)
+        m.agregar_nodo(L, 0, 0)
+        m.agregar_elemento(1, 2, mat, sec)
+        m.restringir(1)
+        m.restringir(2)
+        if lib:
+            m.liberar(1, lib)
+        m.agregar_carga_barra(1, "uniforme", -w, "Z")
+        return m, analizar_caso(m, m.caso_inicial())
+    lib_j = [False] * 12
+    lib_j[10] = lib_j[11] = True                  # My y Mz liberados en j: empotrada en i, articulada en j
+    m, rc = viga(lib_j)
+    f = rc.res.fuerzas[1]
+    mi, mj = fuerzas_en_x(m, rc, 1, 0.0)["My"], fuerzas_en_x(m, rc, 1, L)["My"]
+    rj = rc.res.reacciones[2][2]
+    comprobar(f"Empotrada-articulada (My liberado en j): Mi = {mi:.3f} kN·m (−wL²/8 = {-w * L ** 2 / 8:.3f}), "
+              f"Mj = {mj:.3f}, Rj = {rj:.3f} kN (3wL/8 = {3 * w * L / 8:.3f})",
+              np.isclose(mi, -w * L ** 2 / 8) and abs(mj) < 1e-9 and np.isclose(rj, 3 * w * L / 8)
+              and abs(f[10]) < 1e-9)
+    dz = min(desplazamientos_locales(m, rc, 1, x=np.linspace(0, L, 401))["w"])
+    comprobar(f"Su flecha máxima: {dz * 1000:.3f} mm (wL⁴/(185EI) = {-w * L ** 4 / (185 * E * I) * 1000:.3f})",
+              np.isclose(dz, -w * L ** 4 / (185 * E * I), rtol=2e-3))
+    lib = [False] * 12
+    lib[4] = lib[10] = True                      # My en los dos extremos: simplemente apoyada en el plano x-z
+    m, rc = viga(lib)
+    medio = fuerzas_en_x(m, rc, 1, L / 2)["My"]
+    comprobar(f"My liberado en los dos extremos: viga simple, Mcentro = {medio:.3f} (wL²/8 = {w * L ** 2 / 8:.3f}), "
+              "M = 0 en los extremos",
+              np.isclose(medio, w * L ** 2 / 8) and abs(fuerzas_en_x(m, rc, 1, 0.0)["My"]) < 1e-9)
+    # Pórtico con la viga articulada en sus dos extremos: cada columna, un voladizo con H/2 (la viga es una biela)
+    H, h = 20.0, 3.0
+    p = Modelo()
+    mat = p.agregar_material("C", e=E, g=10e6)
+    col = p.agregar_seccion("Col", a=0.16, iy=2.133e-3, iz=2.133e-3, j=3.6e-3)
+    vig = p.agregar_seccion("Vig", a=1e3, iy=3.125e-3, iz=1.125e-3, j=2.8e-3)
+    for x, y, z in ((0, 0, 0), (0, 0, h), (L, 0, h), (L, 0, 0)):
+        p.agregar_nodo(x, y, z)
+    p.agregar_elemento(1, 2, mat, col)
+    viga_id = p.agregar_elemento(2, 3, mat, vig)
+    p.agregar_elemento(4, 3, mat, col)
+    p.restringir(1)
+    p.restringir(4)
+    articulada = [False] * 12
+    articulada[4] = articulada[5] = articulada[10] = articulada[11] = True
+    p.liberar(viga_id, articulada)
+    p.cargar(2, fx=H)
+    rp = analizar_caso(p, p.caso_inicial())
+    m_base = [abs(rp.res.reacciones[n][4]) for n in (1, 4)]
+    comprobar(f"Pórtico con la viga articulada y H = {H:g} kN: momentos en las bases {m_base[0]:.3f} y {m_base[1]:.3f} "
+              f"kN·m (H/2·h = {H / 2 * h:.3f}, la viga es una biela)", np.allclose(m_base, H / 2 * h, rtol=1e-6))
+    for mala, texto in (([True] + [False] * 5 + [True] + [False] * 5, "N en los dos extremos"),
+                        ([False] * 4 + [True, False] + [False, False, True, False, True, False], "My en los dos y Vz")):
+        try:
+            validar_liberaciones(mala)
+            rechazada = False
+        except ValueError:
+            rechazada = True
+        comprobar(f"Liberación inestable rechazada: {texto}", rechazada)
+    # Archivo: se guarda solo si hay alguna, y vuelve igual
+    import json
+    import tempfile
+    from pathlib import Path
+    from modelo import archivo
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "portico.json"
+        archivo.guardar(p, ruta)
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+        abierto, _v = archivo.abrir(ruta)
+    comprobar("El archivo guarda las liberaciones (solo en la barra que las tiene) y vuelven iguales",
+              "liberaciones" in datos["elementos"][str(viga_id)] and "liberaciones" not in datos["elementos"]["1"]
+              and abierto.elementos[viga_id].liberaciones == articulada)
+
+
 def verificar_seleccion_ventana():
     """La selección con ventana (interfaz/vista3d/seleccion.en_rectangulo), sin pantalla: de izquierda a
     derecha solo lo que queda entero adentro; de derecha a izquierda, también lo que toca."""
@@ -1503,6 +1587,7 @@ if __name__ == "__main__":
     verificar_ejes()
     verificar_planos()
     verificar_seleccion_ventana()
+    verificar_liberaciones()
     verificar_edicion()
     verificar_configuracion()
     print("\n===== INTEGRIDAD DEL CÁLCULO (calculo/) =====")

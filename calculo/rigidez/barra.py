@@ -53,8 +53,47 @@ def transformacion(r):
         t[3*k:3*k+3, 3*k:3*k+3] = r
     return t
 
-def k_global_barra(e, g, a, iy, iz, j, nodo_i, nodo_f, alfa=0.0):
+def condensar(k, fef, liberados):
+    """Condensación estática de los GDL liberados de una barra (liberaciones: articulaciones en sus extremos).
+
+    liberados: 12 booleanos en el orden de los GDL locales [N, Vy, Vz, T, My, Mz] de i y de j; True = esa
+    fuerza vale cero en ese extremo. Con r los GDL que siguen unidos y c los liberados:
+        k* = k_rr - k_rc·k_cc⁻¹·k_cr        (y cero en las filas y columnas de c)
+        FEF* = FEF_r - k_rc·k_cc⁻¹·FEF_c    (y cero en c)
+    Devuelve (k*, FEF*). Sin nada liberado, devuelve k y FEF como llegaron. Es idempotente: condensar un
+    FEF* otra vez da lo mismo (FEF*_c ya es cero)."""
+    k = np.asarray(k, dtype=float)
+    fef = np.zeros(12) if fef is None else np.asarray(fef, dtype=float)
+    c = np.flatnonzero(np.asarray(liberados, dtype=bool)) if liberados is not None else np.array([], int)
+    if len(c) == 0:
+        return k, fef
+    r = np.setdiff1d(np.arange(12), c)
+    kcc_inv = np.linalg.inv(k[np.ix_(c, c)])
+    k_rc = k[np.ix_(r, c)]
+    ks = np.zeros_like(k)
+    ks[np.ix_(r, r)] = k[np.ix_(r, r)] - k_rc @ kcc_inv @ k[np.ix_(c, r)]
+    fs = np.zeros(12)
+    fs[r] = fef[r] - k_rc @ kcc_inv @ fef[c]
+    return ks, fs
+
+def extremos_liberados(k, fef, liberados, u):
+    """Los 12 desplazamientos locales de los extremos de la barra: los de los nodos (u) en los GDL que siguen
+    unidos y, en los liberados, u_c = -k_cc⁻¹·(k_cr·u_r + FEF_c)."""
+    u = np.array(u, dtype=float)
+    c = np.flatnonzero(np.asarray(liberados, dtype=bool)) if liberados is not None else np.array([], int)
+    if len(c) == 0:
+        return u
+    k = np.asarray(k, dtype=float)
+    fef = np.zeros(12) if fef is None else np.asarray(fef, dtype=float)
+    r = np.setdiff1d(np.arange(12), c)
+    u[c] = -np.linalg.solve(k[np.ix_(c, c)], k[np.ix_(c, r)] @ u[r] + fef[c])
+    return u
+
+def k_global_barra(e, g, a, iy, iz, j, nodo_i, nodo_f, alfa=0.0, liberados=None):
     beta, gamma, l = angulos(nodo_i, nodo_f)
     r = rotacion(alfa, beta, gamma)
     t = transformacion(r)
-    return t.T @ k_local(e, g, a, l, iy, iz, j) @ t
+    kl = k_local(e, g, a, l, iy, iz, j)
+    if liberados is not None and np.any(liberados):
+        kl = condensar(kl, None, liberados)[0]
+    return t.T @ kl @ t

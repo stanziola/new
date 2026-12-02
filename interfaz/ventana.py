@@ -65,6 +65,7 @@ from interfaz.paneles.diagrama import PanelDiagrama
 from interfaz.paneles.explorador import Explorador
 from interfaz.historial import Historial
 from interfaz.herramientas import (AgregarColumna, AgregarElemento, AgregarLosa, AgregarNodo, Asignar, AsignarApoyo,
+                                   AsignarLiberaciones,
                                    AsignarCargaBarra, AsignarCargaNodo, AsignarCargasArea, AsignarGiro, AsignarSeccion,
                                    Mano, Seleccionar)
 from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes as resumenes_losas
@@ -1424,13 +1425,16 @@ class Ventana(QMainWindow):
                 # Asignar (menú, no van en la barra): se aplican a lo elegido
                 ("asignar_seccion", "Sección…", "La sección (y su material) de las barras elegidas", AsignarSeccion),
                 ("giro", "Giro α…", "El giro de la sección de las barras elegidas", AsignarGiro),
+                ("liberaciones", "Liberaciones…", "Articulaciones en los extremos de las barras elegidas (N, V, T o M "
+                 "en i y en j)", AsignarLiberaciones),
                 ("apoyo", "Apoyo…", "El apoyo de los nodos elegidos (empotrado, fijo o libre)", AsignarApoyo),
                 ("carga_nodo", "En nodos…", "Una carga en los nodos elegidos, en el caso activo", AsignarCargaNodo),
                 ("carga_barra", "En barras…", "Una carga en las barras elegidas, en el caso activo",
                  AsignarCargaBarra),
                 ("cargas_area", "Cargas de área…", "La muerta adicional y la viva de los paños elegidos",
                  AsignarCargasArea)):
-            accion = (self._accion(nombre, texto, ayuda, activable=True) if nombre not in ("giro", "cargas_area")
+            accion = (self._accion(nombre, texto, ayuda, activable=True)
+                      if nombre not in ("giro", "cargas_area", "liberaciones")
                       else QAction(texto, self, checkable=True, toolTip=ayuda))
             herramienta = clase(self)
             accion.triggered.connect(lambda *_, h=herramienta: self.usar_herramienta(h))
@@ -1499,7 +1503,7 @@ class Ventana(QMainWindow):
 
         asignar = QMenu("Asignar", self)
         asignar.setToolTipsVisible(True)
-        for titulo, nombres in (("Barras", ("asignar_seccion", "giro")), ("Nodos", ("apoyo",)),
+        for titulo, nombres in (("Barras", ("asignar_seccion", "giro", "liberaciones")), ("Nodos", ("apoyo",)),
                                 ("Cargas", ("carga_nodo", "carga_barra")), ("Paños", ("cargas_area",))):
             sub = asignar.addMenu(titulo)
             sub.setToolTipsVisible(True)

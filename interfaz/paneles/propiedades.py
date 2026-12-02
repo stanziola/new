@@ -437,6 +437,62 @@ class PanelGiro(QWidget):
         diseno.addStretch(1)
 
 
+def describir_liberaciones(lib):
+    """"Articulada en i y en j (My, Mz)", "N en i, Mz en j" o "Ninguna"."""
+    from modelo.estructura import FUERZAS_LOCALES
+    if not lib or not any(lib):
+        return "Ninguna"
+    i = [FUERZAS_LOCALES[k] for k in range(6) if lib[k]]
+    j = [FUERZAS_LOCALES[k] for k in range(6) if lib[k + 6]]
+    if i == j:
+        return f"{', '.join(i)} en i y en j"
+    return "; ".join(p for p in ((f"{', '.join(i)} en i" if i else ""), (f"{', '.join(j)} en j" if j else "")) if p)
+
+
+class PanelLiberaciones(QWidget):
+    """Asignar → Barras → Liberaciones: qué fuerzas valen cero en cada extremo de las barras elegidas (como
+    los releases de ETABS), en sus ejes locales. Atajos para articular (liberar My y Mz) en i, en j o en los
+    dos. Se dibujan como una bolita junto al extremo liberado."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from modelo.estructura import FUERZAS_LOCALES
+        diseno = QVBoxLayout(self)
+        diseno.setContentsMargins(0, 0, 0, 0)
+        indicacion = QLabel("Liberaciones de las barras elegidas (ejes locales; marcada = esa fuerza vale cero en "
+                            "ese extremo). Una barra no puede quedar suelta: N, V o T en los dos extremos se rechaza.")
+        indicacion.setWordWrap(True)
+        diseno.addWidget(indicacion)
+        rejilla = QGridLayout()
+        rejilla.addWidget(QLabel("Inicio (i)"), 0, 1)
+        rejilla.addWidget(QLabel("Fin (j)"), 0, 2)
+        self.casillas = [None] * 12
+        for k, nombre in enumerate(FUERZAS_LOCALES):
+            rejilla.addWidget(QLabel(nombre), k + 1, 0)
+            for lado in (0, 1):
+                casilla = QCheckBox()
+                rejilla.addWidget(casilla, k + 1, lado + 1)
+                self.casillas[k + 6 * lado] = casilla
+        diseno.addLayout(rejilla)
+        fila = QHBoxLayout()
+        for texto, cuales in (("Articulada en i", (4, 5)), ("En j", (10, 11)), ("En las dos", (4, 5, 10, 11)),
+                              ("Ninguna", ())):
+            boton = QPushButton(texto)
+            boton.setToolTip("Libera My y Mz (una articulación)" if cuales else "Sin liberaciones")
+            boton.clicked.connect(lambda *_, c=cuales: self.poner([k in c for k in range(12)]))
+            fila.addWidget(boton)
+        fila.addStretch(1)
+        diseno.addLayout(fila)
+        diseno.addStretch(1)
+
+    def poner(self, lib):
+        for casilla, valor in zip(self.casillas, lib or [False] * 12):
+            casilla.setChecked(bool(valor))
+
+    def valores(self):
+        return [c.isChecked() for c in self.casillas]
+
+
 class PanelCargaArea(QWidget):
     """Asignar → Paños → Cargas de área: la muerta adicional y la viva de los paños elegidos."""
 
@@ -505,6 +561,7 @@ class PanelPropiedades(QWidget):
         self.panel_losa = PanelLosa()
         self.panel_giro = PanelGiro()
         self.panel_area = PanelCargaArea()
+        self.panel_liberaciones = PanelLiberaciones()
         # Asignar (menú): el formulario se aplica a lo elegido con este botón
         self.boton_aplicar = QPushButton("Aplicar a la selección")
         self.boton_aplicar.clicked.connect(self.aplicar.emit)
@@ -513,7 +570,8 @@ class PanelPropiedades(QWidget):
         diseno.addWidget(self.dibujo)
         diseno.addWidget(self.arbol, 1)
         for panel in (self.panel_apoyo, self.panel_asignar, self.panel_elemento, self.panel_carga_nodo,
-                      self.panel_carga_barra, self.panel_losa, self.panel_giro, self.panel_area, self.edicion):
+                      self.panel_carga_barra, self.panel_losa, self.panel_giro, self.panel_area,
+                      self.panel_liberaciones, self.edicion):
             diseno.addWidget(panel, 1)
         diseno.addWidget(self.boton_aplicar)
         diseno.addWidget(self.botones)
@@ -528,6 +586,7 @@ class PanelPropiedades(QWidget):
         """Todo oculto: lo que se va a mostrar se vuelve a encender."""
         for w in (self.titulo, self.dibujo, self.arbol, self.panel_apoyo, self.panel_asignar, self.panel_elemento,
                   self.panel_carga_nodo, self.panel_carga_barra, self.panel_losa, self.panel_giro, self.panel_area,
+                  self.panel_liberaciones,
                   self.edicion, self.botones, self.boton_aplicar):
             w.hide()
         self.arbol.clear()
@@ -581,6 +640,12 @@ class PanelPropiedades(QWidget):
         self.titulo.setText("Giro α de la sección")
         self.titulo.show()
         self.panel_giro.show()
+
+    def mostrar_panel_liberaciones(self):
+        self._vaciar()
+        self.titulo.setText("Liberaciones")
+        self.titulo.show()
+        self.panel_liberaciones.show()
 
     def mostrar_panel_area(self):
         self._vaciar()
@@ -880,6 +945,7 @@ class PanelPropiedades(QWidget):
         self._fila(g, "Nodos", f"{el.ni} → {el.nj}")
         self._fila(g, "Longitud", formato.cantidad(largo, "longitud"))
         self._fila(g, "α (giro de la sección)", f"{el.alfa:g}°")
+        self._fila(g, "Liberaciones", describir_liberaciones(el.liberaciones))
         self._fila(g, "β", f"{formato.numero(np.degrees(beta), 2)}°")      # sin "-0.00"
         self._fila(g, "γ", f"{formato.numero(np.degrees(gamma), 2)}°")
         if modelo.es_columna(eid):
@@ -1211,6 +1277,11 @@ class Propiedades(QDockWidget):
 
     def mostrar_panel_giro(self):
         self.panel.mostrar_panel_giro()
+        self._losa = None
+        self._poner_columna(None)
+
+    def mostrar_panel_liberaciones(self):
+        self.panel.mostrar_panel_liberaciones()
         self._losa = None
         self._poner_columna(None)
 

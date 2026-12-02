@@ -1,7 +1,7 @@
 import numpy as np
 from ..tolerancias import COND_MAXIMA
 from .ensamble import ensamblar_k, indices_nodos, gdl_barra
-from .barra import angulos, rotacion, transformacion, k_local
+from .barra import angulos, condensar, rotacion, transformacion, k_local
 from .resultados import Resultados
 
 def vector_apoyos(modelo):
@@ -66,7 +66,14 @@ def fuerzas_internas(modelo, U, fef=None):
 
         u_global = U[gdl_barra(idx[el.ni], idx[el.nj])]
         u_local = t @ u_global
-        fuerzas[eid] = k_local(mat.e, mat.g, sec.a, l, sec.iy, sec.iz, sec.j) @ u_local
+        kl = k_local(mat.e, mat.g, sec.a, l, sec.iy, sec.iz, sec.j)
+        liberados = getattr(el, "liberaciones", None)
+        if liberados is not None and np.any(liberados):
+            # Con liberaciones: k*·u + FEF* (en los GDL liberados la fuerza es cero)
+            kl, fef_barra = condensar(kl, fef.get(eid), liberados)
+            fuerzas[eid] = kl @ u_local + fef_barra
+            continue
+        fuerzas[eid] = kl @ u_local
         if eid in fef:
             fuerzas[eid] = fuerzas[eid] + fef[eid]
     return fuerzas

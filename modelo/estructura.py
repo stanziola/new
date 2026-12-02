@@ -119,6 +119,7 @@ class Elemento:
     material: int      # ID del material (None = sin asignar todavía)
     seccion: int       # ID de la sección (None = sin asignar todavía)
     alfa: float = 0.0  # giro de la sección, en GRADOS
+    liberaciones: list = None   # 12 booleanos [N, Vy, Vz, T, My, Mz] de i y de j (True = liberado); None: ninguna
 
 @dataclass
 class Caso:
@@ -139,6 +140,26 @@ TIPOS_CASO = {"D": "Muerta", "L": "Viva", "Lr": "Viva de techo", "W": "Viento", 
 NOMBRE_PESO_PROPIO = "Peso propio"
 NOMBRE_MUERTA_ADICIONAL = "Carga muerta adicional"
 NOMBRE_CARGA_VIVA = "Carga viva"
+
+
+FUERZAS_LOCALES = ("N", "Vy", "Vz", "T", "My", "Mz")
+
+
+def validar_liberaciones(liberaciones):
+    """Las 12 liberaciones como lista de bool, o ValueError si dejan la barra inestable por sí sola (como avisa
+    ETABS/SAP2000): N, Vy, Vz o T liberados en los dos extremos (la barra se desliza o gira sobre su eje), My en
+    los dos extremos con Vz liberado en alguno, o Mz en los dos con Vy en alguno."""
+    lib = [bool(x) for x in (liberaciones or [False] * 12)]
+    if len(lib) != 12:
+        raise ValueError("Las liberaciones son 12: N, Vy, Vz, T, My y Mz en i y en j")
+    for k in range(4):
+        if lib[k] and lib[k + 6]:
+            raise ValueError(f"{FUERZAS_LOCALES[k]} liberado en los dos extremos: la barra queda suelta (inestable)")
+    if lib[4] and lib[10] and (lib[2] or lib[8]):
+        raise ValueError("My liberado en los dos extremos y Vz en alguno: la barra queda inestable")
+    if lib[5] and lib[11] and (lib[1] or lib[7]):
+        raise ValueError("Mz liberado en los dos extremos y Vy en alguno: la barra queda inestable")
+    return lib
 
 
 def nombre_combinacion(factores):
@@ -315,6 +336,14 @@ class Modelo:
         for eid in self.elementos_conectados(nid):      # puede haber cambiado la dirección
             el = self.elementos[eid]
             el.ni, el.nj = self._ordenar(el.ni, el.nj)
+
+    def liberar(self, eid, liberaciones):
+        """Pone las liberaciones de la barra (12 booleanos: N, Vy, Vz, T, My y Mz en i y en j; True = esa fuerza
+        vale cero en ese extremo). ValueError si la barra quedaría inestable por sí sola (reglas de CSI)."""
+        if eid not in self.elementos:
+            raise KeyError(f"El elemento {eid} no existe")
+        lib = validar_liberaciones(liberaciones)
+        self.elementos[eid].liberaciones = lib if any(lib) else None
 
     def restringir(self, nid, dx=True, dy=True, dz=True, phix=True, phiy=True, phiz=True):
         if nid not in self.nodos:

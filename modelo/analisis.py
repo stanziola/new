@@ -39,7 +39,7 @@ import numpy as np
 
 from calculo.concreto import factor_inercia
 from calculo.rigidez import diagramas
-from calculo.rigidez.barra import angulos, rotacion, transformacion
+from calculo.rigidez.barra import angulos, condensar, extremos_liberados, k_local, rotacion, transformacion
 from calculo.rigidez.empotramiento import empotramiento
 from calculo.rigidez.ensamble import gdl_barra, indices_nodos
 from calculo.rigidez.resultados import Resultados
@@ -234,9 +234,18 @@ def _cargas_del_caso(modelo, caso, losas=None):
             continue
         _r, t, largo = geometria(modelo, eid)
         fef[eid] = empotramiento(largo, lista)
+        if el.liberaciones is not None and any(el.liberaciones):
+            # Barra con liberaciones: las FEF condensadas (FEF*: cero en lo liberado) van a F y a las fuerzas
+            fef[eid] = condensar(_k_local_de(modelo, eid, largo), fef[eid], el.liberaciones)[1]
         F[gdl_barra(idx[el.ni], idx[el.nj])] += t.T @ (-fef[eid])
         locales[eid] = lista
     return F, fef, locales
+
+
+def _k_local_de(modelo, eid, largo):
+    el = modelo.elementos[eid]
+    mat, sec = modelo.materiales[el.material], modelo.secciones[el.seccion]
+    return k_local(mat.e, mat.g, sec.a, largo, sec.iy, sec.iz, sec.j)
 
 
 def analizar_caso(modelo, caso, losas=None):
@@ -246,10 +255,37 @@ def analizar_caso(modelo, caso, losas=None):
     losas: la carga de las losas de este caso ({ID de barra: [(a, b, w)]}), si ya se calculó."""
     F, fef, locales = _cargas_del_caso(modelo, caso, losas)
     agrietado = ModeloAgrietado(modelo)
-    if not agrietado.cambia:
-        return ResultadoCaso(caso, resolver(modelo, F, fef), locales, modelo.casos[caso].nombre)
-    return ResultadoCaso(caso, resolver(agrietado, F, fef), locales, modelo.casos[caso].nombre,
-                         bruta=resolver(modelo, F, fef))
+    try:
+        if not agrietado.cambia:
+            return ResultadoCaso(caso, resolver(modelo, F, fef), locales, modelo.casos[caso].nombre)
+        return ResultadoCaso(caso, resolver(agrietado, F, fef), locales, modelo.casos[caso].nombre,
+                             bruta=resolver(modelo, F, fef))
+    except ValueError as e:
+        sueltos = nodos_sin_giro(modelo) if "inestable" in str(e) else []
+        if sueltos:
+            quien = (f"El nodo {sueltos[0]} no tiene" if len(sueltos) == 1
+                     else f"Los nodos {', '.join(map(str, sueltos))} no tienen")
+            raise ValueError(f"{e}. {quien} rigidez a algún giro (todas "
+                             "sus barras están liberadas ahí): deja una sin liberar o ponle un apoyo que lo "
+                             "restrinja") from e
+        raise
+
+
+def nodos_sin_giro(modelo):
+    """Los nodos con algún giro libre (sin apoyo) que ninguna barra resiste: pasa cuando todas las barras que
+    llegan a él tienen liberado ese momento (un mecanismo). Se mira la parte de giros de K en cada nodo."""
+    from calculo.rigidez.ensamble import ensamblar_k
+    K, ids = ensamblar_k(modelo)
+    escala = max(float(np.abs(np.diag(K)).max()), 1.0)
+    sueltos = []
+    for i, nid in enumerate(ids):
+        libres = [k for k in range(3, 6) if not modelo.nodos[nid].apoyo[k]]
+        if not libres:
+            continue
+        bloque = K[np.ix_([6 * i + k for k in libres], [6 * i + k for k in libres])]
+        if np.linalg.eigvalsh(bloque).min() < 1e-10 * escala:
+            sueltos.append(nid)
+    return sueltos
 
 
 def analizar(modelo):
@@ -448,6 +484,11 @@ def desplazamientos_locales(modelo, rc, eid, x=None, n_fino=801):
     idx = indices_nodos(modelo)
     d = rc.deformacion
     u_local = t @ d.U[gdl_barra(idx[el.ni], idx[el.nj])]
+    if el.liberaciones is not None and any(el.liberaciones):
+        # En lo liberado el extremo de la barra no se mueve con el nodo: u_c = -k_cc⁻¹(k_cr·u_r + FEF_c)
+        cargas = rc.cargas_locales.get(eid, [])
+        fef = empotramiento(largo, cargas) if cargas else None
+        u_local = extremos_liberados(_k_local_de(modelo, eid, largo), fef, el.liberaciones, u_local)
     return diagramas.deformada(largo, d.fuerzas[eid], rc.cargas_locales.get(eid, []), u_local,
                                mat.e, mat.g, sec.a, sec.iy, sec.iz, sec.j, x=x, n_fino=n_fino)
 

@@ -423,7 +423,18 @@ def unir(modelo, e1, e2):
         raise ValueError(f"El nodo {m} tiene apoyo: no se pueden unir")
     if modelo.cargas_en("nodo", m):
         raise ValueError(f"El nodo {m} tiene cargas: no se pueden unir")
+    for e, b in ((e1, b1), (e2, b2)):
+        lib = getattr(b, "liberaciones", None)
+        if lib and any(lib[:6] if b.ni == m else lib[6:]):
+            raise ValueError(f"La barra {e} tiene liberaciones en el nodo {m}: no se pueden unir")
     nueva = modelo.agregar_elemento(a, c, b1.material, b1.seccion, b1.alfa)
+    extremos = {b.ni if b.ni != m else b.nj: (getattr(b, "liberaciones", None), b.ni != m) for b in (b1, b2)}
+    lib = [False] * 12
+    for lado, nid in ((0, modelo.elementos[nueva].ni), (1, modelo.elementos[nueva].nj)):
+        propias, era_i = extremos[nid]
+        if propias:
+            lib[6 * lado:6 * lado + 6] = propias[:6] if era_i else propias[6:]
+    modelo.elementos[nueva].liberaciones = lib if any(lib) else None
     total = _largo(modelo, nueva)
     nv = modelo.elementos[nueva]
     pinicio = _punto(modelo, nv.ni)

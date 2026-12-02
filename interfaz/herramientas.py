@@ -405,6 +405,35 @@ class AsignarGiro(Asignar):
         v.modelo_cambiado(f"α = {alfa:g}° en {len(barras)} barra{'s' if len(barras) != 1 else ''}")
 
 
+class AsignarLiberaciones(Asignar):
+    """Asignar → Barras → Liberaciones: las del panel (12 casillas, N a Mz en i y en j) a las barras elegidas.
+    Se rechaza lo que deja una barra inestable (modelo.estructura.validar_liberaciones)."""
+
+    def formulario(self):
+        v = self.ventana
+        panel = v.propiedades.panel.panel_liberaciones
+        barras = self.objetivos()
+        if barras and not panel.isVisible():       # al abrirlo: las de la primera barra
+            panel.poner(v.modelo.elementos[barras[0]].liberaciones)
+        v.propiedades.mostrar_panel_liberaciones()
+
+    def aplicar(self):
+        from modelo.estructura import validar_liberaciones
+        v = self.ventana
+        lib = v.propiedades.panel.panel_liberaciones.valores()
+        try:
+            validar_liberaciones(lib)
+        except ValueError as e:
+            v.mensaje(str(e))
+            return
+        barras = self.objetivos()
+        v.antes_de_cambiar()
+        for eid in barras:
+            v.modelo.liberar(eid, lib)
+        texto = "sin liberaciones" if not any(lib) else "con liberaciones"
+        v.modelo_cambiado(f"{len(barras)} barra{'s' if len(barras) != 1 else ''} {texto}")
+
+
 class AsignarApoyo(Asignar):
     """Asignar → Nodos → Apoyo: el tipo de apoyo elegido en Propiedades a los nodos elegidos."""
     objeto, plural = "nodo", "nodos"

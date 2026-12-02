@@ -348,7 +348,7 @@ El **REP 1.8.3** pide que la memoria incluya cálculos a mano y los datos de ent
 8. **Análisis:**
    - ~~solo cargas nodales~~: ya hay cargas en barras y peso propio; ~~faltan las parciales y trapezoidales~~: hechas (noviembre de 2026);
    - ~~los estribos de la vigueta usaban el fy de la sección sin tope~~: resuelto (noviembre de 2026): fyt sale del acero de los estribos y en cortante se toma como máximo 60 ksi (Tabla 20.2.2.4(a), PDF p. 378);
-   - sin liberaciones (articulaciones) en los extremos de barra;
+   - ~~sin liberaciones (articulaciones) en los extremos de barra~~: hechas (diciembre de 2026), por condensación estática (`calculo/rigidez/barra.condensar`), verificadas contra la viga empotrada-articulada (wL²/8, 3wL/8 y wL⁴/185EI), la simple y un pórtico con la viga como biela; faltan las liberaciones parciales (resortes);
    - sin brazos rígidos;
    - ~~sin modificadores de inercia agrietada~~: hechos en el análisis de resistencia (ver la etapa 1); la deformada sigue con Ig;
    - la detección de inestabilidad usa cond(K) > 1e12, que depende de las unidades.

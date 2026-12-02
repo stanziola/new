@@ -142,6 +142,18 @@ def calcular_resultados():
                          "diagramas": {k: np.asarray(d[k]).tolist() for k in ("x", "N", "Vy", "Vz", "T", "My", "Mz")}}
     resultados["vigas"] = vigas
 
+    # Liberaciones (diciembre de 2026): una barra con cargas y articulada en j (My y Mz), directo con
+    # calculo/rigidez: la k y las FEF condensadas y los desplazamientos del extremo liberado
+    from calculo.rigidez.barra import condensar, extremos_liberados, k_local
+    from calculo.rigidez.empotramiento import empotramiento as _fef
+    kl = k_local(25e6, 10e6, 0.15, 6.0, 3.125e-3, 1.125e-3, 2.8e-3)
+    fef0 = _fef(6.0, [("uniforme", [0.0, -2.0, -10.0], None), ("puntual", [0.0, 0.0, -20.0], 2.5)])
+    liberados = [False] * 10 + [True, True]
+    ks, fs = condensar(kl, fef0, liberados)
+    u = np.array([0, 0, 0, 0, 0, 0, 0.001, 0.002, -0.003, 0.0005, 0, 0], dtype=float)
+    resultados["liberaciones"] = {"k": ks.tolist(), "fef": fs.tolist(),
+                                  "u": extremos_liberados(kl, fef0, liberados, u).tolist()}
+
     # Carga trapezoidal (lineal de q1 en a a q2 en b), directo con calculo/rigidez (sin el modelo): una
     # barra biempotrada de 6 m con una parcial general y una triangular en toda la barra. Sin
     # desplazamientos, las fuerzas en los extremos son las FEF; de ahí los diagramas y la deformada

@@ -87,9 +87,20 @@ def capitulo(m):
     m.ecuacion(r"K = T^{\mathsf{T}} \, k \, T", cita="`k_global_barra`")
     m.codigo(barra.k_global_barra)
 
+    m.titulo("Liberaciones (condensación estática)", 2)
+    m.parrafo("Una liberación hace cero una fuerza en un extremo de la barra (una articulación: My y Mz). Se "
+              "separan los GDL que siguen unidos al nodo (r) de los liberados (c) y se condensan estos últimos; "
+              "en c la rigidez y las FEF quedan en cero.")
+    m.ecuacion(r"k^{*} = k_{rr} - k_{rc} \, k_{cc}^{-1} \, k_{cr}")
+    m.ecuacion(r"FEF^{*} = FEF_{r} - k_{rc} \, k_{cc}^{-1} \, FEF_{c}", cita="`condensar`")
+    m.codigo(barra.condensar)
+    m.parrafo("El desplazamiento del extremo liberado (para la deformada) sale de la fila c del equilibrio:")
+    m.ecuacion(r"u_{c} = - k_{cc}^{-1} \left( k_{cr} \, u_{r} + FEF_{c} \right)", cita="`extremos_liberados`")
+    m.codigo(barra.extremos_liberados)
+
     m.titulo("Limitaciones", 2)
     m.lista([
         "Primer orden: sin P-Δ ni pandeo.",
-        "Sin deformación por cortante, liberaciones ni brazos rígidos.",
+        "Sin deformación por cortante ni brazos rígidos; liberaciones totales (sin resortes parciales).",
         "Inercia bruta, sin los factores de agrietamiento del ACI 318-19.",
     ])

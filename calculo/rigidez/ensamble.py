@@ -22,7 +22,8 @@ def ensamblar_k(modelo):
         sec = modelo.secciones[el.seccion]
 
         kb = k_global_barra(mat.e, mat.g, sec.a, sec.iy, sec.iz, sec.j,
-                            ni.coords, nj.coords, np.radians(el.alfa))
+                            ni.coords, nj.coords, np.radians(el.alfa),
+                            getattr(el, "liberaciones", None))
 
         gdl = gdl_barra(idx[el.ni], idx[el.nj])
         K[np.ix_(gdl, gdl)] += kb

@@ -51,6 +51,7 @@ PARALELA = 0.999                   # |coseno| desde el cual una barra va "a lo l
 RECORTE_MAXIMO = 0.45              # el nudo no le quita a una barra más que esta fracción de su largo
 POSICION_EJES_LOCALES = 0.15       # dónde van los ejes locales: fracción del largo, desde el nodo i
 RECORTE_ACERO = 0.005              # m que se acorta cada tubo de acero en sus extremos (no asoma en la cara)
+FRACCION_LIBERACION = 0.06         # dónde va la bolita de una liberación: fracción del largo desde el extremo
 
 
 class ModeloDibujado:
@@ -406,6 +407,28 @@ def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, c
         malla.cell_data["color"] = d.base["barras"].copy()
         d.mallas["barras"] = malla
         d.actores["barras"] = _agregar(vista, "barras", malla, por_celda=True, linea=ui.GROSOR_BARRA)
+
+    # Liberaciones: una bolita junto a cada extremo liberado (como ETABS), a FRACCION_LIBERACION del largo
+    # (con la sección real, justo afuera de la cara del nudo), del gris de las barras pero más oscura
+    if filtro is None or filtro.liberaciones:
+        bolitas = []
+        for eid, el in modelo.elementos.items():
+            lib = getattr(el, "liberaciones", None)
+            if eid not in dibujadas or not lib or not any(lib):
+                continue
+            pi, pj = puntos[idx[el.ni]], puntos[idx[el.nj]]
+            largo = float(np.linalg.norm(pj - pi))
+            for lado, (desde, hacia) in enumerate(((pi, pj), (pj, pi))):
+                if any(lib[6 * lado:6 * lado + 6]):
+                    corrido = FRACCION_LIBERACION * largo
+                    if eid in con_caja:
+                        corrido = max(corrido, min(0.45 * largo, 0.6 * max(con_caja[eid].b, con_caja[eid].h)))
+                    bolitas.append(desde + (hacia - desde) / largo * corrido)
+        if bolitas:
+            d.actores["liberaciones"] = vista.add_points(
+                np.array(bolitas), color=colores.SELECCIONADO, point_size=ui.TAMANO_NODO + 4,
+                render_points_as_spheres=True, pickable=False, reset_camera=False, name="liberaciones",
+                render=False)
 
     # Nodos (los que se ven: en una planta o una elevación, los de ese plano). Con Ver → Mostrar → Nodos
     # apagado no se dibujan sus puntos ni sus números (los nodos siguen sirviendo para elegir y para el snap)
