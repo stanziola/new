@@ -1,6 +1,6 @@
 {
   "programa": "Análisis estructural 3D",
-  "version_formato": 9,
+  "version_formato": 10,
   "unidades": {
     "fuerza": "kN",
     "longitud": "m"
@@ -161,6 +161,45 @@
         false,
         false
       ]
+    },
+    "13": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 14.0,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "14": {
+      "x": 0.0,
+      "y": 7.7,
+      "z": 14.0,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "15": {
+      "x": 0.0,
+      "y": 10.7,
+      "z": 14.0,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
     }
   },
   "materiales": {
@@ -216,19 +255,50 @@
       "material": 1
     },
     "2": {
-      "nombre": "Concreto 40x60 Nx3 Ny2 #6",
-      "a": 0.24,
-      "iy": 0.007199999999999999,
-      "iz": 0.003200000000000001,
-      "j": 0.007512493827160495,
+      "nombre": "Concreto 50x65 Nx5 Ny2 #8",
+      "a": 0.325,
+      "iy": 0.011442708333333334,
+      "iz": 0.0067708333333333336,
+      "j": 0.014341285610914651,
+      "concreto": {
+        "forma": "rectangular",
+        "fc": 27579.029172673443,
+        "d": 0.06,
+        "barra": 8,
+        "b": 0.5,
+        "h": 0.65,
+        "nx": 5,
+        "ny": 2,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 0,
+        "n_sup": 0,
+        "recubrimiento": 0.0,
+        "estribo": 0,
+        "s_estribo": 0.0,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016
+      },
+      "material": 1
+    },
+    "3": {
+      "nombre": "Concreto 40x50 Nx2 Ny2 #6",
+      "a": 0.2,
+      "iy": 0.004166666666666667,
+      "iz": 0.0026666666666666674,
+      "j": 0.005474167466666667,
       "concreto": {
         "forma": "rectangular",
         "fc": 27579.029172673443,
         "d": 0.06,
         "barra": 6,
         "b": 0.4,
-        "h": 0.6,
-        "nx": 3,
+        "h": 0.5,
+        "nx": 2,
         "ny": 2,
         "D": 0.0,
         "nbarras": 0,
@@ -270,85 +340,134 @@
       "alfa": 0.0
     },
     "4": {
+      "ni": 10,
+      "nj": 13,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "5": {
       "ni": 2,
       "nj": 5,
       "material": 1,
       "seccion": 1,
       "alfa": 0.0
     },
-    "5": {
+    "6": {
       "ni": 5,
       "nj": 8,
       "material": 1,
       "seccion": 1,
       "alfa": 0.0
     },
-    "6": {
+    "7": {
       "ni": 8,
       "nj": 11,
       "material": 1,
       "seccion": 1,
       "alfa": 0.0
     },
-    "7": {
+    "8": {
+      "ni": 11,
+      "nj": 14,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "9": {
       "ni": 3,
       "nj": 6,
       "material": 1,
       "seccion": 1,
       "alfa": 0.0
     },
-    "8": {
+    "10": {
       "ni": 6,
       "nj": 9,
       "material": 1,
       "seccion": 1,
       "alfa": 0.0
     },
-    "9": {
+    "11": {
       "ni": 9,
       "nj": 12,
       "material": 1,
       "seccion": 1,
       "alfa": 0.0
     },
-    "10": {
+    "12": {
+      "ni": 12,
+      "nj": 15,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "13": {
+      "ni": 1,
+      "nj": 2,
+      "material": 1,
+      "seccion": 3,
+      "alfa": 0.0
+    },
+    "14": {
+      "ni": 2,
+      "nj": 3,
+      "material": 1,
+      "seccion": 3,
+      "alfa": 0.0
+    },
+    "15": {
       "ni": 4,
       "nj": 5,
       "material": 1,
       "seccion": 2,
       "alfa": 0.0
     },
-    "11": {
+    "16": {
       "ni": 5,
       "nj": 6,
       "material": 1,
       "seccion": 2,
       "alfa": 0.0
     },
-    "12": {
+    "17": {
       "ni": 7,
       "nj": 8,
       "material": 1,
       "seccion": 2,
       "alfa": 0.0
     },
-    "13": {
+    "18": {
       "ni": 8,
       "nj": 9,
       "material": 1,
       "seccion": 2,
       "alfa": 0.0
     },
-    "14": {
+    "19": {
       "ni": 10,
       "nj": 11,
       "material": 1,
       "seccion": 2,
       "alfa": 0.0
     },
-    "15": {
+    "20": {
       "ni": 11,
       "nj": 12,
+      "material": 1,
+      "seccion": 2,
+      "alfa": 0.0
+    },
+    "21": {
+      "ni": 13,
+      "nj": 14,
+      "material": 1,
+      "seccion": 2,
+      "alfa": 0.0
+    },
+    "22": {
+      "ni": 14,
+      "nj": 15,
       "material": 1,
       "seccion": 2,
       "alfa": 0.0
@@ -390,7 +509,7 @@
     "1": {
       "clase": "barra",
       "caso": 1,
-      "barra": 10,
+      "barra": 15,
       "tipo": "uniforme",
       "valor": -72.019024769188,
       "direccion": "Z",
@@ -401,7 +520,7 @@
     "2": {
       "clase": "barra",
       "caso": 3,
-      "barra": 10,
+      "barra": 15,
       "tipo": "uniforme",
       "valor": -14.555598730022096,
       "direccion": "Z",
@@ -412,7 +531,7 @@
     "3": {
       "clase": "barra",
       "caso": 1,
-      "barra": 11,
+      "barra": 16,
       "tipo": "uniforme",
       "valor": -72.019024769188,
       "direccion": "Z",
@@ -423,7 +542,7 @@
     "4": {
       "clase": "barra",
       "caso": 3,
-      "barra": 11,
+      "barra": 16,
       "tipo": "uniforme",
       "valor": -36.388996825055244,
       "direccion": "Z",
@@ -434,7 +553,7 @@
     "5": {
       "clase": "barra",
       "caso": 1,
-      "barra": 12,
+      "barra": 17,
       "tipo": "uniforme",
       "valor": -72.019024769188,
       "direccion": "Z",
@@ -445,7 +564,7 @@
     "6": {
       "clase": "barra",
       "caso": 3,
-      "barra": 12,
+      "barra": 17,
       "tipo": "uniforme",
       "valor": -14.555598730022096,
       "direccion": "Z",
@@ -456,7 +575,7 @@
     "7": {
       "clase": "barra",
       "caso": 1,
-      "barra": 13,
+      "barra": 18,
       "tipo": "uniforme",
       "valor": -72.019024769188,
       "direccion": "Z",
@@ -467,7 +586,7 @@
     "8": {
       "clase": "barra",
       "caso": 3,
-      "barra": 13,
+      "barra": 18,
       "tipo": "uniforme",
       "valor": -36.388996825055244,
       "direccion": "Z",
@@ -478,9 +597,9 @@
     "9": {
       "clase": "barra",
       "caso": 1,
-      "barra": 14,
+      "barra": 19,
       "tipo": "uniforme",
-      "valor": -2.6599999999999997,
+      "valor": -72.019024769188,
       "direccion": "Z",
       "a": 0.0,
       "valor2": 0.0,
@@ -488,10 +607,10 @@
     },
     "10": {
       "clase": "barra",
-      "caso": 4,
-      "barra": 14,
+      "caso": 3,
+      "barra": 19,
       "tipo": "uniforme",
-      "valor": -7.277799365011048,
+      "valor": -14.555598730022096,
       "direccion": "Z",
       "a": 0.0,
       "valor2": 0.0,
@@ -500,9 +619,9 @@
     "11": {
       "clase": "barra",
       "caso": 1,
-      "barra": 15,
+      "barra": 20,
       "tipo": "uniforme",
-      "valor": -2.6599999999999997,
+      "valor": -72.019024769188,
       "direccion": "Z",
       "a": 0.0,
       "valor2": 0.0,
@@ -510,8 +629,30 @@
     },
     "12": {
       "clase": "barra",
+      "caso": 3,
+      "barra": 20,
+      "tipo": "uniforme",
+      "valor": -36.388996825055244,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "13": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 21,
+      "tipo": "uniforme",
+      "valor": -2.6599999999999997,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "14": {
+      "clase": "barra",
       "caso": 4,
-      "barra": 15,
+      "barra": 21,
       "tipo": "uniforme",
       "valor": -7.277799365011048,
       "direccion": "Z",
@@ -519,39 +660,74 @@
       "valor2": 0.0,
       "b": 0.0
     },
-    "13": {
+    "15": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 22,
+      "tipo": "uniforme",
+      "valor": -2.6599999999999997,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "16": {
+      "clase": "barra",
+      "caso": 4,
+      "barra": 22,
+      "tipo": "uniforme",
+      "valor": -7.277799365011048,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "17": {
       "clase": "nodal",
       "caso": 5,
       "nodo": 4,
       "fuerzas": [
         0.0,
-        54.05821636385284,
+        59.4198695185175,
         0.0,
         0.0,
         0.0,
         0.0
       ]
     },
-    "14": {
+    "18": {
       "clase": "nodal",
       "caso": 5,
       "nodo": 7,
       "fuerzas": [
         0.0,
-        109.68773333949584,
+        129.6865512858442,
         0.0,
         0.0,
         0.0,
         0.0
       ]
     },
-    "15": {
+    "19": {
       "clase": "nodal",
       "caso": 5,
       "nodo": 10,
       "fuerzas": [
         0.0,
-        6.128431042658651,
+        204.72728652584104,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "20": {
+      "clase": "nodal",
+      "caso": 5,
+      "nodo": 13,
+      "fuerzas": [
+        0.0,
+        11.400610900934845,
         0.0,
         0.0,
         0.0,
@@ -589,30 +765,34 @@
     ],
     "niveles": [
       [
-        "N.P.A. 000",
+        "N.P.A. -100",
         0.0
       ],
       [
-        "N.P.A. 100",
+        "N.P.A. 000",
         3.5
       ],
       [
-        "N.P.A. 200",
+        "N.P.A. 100",
         7.0
       ],
       [
-        "Techo",
+        "N.P.A. 200",
         10.5
+      ],
+      [
+        "Techo",
+        14.0
       ]
     ]
   },
   "siguiente_id": {
-    "nodo": 13,
-    "elem": 16,
+    "nodo": 16,
+    "elem": 23,
     "mat": 3,
-    "sec": 3,
+    "sec": 4,
     "caso": 6,
-    "carga": 16,
+    "carga": 21,
     "combo": 1,
     "losa": 1,
     "pano": 1

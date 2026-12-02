@@ -35,7 +35,7 @@ def catalogo():
                 "ejemplos.portico:crear_portico"),
         Ejemplo("Losa de viguetas", "La planta de la tarea: losa en L sobre vigas de 40 × 60",
                 CARPETA / "losa viguetas.json"),
-        Ejemplo("Marco de 3 niveles", "Marco en Y de la escuela: salón y pasillo, cargas de las viguetas y sismo",
+        Ejemplo("Marco con sótano", "Marco en Y de la escuela: sótano y 3 pisos, viga sísmica, cargas de las viguetas y sismo (R = 5)",
                 CARPETA / "marco viguetas.json"),
     ]
     salon = ("en todos", "en el del medio", "en los extremos", "en el 1 y el 2", "en el 2 y el 3")
