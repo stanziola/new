@@ -1099,7 +1099,8 @@ def verificar_flechas():
     """El dibujo de las cargas con flechas (interfaz/vista3d/cargas.py): dónde van, sin pantalla."""
     import pyvista as pv
     from ejemplos.portico import KSI
-    from interfaz.vista3d.cargas import LADOS_CONO, _cara, dibujar_cargas, flechas_area, flechas_lineal, posiciones
+    from interfaz.vista3d.cargas import (_cara, dibujar_cargas, flechas_area, flechas_lineal, posiciones,
+                                         prisma_area)
     from modelo import concreto as cc
     from modelo.concreto import centroide
     print("\n===== FLECHAS DE LAS CARGAS (dibujo) =====")
@@ -1139,8 +1140,30 @@ def verificar_flechas():
         m.agregar_carga_barra(eid, "uniforme", -15.0, "Z", 0.0, m.caso_inicial())
     pl = pv.Plotter(off_screen=True)
     actores = dibujar_cargas(pl, m, m.caso_inicial(), 12.0)       # separación 0.5 × 0.96 m: 13 flechas por viga
-    conos = actores["cargas"].GetMapper().GetInput().GetNumberOfPolys() // (2 * LADOS_CONO)
+    conos = actores["cargas"].GetMapper().GetInput().GetNumberOfPolys()      # flechas planas: un triángulo cada una
     pl.close()
+    malla, afuera, n = prisma_area([(0, 0, 3), (6, 0, 3), (6, 4, 3), (0, 4, 3)], 0.8)
+    comprobar("Carga de área como prisma: 6 caras, la de afuera 0.8 m arriba de la losa (decisión de diciembre "
+              "de 2026)", malla.n_cells == 6 and np.allclose(n, [0, 0, 1]) and np.allclose([p[2] for p in afuera], 3.8))
+    from vtkmodules.vtkRenderingCore import vtkRenderer
+    col = Modelo()
+    concreto2 = cc.crear_material(col, "", fc=4 * KSI)
+    seccion2 = cc.crear_seccion(col, concreto2, b=0.40, h=0.40, d=0.06, barra=6, nx=3, ny=3)
+    col.agregar_nodo(0.0, 0.0, 0.0)
+    col.agregar_nodo(0.0, 0.0, 3.0)
+    col.agregar_elemento(1, 2, concreto2, seccion2)
+    pl2 = pv.Plotter(off_screen=True)
+    capa = vtkRenderer()
+    capa.SetLayer(1)
+    pl2.ren_win.SetNumberOfLayers(2)
+    pl2.ren_win.AddRenderer(capa)
+    peso = next(c for c, k in col.casos.items() if k.peso_propio)
+    actores2 = dibujar_cargas(pl2, col, peso, 3.0, seccion_real=True, capa=capa)
+    centro = actores2["cargas_capa"].GetMapper().GetInput().GetCenter() if "cargas_capa" in actores2 else (9, 9, 9)
+    en_capa = capa.GetActors().GetNumberOfItems() == 1
+    pl2.close()
+    comprobar(f"El peso propio de una columna va sobre su eje (centro en x = {centro[0]:.3f}, y = {centro[1]:.3f}) y en "
+              "la capa de encima", en_capa and abs(centro[0]) < 1e-6 and abs(centro[1]) < 1e-6)
     comprobar(f"Dos vigas de 6 m con la misma uniforme: {conos} flechas (13 + 13 − 1: una sola en el nodo común)",
               conos == 25)
     # En una T las flechas llegan a la cara de arriba: el centroide no está a media altura

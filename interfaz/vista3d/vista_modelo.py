@@ -148,6 +148,16 @@ class VistaModelo(QFrame):
         self.pos_presion = None                    # dónde se presionó el botón izquierdo (lo atiende la ventana)
         self.mouse = None                          # última posición del mouse sobre la vista
         self.rectangulo = Rectangulo(self.plotter.renderer)   # la ventana de selección
+        # La capa de encima (decisión del usuario, diciembre de 2026): un renderer en la capa 1 que comparte la
+        # cámara; lo que va ahí (la carga a lo largo de una columna) se ve a través del concreto
+        from vtkmodules.vtkRenderingCore import vtkRenderer
+        self.capa = vtkRenderer()
+        self.capa.SetLayer(1)
+        self.capa.InteractiveOff()
+        self.capa.SetActiveCamera(self.plotter.renderer.GetActiveCamera())
+        ventana_vtk = self.plotter.ren_win
+        ventana_vtk.SetNumberOfLayers(max(2, ventana_vtk.GetNumberOfLayers()))
+        ventana_vtk.AddRenderer(self.capa)
         self._izquierdo = False                    # el botón izquierdo está presionado y lo atiende la ventana
 
         self.poner_estilo(True)

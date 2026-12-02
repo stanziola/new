@@ -212,7 +212,7 @@ def dibujar_reacciones(vista, modelo, rc, tamano, con_valores=True, filtro=None)
         return {}
     malla = piezas[0].merge(piezas[1:]) if len(piezas) > 1 else piezas[0]
     actores = {"reacciones": vista.add_mesh(malla, color=colores.REACCION, line_width=ui.GROSOR_FLECHA,
-                                            lighting=False, pickable=False, reset_camera=False, name="reacciones",
+                                            lighting=True, pickable=False, reset_camera=False, name="reacciones",
                                             render=False)}
     actores["reacciones"].SetUseBounds(False)
     if con_valores and etiquetas:

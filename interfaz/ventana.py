@@ -1948,7 +1948,8 @@ class Ventana(QMainWindow):
         visibles = {nombre: self.accion_rejilla.isChecked() for nombre in ("rejilla", "rejilla_burbujas",
                                                                            "rejilla_niveles")}
         visibles["reacciones"] = reacciones
-        visibles.update({nombre: cargas for nombre in ("cargas", "cargas_lineas")})
+        visibles.update({nombre: cargas for nombre in ("cargas", "cargas_lineas", "cargas_solidas", "cargas_area",
+                                                        "cargas_capa")})
         for nombre, accion in self.etiquetas.items():
             visibles[nombre] = accion.isChecked()
         visibles["valores_cargas"] = visibles["valores_cargas"] and cargas
@@ -2028,8 +2029,10 @@ class Ventana(QMainWindow):
         """Vuelve a dibujar el modelo y la rejilla. No mueve la cámara, salvo que se pida.
         Editando se dibujan las cargas del caso elegido; con resultados, lo prendido arriba y las
         reacciones."""
+        capa = self._vista_actual().capa
         for actor in self.dibujado.actores.values():
             self.vista.remove_actor(actor, render=False)
+            capa.RemoveActor(actor)                    # las cargas de la capa de encima
         self.vista.set_background(colores.FONDO_VISTA)
         real = self.accion_seccion_real.isChecked()
         # Las losas se dibujan solo al editar el modelo 3D: con resultados (también la deformada) se ven
@@ -2063,7 +2066,7 @@ class Ventana(QMainWindow):
             self.dibujado.actores.update(dibujar_cargas(self.vista, self.modelo, self.caso_activo(), tamano,
                                                         seccion_real=real, extra=extra, areas=areas,
                                                         con_barras=self.cargas_tipo["barras"].isChecked(),
-                                                        filtro=filtro))
+                                                        filtro=filtro, capa=self._vista_actual().capa))
         elif rc is not None:
             if self.resultado_visible in DEFORMADAS:
                 faltan = [eid for eid in self.modelo.elementos if eid not in rc.curvas]
