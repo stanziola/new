@@ -43,7 +43,7 @@ from calculo.rigidez.barra import angulos, rotacion
 from calculo.rigidez.ensamble import indices_nodos
 from configuracion import colores
 from configuracion import interfaz as ui
-from modelo.apoyos import tipo_de
+from modelo.apoyos import simbolo_de
 from modelo.concreto import centroide, contorno
 from modelo.interaccion import diametro_barra, posiciones_barras
 
@@ -173,9 +173,9 @@ def _agregar(vista, nombre, malla, por_celda, linea=None, punto=None):
 
 
 def _forma_apoyo(punto, apoyo, tamano):
-    """Cono (apoyo fijo) o placa (empotrado u otra combinación) bajo el nodo, con el eje Z hacia arriba."""
+    """Cono (apoyo fijo) o placa (empotrado u otro) bajo el nodo, con el eje Z hacia arriba."""
     x, y, z = punto
-    if tipo_de(apoyo) == "fijo":
+    if simbolo_de(apoyo) == "fijo":
         alto = tamano
         return pv.Cone(center=(x, y, z - alto / 2), direction=(0, 0, 1), height=alto,
                        radius=0.55 * tamano, resolution=24)

@@ -21,6 +21,14 @@ def tipo_de(apoyo):
     return "otro"
 
 
+def simbolo_de(apoyo):
+    """Con qué símbolo se dibuja: "fijo" si restringe los 3 desplazamientos y deja libre algún giro (también un
+    apoyo fijo con un giro restringido, para que un marco plano no se vuelque), "libre" o "empotrado"."""
+    if all(apoyo[:3]) and not all(apoyo[3:]):
+        return "fijo"
+    return "empotrado" if any(apoyo) else "libre"
+
+
 def describir(apoyo):
     """Texto corto para el explorador y Propiedades."""
     return NOMBRES.get(tipo_de(apoyo), "otro").lower()

@@ -2,20 +2,23 @@
 
     python -m ejemplos.marco_viguetas     -> imprime el sismo y guarda ejemplos/marco viguetas.json
 
-Geometría (elevación de la tarea, 2026-12-01; antes, 2026-11-24, sin el sótano): N.P.A. −100 (la base, con
-los apoyos empotrados: no se modelan las zapatas), 000, 100 y 200 cada 3.50 m y las vigas del techo a 14.00 m;
-el caballete de acero del techo de lámina sube 1.12 m más (no se modela: sus cargas van a las vigas del
-techo). El marco va en Y, sobre un eje interior que recibe las viguetas (el eje D de la planta, entre los
-claros de 7.55 y 7.43 m): salón de 7.70 m y pasillo de 3.00 m. Ancho tributario
-7.15/2 + 0.25 + 7.05/2 + 0.25 = 7.60 m (el de respaldo/VIGAS.sm). Columnas de 40 × 40 y vigas de 50 × 65 (la
-que diseñó el usuario en respaldo/VIGAS.sm, 2026-12-01; antes 40 × 60, como en ejemplos/losa_viguetas.py). La
-viga sobresale 5 cm de cada lado de la columna, que permite el ACI 318-19 §18.6.2.1(c). El refuerzo de las
-columnas es de ejemplo.
+Geometría (elevación de la tarea, 2026-12-01; antes, 2026-11-24, sin el sótano): N.P.A. −100 (la base), 000,
+100 y 200 cada 3.50 m y las vigas del techo a 14.00 m; el caballete de acero del techo de lámina sube 1.12 m más
+(no se modela: sus cargas van a las vigas del techo). El marco va en Y, sobre un eje interior que recibe las
+viguetas (el eje D de la planta, entre los claros de 7.55 y 7.43 m): salón de 7.70 m y pasillo de 3.00 m. Ancho
+tributario 7.15/2 + 0.25 + 7.05/2 + 0.25 = 7.60 m (el de respaldo/VIGAS.sm). Columnas de 40 × 40 y vigas de
+45 × 70 (la de respaldo/VIGAS.sm, 2026-12-02; antes 50 × 65 y 40 × 60). La viga sobresale 2.5 cm de cada lado de la columna,
+que permite el ACI 318-19 §18.6.2.1(c). El refuerzo de las columnas es de ejemplo: con 40 × 40 no cumplen (falta
+diseñarlas).
 
-Viga sísmica (2026-12-01): une las columnas en −100, en los dos claros, de 40 × 50 con 2 #6 arriba y 2 abajo y
-estribos #3 a 20 cm. La pide el ACI 318-19 §18.13.4.2 (categoría D sobre suelo clase E, PDF p. 347). Su lado
-menor llega al claro libre / 20 = 7.30/20 = 36.5 cm de §18.13.4.4(a), y los estribos cumplen el tope de
-0.5 × 40 = 20 cm de §18.13.4.4(b). Con los apoyos empotrados en −100 solo carga su peso: no cambia el marco.
+Apoyos (2026-12-02, antes empotrados): articulados en −100, sin modelar las zapatas. Dejan girar la base en el
+plano del marco. Como los tres están en una línea, el primero restringe también φy: si no, el marco se vuelca
+fuera de su plano (mecanismo). No cambia los resultados.
+
+Viga sísmica: une las columnas en −100, en los dos claros. La pide el ACI 318-19 §18.13.4.2 (categoría D sobre
+suelo clase E, PDF p. 347). Con los apoyos articulados es la que sujeta la base de las columnas y toma su momento,
+así que debe cumplir §18.6 (§18.13.3.1, PDF p. 346): 40 × 60 con 4 #8 arriba, 4 #8 abajo y estribos #4 a 10 cm
+(antes 40 × 50 con 2 #6, cuando la base empotrada la dejaba solo con su peso).
 
 Cargas (respaldo/VIGAS.sm), por metro de viga = q × 7.60 m:
 - Carga muerta adicional: qD = 474.30 (baldosas, topping y paredes) + 492 (la vigueta) = 966.30 kgf/m² en
@@ -125,12 +128,12 @@ def crear_marco():
     m = Modelo()
     concreto = cc.crear_material(m, "", fc=4000 * PSI, gamma=2.4 * 9.80665)
     columna = cc.crear_seccion(m, concreto, 0.40, 0.40, 0.06, 6, 3, 3)
-    viga = cc.crear_seccion(m, concreto, 0.50, 0.65, 0.06, 8, 5, 2)    # la de respaldo/VIGAS.sm (5 #8 abajo)
-    sismica = cc.crear_seccion(m, concreto, 0.40, 0.50, 0.06, 6, 2, 2)  # viga sísmica: 2 #6 arriba y 2 abajo
+    viga = cc.crear_seccion(m, concreto, 0.45, 0.70, 0.06, 8, 5, 2)    # la de respaldo/VIGAS.sm (5 #8 abajo)
+    sismica = cc.crear_seccion(m, concreto, 0.40, 0.60, 0.10, 8, 4, 2)  # viga sísmica: 4 #8 arriba y 4 abajo
 
     nodo = {(y, z): m.agregar_nodo(0.0, y, z) for z in COTAS for y in Y_EJES}
     for y in Y_EJES:
-        m.restringir(nodo[(y, 0.0)])                                     # empotrado en −100
+        m.restringir(nodo[(y, 0.0)], phix=False, phiy=(y == Y_EJES[0]), phiz=False)   # articulado en −100
         for z0, z1 in zip(COTAS, COTAS[1:]):
             m.agregar_elemento(nodo[(y, z0)], nodo[(y, z1)], concreto, columna)
     for y0, y1 in zip(Y_EJES, Y_EJES[1:]):                               # viga sísmica, en −100

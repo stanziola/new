@@ -33,7 +33,7 @@ from interfaz import textos
 from interfaz.iconos import icono
 from interfaz.textos import donde, texto_carga
 from modelo.analisis import cargas_de_peso_propio
-from modelo.apoyos import describir, tipo_de
+from modelo.apoyos import describir, simbolo_de
 from modelo.estructura import CargaNodal
 from interfaz.ventanas.definir import CLAVE, info_de, llenar_definiciones
 from interfaz.paneles.comunes import ArbolLimpio, carpeta
@@ -143,7 +143,7 @@ class Explorador(QDockWidget):
         con_apoyo = [(nid, n) for nid, n in modelo.nodos.items() if any(n.apoyo)]
         apoyos = self._grupo(self.arbol_modelo, f"Apoyos ({len(con_apoyo)})", "apoyos", "apoyo_fijo")
         for nid, n in con_apoyo:
-            simbolo = ICONO_APOYO.get(tipo_de(n.apoyo), "empotrado")
+            simbolo = ICONO_APOYO[simbolo_de(n.apoyo)]
             self._registrar(("apoyo", nid), self._hoja(apoyos, f"Nodo {nid}: {describir(n.apoyo)}", ("apoyo", nid),
                                                        simbolo), True)
         de_caso = [(cid, c) for cid, c in modelo.cargas.items() if c.caso == caso]
