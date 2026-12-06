@@ -49,12 +49,17 @@ def icono_familia(tipo, familia):
     return icono("seccion_rectangular")
 
 
+AYUDA_VIGA = ("Viga rectangular: barras abajo y arriba (en capas), estribos con su separación y sus ramas;\n"
+              "se diseña a flexión, cortante y deflexión en la pestaña Diseño de cada viga")
+
+
 def icono_definicion(tipo, obj):
-    """Ícono de un material o una sección según lo que es (acero, concreto; rectangular o T)."""
+    """Ícono de un material o una sección según lo que es (acero, concreto; rectangular, T o viga)."""
     if tipo == "material":
         return icono_familia("material", cc.familia_material(obj))
     c = obj.concreto
-    return icono("seccion_t" if c is not None and c.forma == "T" else "seccion_rectangular")
+    forma = c.forma if c is not None else None
+    return icono({"T": "seccion_t", "viga": "seccion_viga"}.get(forma, "seccion_rectangular"))
 
 
 def _carpeta(padre, texto, clave, info, abierto, simbolo=None):
@@ -129,6 +134,9 @@ def agregar_opciones(menu, tipo, destino):
         else:
             menu.addAction(f"{nombre} rectangular…").triggered.connect(
                 lambda *_, f=familia: destino.nuevo("seccion", f))
+            a = menu.addAction(f"{nombre} viga…")
+            a.triggered.connect(lambda *_, f=familia: destino.nuevo("seccion", f, "viga"))
+            a.setToolTip(AYUDA_VIGA)
             a = menu.addAction(f"{nombre} T…")
             a.triggered.connect(lambda *_, f=familia: destino.nuevo("seccion", f, "T"))
             a.setToolTip("Vigas y viguetas con su losa: alma bw, ala bf × hf")
@@ -158,6 +166,7 @@ def menu_definir(parent, info, modelo, destino):
                 accion("Nuevo…", lambda: destino.nuevo(tipo, familia))
             else:
                 accion("Nueva rectangular…", lambda: destino.nuevo(tipo, familia))
+                accion("Nueva viga…", lambda: destino.nuevo(tipo, familia, "viga"), ayuda=AYUDA_VIGA)
                 accion("Nueva T…", lambda: destino.nuevo(tipo, familia, "T"),
                        ayuda="Vigas y viguetas con su losa: alma bw, ala bf × hf")
     elif clase == "material" and valor in modelo.materiales:
@@ -171,9 +180,9 @@ def menu_definir(parent, info, modelo, destino):
                lambda: destino.eliminar("material", valor), habilitada=not partes)
     elif clase == "seccion" and valor in modelo.secciones:
         sec = modelo.secciones[valor]
-        editable = sec.concreto is None or sec.concreto.forma in ("rectangular", "T")
+        editable = sec.concreto is None or sec.concreto.forma in ("rectangular", "T", "viga")
         accion("Editar…", lambda: destino.editar("seccion", valor), habilitada=editable,
-               ayuda="" if editable else "Por ahora solo se editan las secciones rectangulares y T")
+               ayuda="" if editable else "Por ahora solo se editan las secciones rectangulares, de viga y T")
         accion("Copiar…", lambda: destino.copiar("seccion", valor), habilitada=editable)
         menu.addSeparator()
         barras = cc.uso_seccion(modelo, valor)
@@ -203,7 +212,16 @@ def _hacer(modelo, pedido):
         if barras or secciones:
             texto += f" (lo usan {len(barras)} barras y {len(secciones)} secciones)"
         return ("material", ident), texto
-    if familia == "concreto" and pedido.get("forma") == "T":
+    if familia == "concreto" and pedido.get("forma") == "viga":
+        datos = {k: v[k] for k in (*cc.CAMPOS_VIGA, "acero", "acero_estribo", "fy") if k in v}
+        if nuevo:
+            existente = cc.buscar_seccion_viga(modelo, v["material"], **datos)
+            if existente is not None:
+                raise ValueError(f"Ya existe una sección igual: {nombre(modelo.secciones[existente], modelo)}")
+            sid = cc.crear_seccion_viga(modelo, v["material"], **datos)
+            return ("seccion", sid), f"Sección {sid} agregada: {nombre(modelo.secciones[sid], modelo)}"
+        barras = cc.cambiar_seccion_viga(modelo, ident, v["material"], **datos)
+    elif familia == "concreto" and pedido.get("forma") == "T":
         args = (v["material"], v["bw"], v["h"], v["bf"], v["hf"], v["d"], v["barra"], v["n"], v["fy"])
         refuerzo = {k: v[k] for k in ("barra_sup", "n_sup", "rec", "estribo", "s_estribo", "acero", "acero_estribo")
                     if k in v}
@@ -269,9 +287,10 @@ class Destino:
         return cc.familia_seccion(modelo.secciones[ident])
 
     def _forma(self, tipo, ident):
-        """"T" si es una sección T (tiene su propio formulario); si no, None."""
+        """"T" o "viga" si es una de esas secciones (cada una tiene su propio formulario); si no, None."""
         sec = self.ventana.modelo.secciones.get(ident) if tipo == "seccion" else None
-        return "T" if sec is not None and sec.concreto is not None and sec.concreto.forma == "T" else None
+        forma = sec.concreto.forma if sec is not None and sec.concreto is not None else None
+        return forma if forma in ("T", "viga") else None
 
     def nuevo(self, tipo, familia, forma=None):
         self.panel.editar(self.ventana.modelo, {"tipo": tipo, "familia": familia, "modo": "nuevo", "ident": None,

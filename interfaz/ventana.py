@@ -60,7 +60,7 @@ from interfaz.ventanas.dialogo_configuracion import DialogoConfiguracion
 from interfaz.vista3d.cargas import dibujar_cargas
 from interfaz.vista3d.dibujo import dibujar_ejes_locales, dibujar_modelo, dibujar_rejilla
 from interfaz.vista3d.resultados import (DEFORMADAS, NOMBRE_DEFORMADA, dibujar_deformada, dibujar_diagrama,
-                                         dibujar_envolvente, dibujar_reacciones)
+                                         dibujar_envolvente, dibujar_escala_dc, dibujar_reacciones)
 from interfaz.paneles.diagrama import PanelDiagrama
 from interfaz.paneles.explorador import Explorador
 from interfaz.historial import Historial
@@ -87,11 +87,15 @@ from modelo import losas as ml
 from modelo.analisis import analizar, cargas_de_losas, combinar, demandas_columna, envolvente, preparar_deformadas
 from modelo.apoyos import TIPOS
 from modelo.diseno_vigueta import disenar_losa
+from modelo.diseno_viga import disenar_vigas, relaciones
+from modelo.interaccion import relaciones_columnas, seccion_columna
 from modelo.ejes import desde_nodos
 
 # Ver → Ventanas: cuántas vistas y en qué ranuras del mosaico (0 y 1 arriba, 2 y 3 abajo)
 DISTRIBUCIONES = {"Una": (0,), "Dos lado a lado": (0, 1), "Dos arriba y abajo": (0, 2), "Cuatro": (0, 1, 2, 3)}
 ENVOLVENTE = "ENV"            # clave de la envolvente de diseño en la lista Combinación (y en la caché _combinados)
+DISENO_VIGAS = ("diseño", "vigas")          # en la caché _combinados: {ID de barra: DisenoViga}
+DC_COLUMNAS = ("diseño", "columnas")        # en la caché _combinados: {ID de barra: RelacionColumna}
 ENVOLVENTE_SERVICIO = "ENVS"  # la de servicio (las 4 combinaciones sin mayorar: de ahí sale Ma)
 ENVOLVENTES = (ENVOLVENTE, ENVOLVENTE_SERVICIO)
 DISENO, SERVICIO = 0, 1       # columnas de la lista Combinación
@@ -412,6 +416,8 @@ class Ventana(QMainWindow):
         self.propiedades.editar_seccion.connect(self._editar_seccion)
         self.propiedades.interaccion_a_la_vista.connect(self._ancho_propiedades)
         self.propiedades.seccion_columna_editada.connect(self._editar_seccion_columna)
+        self.propiedades.viga_editada.connect(self._editar_viga)
+        self.propiedades.fragiles_cambiado.connect(self._cambiar_fragiles)
         self.propiedades.losa_editada.connect(self._editar_losa)
         self.propiedades.pano_editado.connect(self._editar_pano)
         self.propiedades.vigueta_editada.connect(self._editar_vigueta)
@@ -442,16 +448,18 @@ class Ventana(QMainWindow):
         También pone al día el panel Diagrama, que sigue a la barra seleccionada."""
         self._en_propiedades = item
         if self.herramienta.mostrar_panel():
-            pass
-        elif item is not None and item == self.seleccion and len(self.elegidos) > 1:
-            self.propiedades.mostrar_varios(self.modelo, self.elegidos)
+            self._refrescar_diagrama()
+            return
+        # Las pestañas (Interacción, Comprobaciones) son de item: lo elegido o, con varios, el principal
+        pestanas = dict(editable=not self.modo_resultados and self.sistema is None,
+                        puntos=self._puntos_columna if self.modo_resultados and self.resultados else None,
+                        activa=self._combinacion_a_la_vista(), losa=self._losa_de(item), diseno=self._diseno,
+                        viga=(self._diseno_de_viga, self.sistema is None))
+        if item is not None and item == self.seleccion and len(self.elegidos) > 1:
+            self.propiedades.mostrar_varios(self.modelo, self.elegidos, item, **pestanas)
         else:
             caso = None if self.modo_combinaciones else self.caso_activo()
-            self.propiedades.mostrar(self.modelo, item, caso=caso, rc=self._rc(),
-                                     editable=not self.modo_resultados and self.sistema is None,
-                                     puntos=self._puntos_columna if self.modo_resultados and self.resultados else None,
-                                     activa=self._combinacion_a_la_vista(), losa=self._losa_de(item),
-                                     diseno=self._diseno)
+            self.propiedades.mostrar(self.modelo, item, caso=caso, rc=self._rc(), **pestanas)
         self._refrescar_diagrama()
 
     # ---------- Losas: lo calculado se guarda hasta que cambie el modelo ----------
@@ -510,16 +518,94 @@ class Ventana(QMainWindow):
         no es una de esas (una propia, o una de la norma sin su carga principal), para que siempre se
         pueda ver en rojo. Las combinaciones se suman una vez y se guardan con las demás (hasta que
         cambie el análisis, SDS o ρ)."""
-        lista = dict(comb.aplicables(self.modelo))
+        combinados = self._combinados_norma()
         activa = self._combinacion_a_la_vista()
-        if activa is not None and activa not in lista:
-            lista[activa] = comb.todas(self.modelo)[activa]
+        if activa is not None and activa not in combinados:
+            if activa not in self._combinados:
+                self._combinados[activa] = combinar(self.modelo, self.resultados, comb.todas(self.modelo)[activa])
+            combinados[activa] = self._combinados[activa]
+        return demandas_columna(self.modelo, combinados, eid)
+
+    def _combinados_norma(self):
+        """{clave: ResultadoCaso} de las 13 combinaciones de resistencia (comb.aplicables): se suman una vez
+        y se guardan con las demás, hasta que cambie el análisis (o SDS y ρ)."""
         combinados = {}
-        for clave, co in lista.items():
+        for clave, co in comb.aplicables(self.modelo).items():
             if clave not in self._combinados:
                 self._combinados[clave] = combinar(self.modelo, self.resultados, co)
             combinados[clave] = self._combinados[clave]
-        return demandas_columna(self.modelo, combinados, eid)
+        return combinados
+
+    def _disenos_vigas(self):
+        """{ID de barra: DisenoViga} de las vigas del modelo 3D (modelo/diseno_viga.py), o {} sin análisis
+        vigente: se calcula una vez (con el anillo de carga si tarda) y se guarda con las combinaciones,
+        hasta que cambie el análisis o el acero de una viga (Diseño → Aplicar)."""
+        if not self.resultados or self.sistema is not None:
+            return {}
+        if DISENO_VIGAS not in self._combinados:
+            combinados = self._combinados_norma()
+            self._combinados[DISENO_VIGAS] = ocupado.ejecutar(
+                disenar_vigas, self.modelo, self.resultados, combinados, mensaje="Diseñando las vigas…")
+        return self._combinados[DISENO_VIGAS]
+
+    def _relaciones_columnas(self):
+        """{ID de barra: RelacionColumna}: el D/C P–M de las columnas con diagrama de interacción, o {} sin
+        análisis vigente; se calcula una vez, como _disenos_vigas."""
+        if not self.resultados or self.sistema is not None:
+            return {}
+        if DC_COLUMNAS not in self._combinados:
+            combinados = self._combinados_norma()
+            self._combinados[DC_COLUMNAS] = ocupado.ejecutar(
+                relaciones_columnas, self.modelo, combinados, mensaje="Revisando las columnas (P–M)…")
+        return self._combinados[DC_COLUMNAS]
+
+    def _que_dc(self):
+        """"flexion" con Momento o "cortante" con Cortante a la vista, si se pintan las barras por D/C (con
+        resultados del modelo 3D y la casilla prendida); si no, None."""
+        if (not ui.COLOREAR_DC or not self.modo_resultados or not self.resultados or self.sistema is not None
+                or self.resultado_visible not in ("My", "Mz", "Vy", "Vz")):
+            return None
+        return "flexion" if self.resultado_visible in ("My", "Mz") else "cortante"
+
+    def _relaciones_dc(self):
+        """{ID de barra: D/C} para pintar las barras (_que_dc), o None: con Momento, las vigas por flexión y
+        las columnas por P–M; con Cortante, las vigas por cortante. De la combinación de resistencia a la
+        vista (una de las 13); con un caso, una de servicio, una propia, la carga muerta o una envolvente,
+        el de diseño (el mayor de las 13). Se guarda con las combinaciones."""
+        que = self._que_dc()
+        if que is None:
+            return None
+        clave = self._combinacion_a_la_vista()
+        if clave not in comb.aplicables(self.modelo):
+            clave = None
+        guardada = ("D/C", que, clave)
+        if guardada not in self._combinados:
+            try:
+                vigas = self._disenos_vigas()
+                columnas = self._relaciones_columnas() if que == "flexion" else {}
+            except (ValueError, KeyError) as e:
+                self.mensaje(f"No se pudo calcular el D/C: {e}")
+                return None
+            self._combinados[guardada] = (relaciones(vigas, columnas, que, clave, self.modelo, self._rc())
+                                          if clave is not None else relaciones(vigas, columnas, que))
+        return self._combinados[guardada]
+
+    def _titulo_dc(self):
+        """El título de la escala: qué D/C es y de dónde sale."""
+        clave = self._combinacion_a_la_vista()
+        fuente = (comb.todas(self.modelo)[clave].nombre if clave in comb.aplicables(self.modelo)
+                  else "diseño: el mayor de las 13 combinaciones")
+        que = "flexión: vigas y columnas (P–M)" if self._que_dc() == "flexion" else "cortante: vigas"
+        return f"D/C de {que} · {fuente}"     # sin φ: la letra de VTK no la tiene
+
+    def _diseno_de_viga(self, eid):
+        """(DisenoViga de la barra o None, qué decir si no hay): para la pestaña Diseño."""
+        if not self.resultados:
+            return None, "Analiza (▶) para diseñar la viga con las 13 combinaciones de resistencia"
+        try:
+            return self._disenos_vigas().get(eid), ""
+        except (ValueError, KeyError) as e:
+            return None, f"No se pudo diseñar: {e}"
 
     def _refrescar_diagrama(self):
         """El panel Diagrama: la barra seleccionada (o la de la carga elegida), con el caso o la
@@ -529,10 +615,24 @@ class Ventana(QMainWindow):
         elegido = self._en_3d(self.seleccion)
         eid = elegido[1] if elegido and elegido[0] == "barra" else None
         env = self._env()
+        # La resistencia y el D/C: del modelo 3D con análisis, salvo en la envolvente de servicio
+        revision = (self._revision_de if self.resultados and self.sistema is None
+                    and not (env is not None and self.combinacion_activa() == ENVOLVENTE_SERVICIO) else None)
         if env is not None:
-            self.diagrama.mostrar_envolvente(self.modelo, env, eid, self.resultado_visible)
+            self.diagrama.mostrar_envolvente(self.modelo, env, eid, self.resultado_visible, revision)
         else:
-            self.diagrama.mostrar(self.modelo, self._rc(), eid, self.resultado_visible)
+            self.diagrama.mostrar(self.modelo, self._rc(), eid, self.resultado_visible, revision)
+
+    def _revision_de(self, eid):
+        """Para el panel Diagrama: ("viga", DisenoViga, combinados) de una viga diseñada o ("columna",
+        combinados) de una columna con diagrama de interacción, con combinados la función que da las 13
+        combinaciones (para la envolvente); si no, None."""
+        d = self._disenos_vigas().get(eid)
+        if d is not None:
+            return None if d.error else ("viga", d, self._combinados_norma)
+        if seccion_columna(self.modelo, eid) is not None:
+            return "columna", self._combinados_norma
+        return None
 
     def _tipo_apoyo(self, tipo):
         self.herramienta_apoyo.tipo = tipo
@@ -786,6 +886,8 @@ class Ventana(QMainWindow):
                     accion.triggered.connect(lambda *_, c=componente: self.ver_resultado(c))
                 if clave == "deformada":
                     self._opciones_escala(menu)
+                elif clave in ("V", "M"):
+                    self._opcion_dc(menu)
                 boton.setMenu(menu)
             else:
                 boton.setToolTip(texto)
@@ -848,6 +950,29 @@ class Ventana(QMainWindow):
         menu.addAction("Otra escala fija…").triggered.connect(self._pedir_escala)
         menu.setToolTipsVisible(True)
         menu.aboutToShow.connect(lambda: self.accion_escala_automatica.setChecked(ui.DEFORMADA_AUTOMATICA))
+
+    def _opcion_dc(self, menu):
+        """Al final de Cortante ▾ y Momento ▾: pintar las barras por demanda/capacidad, como ETABS (lo mismo
+        que Configuración → Vista; se guarda en las preferencias)."""
+        menu.addSeparator()
+        accion = menu.addAction("Pintar por demanda/capacidad")
+        accion.setCheckable(True)
+        accion.setChecked(ui.COLOREAR_DC)
+        accion.setToolTip("Con Momento, cada viga con el color de su D/C de flexión y cada columna con el de su D/C "
+                          "P–M; con Cortante, cada viga con el de su D/C de cortante. La escala va abajo de la vista")
+        accion.triggered.connect(self._poner_colorear_dc)
+        menu.setToolTipsVisible(True)
+        menu.aboutToShow.connect(lambda a=accion: a.setChecked(ui.COLOREAR_DC))
+
+    def _poner_colorear_dc(self, marcada):
+        from configuracion import preferencias
+        ui.COLOREAR_DC = bool(marcada)
+        try:
+            preferencias.guardar()
+        except OSError as e:
+            self.mensaje(f"No se pudieron guardar las preferencias: {e}")
+        self.redibujar()
+        self._aviso_deformada()
 
     def _pedir_escala(self, *_):
         from PySide6.QtWidgets import QInputDialog
@@ -1374,7 +1499,19 @@ class Ventana(QMainWindow):
 
     def _aviso_deformada(self, antes=""):
         """Aviso: `antes` y, con la deformada a la vista, cuánto se amplificaron los desplazamientos
-        (×1 sería el tamaño real). Si se pidió una sola componente y es cero, lo dice."""
+        (×1 sería el tamaño real); si se pidió una sola componente y es cero, lo dice. Con las barras
+        pintadas por D/C, el mayor (y de qué barra) y cuántas pasan de 1.0."""
+        dc = self._relaciones_dc()
+        if dc:
+            finitos = {eid: r for eid, r in dc.items() if np.isfinite(r)}
+            if finitos:
+                eid, mayor = max(finitos.items(), key=lambda par: par[1])
+                tipo = ("columna, P–M" if self.modelo.es_columna(eid)
+                        else "viga, flexión" if self._que_dc() == "flexion" else "viga, cortante")
+                fallan = sum(1 for r in finitos.values() if r > 1 + 1e-9)
+                self.mensaje(f"{antes}D/C máx {mayor:.2f} · Elemento {eid} ({tipo}) · {fallan} de {len(finitos)} "
+                             f"barras pasan de 1.0")
+                return
         if self.resultado_visible in DEFORMADAS and self._rc() is not None:
             cual = NOMBRE_DEFORMADA[self.resultado_visible]
             if self.factor_deformada is None:
@@ -2089,6 +2226,10 @@ class Ventana(QMainWindow):
                          "internas y las reacciones van con la agrietada del concreto (0.70·Ig columnas, 0.35·Ig vigas)"
                          + (f". Ahora, ×{_factor_texto(self.factor_deformada)} el tamaño real"
                             if self.factor_deformada is not None else ""))
+        dc = self._relaciones_dc()
+        if dc:                                     # cada barra con el color de su D/C, y la escala abajo
+            self.dibujado.colorear_barras({eid: colores.color_dc(r) for eid, r in dc.items() if np.isfinite(r)})
+            self.dibujado.actores.update(dibujar_escala_dc(self.vista, self._titulo_dc()))
         self.elegidos = [e for e in map(self._vigente, self.elegidos) if e is not None]
         self.resaltado = self._vigente(self.resaltado)
         self._dibujar_ejes_locales()
@@ -2574,6 +2715,38 @@ class Ventana(QMainWindow):
             self._actualizar_modo()
             self.redibujar()
             self._refrescar_paneles()
+
+    def _editar_viga(self, eid, datos):
+        """Acero nuevo desde la pestaña Diseño: otra sección de viga (o una igual que ya exista) solo para esa
+        barra, un paso de Deshacer. No borra el análisis: b y h no cambian y el acero no entra en la rigidez
+        (la inercia agrietada es 0.35Ig, fija), así que solo se vuelve a diseñar (segunda excepción a "un
+        cambio vuelve a Editar", con la de la pestaña Interacción)."""
+        el = self.modelo.elementos.get(eid)
+        sec = self.modelo.secciones.get(el.seccion) if el is not None else None
+        if sec is None or sec.concreto is None or sec.concreto.forma != "viga":
+            return
+        try:
+            cc.buscar_seccion_viga(self.modelo, sec.material, **datos)      # valida sin crear nada
+        except ValueError as e:
+            self.mensaje(f"No se pudo: {e}")
+            self._mostrar_propiedades(self._en_propiedades)      # vuelven los valores anteriores
+            return
+        self.antes_de_cambiar()
+        sid, nueva = cc.buscar_o_crear_seccion_viga(self.modelo, sec.material, **datos)
+        self.modelo.asignar_seccion(eid, sid)
+        texto = f"Elemento {eid}: {textos.nombre(self.modelo.secciones[sid], self.modelo)}"
+        self.modelo_cambiado(texto + (" (sección nueva)" if nueva else "") + ": se vuelve a diseñar", invalida=False)
+
+    def _cambiar_fragiles(self, fragiles):
+        """Desde la pestaña Diseño: si las vigas sostienen elementos que se dañan (ℓn/480) o no (ℓn/240). Un
+        paso de Deshacer; no borra el análisis (solo se vuelve a diseñar)."""
+        if self.sistema is not None or fragiles == self.modelo.vigas_fragiles:
+            return
+        self.antes_de_cambiar()
+        self.modelo.vigas_fragiles = bool(fragiles)
+        self.modelo_cambiado("Vigas: deflexión por carga muerta ≤ ℓn/" + ("480" if fragiles else "240") +
+                             " (sostienen elementos que " + ("se dañan)" if fragiles else "no se dañan)"),
+                             invalida=False)
 
     def _editar_seccion(self, eid, valores):
         """Medidas nuevas para la sección de una barra: se usa (o crea) otra sección solo para ella."""

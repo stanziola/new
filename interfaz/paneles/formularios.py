@@ -59,7 +59,8 @@ class VistaSeccion(QWidget):
         p.fillRect(self.rect(), QColor(colores.INTERFAZ_FONDO))
         c = self.concreto
         es_t = c is not None and c.forma == "T"
-        if (c is None or c.forma not in ("rectangular", "T") or c.b <= 0 or c.h <= 0
+        es_viga = c is not None and c.forma == "viga"
+        if (c is None or c.forma not in ("rectangular", "T", "viga") or c.b <= 0 or c.h <= 0
                 or (es_t and not (c.bf >= c.b and 0 < c.hf < c.h))):
             p.end()
             return
@@ -74,20 +75,29 @@ class VistaSeccion(QWidget):
         p.setBrush(QColor(colores.INTERFAZ_HOVER))
         p.drawPolygon(QPolygonF([QPointF(centro_x + y * escala, abajo - (z + zc) * escala)
                                  for y, z in cc.contorno(c)]))
-        con_barras = (c.nx >= 1 and 0 < c.d < min(c.b / 2, c.h - c.hf)) if es_t else \
-                     (c.nx >= 1 and c.ny >= 1 and 0 < c.d < min(c.b, c.h) / 2)
+        if es_viga:
+            con_barras = c.nx >= 1 and c.recubrimiento > 0 and 2 * c.recubrimiento < min(c.b, c.h)
+        elif es_t:
+            con_barras = c.nx >= 1 and 0 < c.d < min(c.b / 2, c.h - c.hf)
+        else:
+            con_barras = c.nx >= 1 and c.ny >= 1 and 0 < c.d < min(c.b, c.h) / 2
         if con_barras:
             p.setBrush(QColor(colores.INTERFAZ_TEXTO))
             p.setPen(Qt.NoPen)
-            for x, y, numero in posiciones_barras(c, con_numero=True):    # la T: abajo y arriba
+            for x, y, numero in posiciones_barras(c, con_numero=True):    # T y viga: abajo y arriba
                 radio = max(diametro_barra(numero) * escala / 2, 2.0)
                 p.drawEllipse(QPointF(centro_x + (x - c.b / 2) * escala, abajo - y * escala), radio, radio)
-            if es_t and c.estribo and c.recubrimiento > 0:            # el estribo, en el alma (esquemático)
-                r = c.recubrimiento
+            if (es_t or es_viga) and c.estribo and c.recubrimiento > 0:     # el estribo (esquemático)
+                de = diametro_barra(c.estribo)
+                r = c.recubrimiento + de / 2                         # el eje del estribo
                 p.setBrush(Qt.NoBrush)
-                p.setPen(QPen(QColor(colores.INTERFAZ_TEXTO), max(diametro_barra(c.estribo) * escala, 1.0)))
+                p.setPen(QPen(QColor(colores.INTERFAZ_TEXTO), max(de * escala, 1.0)))
                 p.drawRect(QRectF(centro_x + (r - c.b / 2) * escala, abajo - (c.h - r) * escala,
                                   (c.b - 2 * r) * escala, (c.h - 2 * r) * escala))
+                if es_viga:                                          # los ganchos: las ramas de adentro
+                    for x in cc.ramas_viga(c)[1:-1]:
+                        xp = centro_x + (x - c.b / 2) * escala
+                        p.drawLine(QPointF(xp, abajo - r * escala), QPointF(xp, abajo - (c.h - r) * escala))
         p.setPen(QPen(QColor(colores.INTERFAZ_DESHABILITADO), 1))
         p.drawText(QRectF(x0, y0 + alto + 4, ancho, margen - 8), Qt.AlignHCenter | Qt.AlignTop,
                    f"{'bw' if es_t else 'b'} = {formato.cantidad(c.b, 'seccion')}")
@@ -472,7 +482,7 @@ class FormularioSeccionT(QWidget):
                                            rec=0.75 * 0.0254), None)
 
     llenar_materiales = FormularioSeccion.llenar_materiales
-    _elegir_acero = FormularioSeccion._elegir_acero
+    _elegir_acero = staticmethod(FormularioSeccion._elegir_acero)     # sin self, como en FormularioSeccion
 
     def cargar(self, sec):
         self.cargar_concreto(sec.concreto, sec.material)
@@ -562,6 +572,167 @@ class FormularioSeccionT(QWidget):
         self.vista.mostrar(self.concreto())
 
 
+class FormularioSeccionViga(QWidget):
+    """Sección de viga rectangular: material, b, h, recubrimiento libre, estribo (número, separación y
+    ramas, o sin estribos), barras de abajo y de arriba (número y cuántas; en capas, las que quepan en el
+    ancho, §25.2), cuántas de arriba van corridas (las de ρ') y los aceros de las barras y de los
+    estribos. Debajo, el nombre, las propiedades (con las capas y los peraltes dt y d de cada lado) y el
+    dibujo. d sale del recubrimiento, como en el SMath. Sin diagrama de interacción: se diseña en la
+    pestaña Diseño de cada viga."""
+
+    def __init__(self, modelo, parent=None):
+        super().__init__(parent)
+        self.modelo = modelo
+        self.material = Lista()
+        self.b, self.h = campo_seccion(), campo_seccion()
+        self.rec = campo_seccion(0.005, 0.5)
+        self.rec.setToolTip("Recubrimiento libre: del borde de concreto al estribo.\n"
+                            "Vigas no expuestas a la intemperie: 1.5 in = 3.8 cm (ACI 318-19 Tabla 20.5.1.3.1)")
+        self.estribo = lista_barras("Sin estribos")
+        self.s_estribo = campo_seccion(0.01, 2.0)
+        self.s_estribo.setToolTip("Separación de los estribos a lo largo de la viga")
+        self.ramas = CampoNumero(minimo=2, maximo=12, entero=True)
+        self.ramas.setToolTip("Ramas (patas) de cada estribo: 2 = un estribo cerrado; con más, ganchos que abrazan\n"
+                              "barras de adentro. Av = ramas × área del estribo")
+        self.barra = lista_barras()
+        self.n = CampoNumero(minimo=2, maximo=40, entero=True)
+        self.barra_sup = lista_barras()
+        self.n_sup = CampoNumero(minimo=2, maximo=40, entero=True)
+        self.corridas = CampoNumero(minimo=0, maximo=40, entero=True)
+        self.corridas.setToolTip("Barras de arriba que siguen en todo el claro (las demás, solo sobre los apoyos).\n"
+                                 "Son las de ρ' en λΔ = ξ/(1 + 50ρ') (ACI 318-19 Ec. 24.2.4.1.1)")
+        self.acero = Lista()
+        self.acero.setToolTip("El acero de las barras de abajo y de arriba (Definir → Materiales): da fy")
+        self.acero_estribo = Lista()
+        self.acero_estribo.setToolTip("El acero de los estribos: da fyt (para cortante se toma como máximo 60 ksi,\n"
+                                      "ACI 318-19 Tabla 20.2.2.4(a))")
+        self.nombre = QLabel()
+        self.datos = QLabel()
+        self.datos.setTextFormat(Qt.RichText)
+        self.vista = VistaSeccion()
+        forma = QFormLayout()
+        forma.addRow("Material", self.material)
+        forma.addRow("b (ancho, eje local y)", self.b)
+        forma.addRow("h (alto, eje local z)", self.h)
+        forma.addRow("Recubrimiento libre", self.rec)
+        forma.addRow("Estribo", self.estribo)
+        forma.addRow("Separación de estribos", self.s_estribo)
+        forma.addRow("Ramas del estribo", self.ramas)
+        forma.addRow("Barra abajo", self.barra)
+        forma.addRow("Barras abajo", self.n)
+        forma.addRow("Barra arriba", self.barra_sup)
+        forma.addRow("Barras arriba", self.n_sup)
+        forma.addRow("Corridas arriba", self.corridas)
+        forma.addRow("Acero (barras)", self.acero)
+        forma.addRow("Acero (estribos)", self.acero_estribo)
+        forma.addRow("Nombre", self.nombre)
+        forma.addRow(self.datos)
+        diseno = QVBoxLayout(self)
+        diseno.setContentsMargins(0, 0, 0, 0)
+        diseno.addLayout(forma)
+        diseno.addWidget(self.vista, 1)
+        for caja in (self.b, self.h, self.rec, self.s_estribo, self.ramas, self.n, self.n_sup, self.corridas):
+            caja.cambiado.connect(self._actualizar)
+        for combo in (self.material, self.barra, self.barra_sup, self.estribo, self.acero, self.acero_estribo):
+            combo.currentIndexChanged.connect(self._actualizar)
+        self.llenar_materiales()
+        # La viga del marco de la tarea (respaldo/VIGAS.sm): 40 × 70, rec 1.5 in, 5 #8 abajo, 8 #8 arriba
+        # (6 corridas) y estribos #4 de 2 ramas a 13 cm
+        self.cargar_concreto(cc.concreto_viga(0.0, 0.40, 0.70, 5, 8, 8, 8, 1.5 * 0.0254, estribo=4, s_estribo=0.13,
+                                              n_corridas=6), None)
+
+    llenar_materiales = FormularioSeccion.llenar_materiales
+    _elegir_acero = staticmethod(FormularioSeccion._elegir_acero)     # sin self, como en FormularioSeccion
+
+    def cargar(self, sec):
+        self.cargar_concreto(sec.concreto, sec.material)
+
+    def cargar_concreto(self, c, material):
+        combos = (self.barra, self.barra_sup, self.estribo, self.material, self.acero, self.acero_estribo)
+        for combo in combos:
+            combo.blockSignals(True)
+        for caja, valor in ((self.b, c.b), (self.h, c.h), (self.rec, c.recubrimiento),
+                            (self.s_estribo, c.s_estribo or 0.15), (self.ramas, c.ramas or 2), (self.n, c.nx),
+                            (self.n_sup, c.n_sup), (self.corridas, cc.corridas(c))):
+            caja.poner(valor)
+        self._elegir_acero(self.acero, c.acero)
+        self._elegir_acero(self.acero_estribo, c.acero_estribo if c.acero_estribo is not None else c.acero)
+        for combo, numero, defecto in ((self.barra, c.barra, 6), (self.barra_sup, c.barra_sup, 6),
+                                       (self.estribo, c.estribo, 0)):
+            i = combo.findData(numero)
+            combo.setCurrentIndex(i if i >= 0 else combo.findData(defecto))
+        if material is not None and self.material.findData(material) >= 0:
+            self.material.setCurrentIndex(self.material.findData(material))
+        for combo in combos:
+            combo.blockSignals(False)
+        self._actualizar()
+
+    def valores(self):
+        """Lo escrito, en unidades internas: los datos de cc.CAMPOS_VIGA, el material y los aceros."""
+        estribo = self.estribo.currentData() or 0
+        n_sup = self.n_sup.valor()
+        corridas = self.corridas.valor()
+        acero, acero_estribo = self.acero.currentData(), self.acero_estribo.currentData()
+        return {"material": self.material.currentData(), "b": self.b.valor(), "h": self.h.valor(),
+                "n": self.n.valor(), "barra": self.barra.currentData(), "n_sup": n_sup,
+                "barra_sup": self.barra_sup.currentData(), "rec": self.rec.valor(), "estribo": estribo,
+                "s_estribo": self.s_estribo.valor() if estribo else 0.0, "ramas": self.ramas.valor() if estribo else 2,
+                "n_corridas": None if corridas >= n_sup else corridas, "acero": acero, "acero_estribo": acero_estribo,
+                "fy": _fy_de(self.modelo, acero), "fyt": _fy_de(self.modelo, acero_estribo if acero_estribo else acero)}
+
+    @staticmethod
+    def datos_de(v):
+        """Los datos de la viga (para crear_seccion_viga y las demás), desde valores()."""
+        return {k: v[k] for k in (*cc.CAMPOS_VIGA, "acero", "acero_estribo", "fy")}
+
+    def concreto(self):
+        v = self.valores()
+        mat = self.modelo.materiales.get(v["material"])
+        return cc.concreto_viga(mat.fc if mat else 0.0, **{k: v[k] for k in cc.CAMPOS_VIGA}, fy=v["fy"],
+                                acero=v["acero"], acero_estribo=v["acero_estribo"], fyt=v["fyt"])
+
+    def error(self):
+        v = self.valores()
+        if v["material"] is None:
+            return "Primero crea un material de concreto"
+        try:
+            cc._validar_viga(self.modelo, v["material"], self.concreto())
+        except ValueError as e:
+            return str(e)
+        return None
+
+    def refrescar(self):
+        self.llenar_materiales()
+        self._actualizar()
+
+    def _actualizar(self, *_):
+        v = self.valores()
+        for campo_ in (self.s_estribo, self.ramas):
+            campo_.setEnabled(bool(v["estribo"]))
+        self.nombre.setText(textos.nombre_viga(**{k: v[k] for k in cc.CAMPOS_VIGA}, fy=v["fy"]))
+        error = self.error()
+        if error is None:
+            c = self.concreto()
+            a, iy, iz, j = cc.propiedades_rectangulo(v["b"], v["h"])
+
+            def lado(arriba):
+                por_capa, capas = cc.capas_viga(c, arriba)
+                dt, d = cc.peraltes_viga(c, arriba)
+                area = cc.area_superior(c) if arriba else cc.area_inferior(c)
+                signo = "−" if arriba else "+"
+                en_capas = f" en {capas} capas ({por_capa} por capa)" if capas > 1 else ""
+                return (f"<br>As {'arriba' if arriba else 'abajo'} = {formato.cantidad(area, 'area')}{en_capas}"
+                        f"<br>&nbsp;&nbsp;d{signo} = {formato.cantidad(d, 'seccion')}"
+                        + (f"  ·  dt{signo} = {formato.cantidad(dt, 'seccion')}" if capas > 1 else ""))
+            self.datos.setText(
+                f"A = {formato.cantidad(a, 'area')}<br>Iy = {formato.cantidad(iy, 'inercia')}"
+                f"<br>Iz = {formato.cantidad(iz, 'inercia')}<br>J = {formato.cantidad(j, 'inercia')}"
+                + lado(False) + lado(True))
+        else:
+            self.datos.setText(f"<span style='color:{colores.INTERFAZ_DESHABILITADO}'>{error}</span>")
+        self.vista.mostrar(self.concreto())
+
+
 class FormularioOtraSeccion(QWidget):
     """Sección dada por A, Iy, Iz y J (familia "otros": las viejas, sin refuerzo)."""
 
@@ -609,5 +780,6 @@ FORMULARIOS = {
     ("material", "otros"): FormularioOtroMaterial,
     ("seccion", "concreto"): FormularioSeccion,
     ("seccion", "concreto", "T"): FormularioSeccionT,
+    ("seccion", "concreto", "viga"): FormularioSeccionViga,
     ("seccion", "otros"): FormularioOtraSeccion,
 }

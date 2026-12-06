@@ -35,6 +35,8 @@ gris intermedio) solo se cambia ese color: no se dibuja nada encima. Así el tam
 "pelean" por verse cuando la tarjeta de video decide cuál está adelante).
 Nada de esto mueve la cámara (reset_camera=False): agregar un nodo no debe cambiar la vista.
 """
+import math
+
 import numpy as np
 import pyvista as pv
 from vtkmodules.vtkFiltersCore import vtkAppendPolyData
@@ -50,6 +52,7 @@ from modelo.interaccion import diametro_barra, posiciones_barras
 PARALELA = 0.999                   # |coseno| desde el cual una barra va "a lo largo" de un eje del nudo
 RECORTE_MAXIMO = 0.45              # el nudo no le quita a una barra más que esta fracción de su largo
 POSICION_EJES_LOCALES = 0.15       # dónde van los ejes locales: fracción del largo, desde el nodo i
+PRIMER_ESTRIBO = 0.05                 # m de la cara del apoyo al primer estribo (práctica usual: 5 cm)
 RECORTE_ACERO = 0.005              # m que se acorta cada tubo de acero en sus extremos (no asoma en la cara)
 FRACCION_LIBERACION = 0.06         # dónde va la bolita de una liberación: fracción del largo desde el extremo
 
@@ -102,6 +105,16 @@ class ModeloDibujado:
         if tipo == "losa":
             return [("losas", slice(*self.indice_pano[p])) for p in self.panos_de_losa.get(ident, [])]
         return []
+
+    def colorear_barras(self, colores_de):
+        """Cambia el color base de cada barra (su línea y su caja): {ID: "#rrggbb"}, el de su D/C con
+        resultados. Lo relacionado y lo elegido siguen pintándose encima (pintar)."""
+        for eid, color in colores_de.items():
+            rgb = colores.rgb(color)
+            if eid in self.indice_barra and "barras" in self.base:
+                self.base["barras"][self.indice_barra[eid]] = rgb
+            if eid in self.indice_solido and "solidos" in self.base:
+                self.base["solidos"][slice(*self.indice_solido[eid])] = rgb
 
     def pintar(self, resaltado=None, seleccion=None, enlazados=(), marcados=()):
         """Colores vigentes, en este orden (el último gana): base gris; lo relacionado con la
@@ -279,12 +292,12 @@ def _unir(mallas):
 
 
 def seccion_dibujable(modelo, el):
-    """El Concreto de la sección de la barra si se puede dibujar como sólido (rectangular o T), o None."""
+    """El Concreto de la sección de la barra si se puede dibujar como sólido (rectangular, viga o T), o None."""
     sec = modelo.secciones.get(el.seccion) if el.seccion is not None else None
     c = sec.concreto if sec is not None else None
     if c is None or c.b <= 0 or c.h <= 0:
         return None
-    if c.forma == "rectangular" or (c.forma == "T" and c.bf > 0 and 0 < c.hf < c.h):
+    if c.forma in ("rectangular", "viga") or (c.forma == "T" and c.bf > 0 and 0 < c.hf < c.h):
         return c
     return None
 
@@ -308,7 +321,10 @@ def acero_longitudinal(modelo, barras, cortes=None):
     tramos (las de una vigueta, sobre sus apoyos); sin cortes, de nodo a nodo."""
     por_radio = {}                                   # radio -> (puntos, líneas): un filtro tube por diámetro
     for eid, c in barras.items():
-        if c.forma == "T":
+        if c.forma == "viga":
+            if c.nx < 1 or not 0 < c.recubrimiento < min(c.b, c.h) / 2:
+                continue
+        elif c.forma == "T":
             if c.nx < 1 or not 0 < c.d < min(c.b / 2, c.h - c.hf):
                 continue
         elif c.nx < 2 or c.ny < 2 or not 0 < c.d < min(c.b, c.h) / 2:
@@ -332,6 +348,51 @@ def acero_longitudinal(modelo, barras, cortes=None):
                 lineas += [2, n, n + 1]
     tubos = [pv.PolyData(np.array(puntos), lines=np.array(lineas)).tube(radius=radio, n_sides=10, capping=True)
              for radio, (puntos, lineas) in por_radio.items()]
+    if not tubos:
+        return None
+    return tubos[0].merge(tubos[1:]) if len(tubos) > 1 else tubos[0]
+
+
+def estribos(modelo, barras):
+    """Malla con los estribos de las barras que los tienen (vigas y viguetas T: estribo y separación s), o
+    None. Cada estribo es un lazo cerrado en el eje de su barra, a rec + d_estribo/2 de las caras (el
+    rectángulo de VistaSeccion), y en una viga lleva sus ganchos (ramas − 2) verticales sobre barras de
+    abajo (modelo/concreto.ramas_viga). El primero va a PRIMER_ESTRIBO de la cara de cada apoyo
+    (modelo/diseno_viga.caras: media columna) y los demás repartidos parejos entre esos dos, a no más de s.
+    Esquemático, como el acero longitudinal: sin los ganchos de 135° ni el armado de los nudos."""
+    from modelo.concreto import ramas_viga
+    from modelo.diseno_viga import caras
+    por_radio = {}
+    for eid, c in barras.items():
+        if c.forma not in ("viga", "T") or not c.estribo or not c.s_estribo or c.s_estribo <= 0:
+            continue
+        de = diametro_barra(c.estribo)
+        lado = c.recubrimiento + de / 2
+        if not 0 < lado < min(c.b, c.h) / 2:
+            continue
+        p0, _pj, r, _largo = _ejes_barra(modelo, modelo.elementos[eid])
+        xi, xj = caras(modelo, eid)
+        libre = xj - xi - 2 * PRIMER_ESTRIBO
+        xs = (xi + PRIMER_ESTRIBO + np.linspace(0, libre, int(math.ceil(libre / c.s_estribo - 1e-9)) + 1)
+              if libre > 0 else [(xi + xj) / 2])
+        zc = centroide(c)
+        esquinas = [(lado, lado), (c.b - lado, lado), (c.b - lado, c.h - lado), (lado, c.h - lado)]
+        ganchos = ramas_viga(c)[1:-1] if c.forma == "viga" else []
+        puntos, lineas = por_radio.setdefault(de / 2, ([], []))
+        for x in xs:
+            centro = p0 + r[0] * x
+
+            def punto(y, z):
+                return centro + r[1] * (y - c.b / 2) + r[2] * (z - zc)
+            n = len(puntos)
+            puntos += [punto(y, z) for y, z in esquinas]
+            lineas += [5, n, n + 1, n + 2, n + 3, n]                # el lazo cerrado
+            for y in ganchos:
+                n = len(puntos)
+                puntos += [punto(y, lado), punto(y, c.h - lado)]
+                lineas += [2, n, n + 1]
+    tubos = [pv.PolyData(np.array(puntos), lines=np.array(lineas)).tube(radius=radio, n_sides=6, capping=True)
+             for radio, (puntos, lineas) in por_radio.items() if puntos]
     if not tubos:
         return None
     return tubos[0].merge(tubos[1:]) if len(tubos) > 1 else tubos[0]
@@ -389,6 +450,9 @@ def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, c
         d.actores["solidos"] = _agregar(vista, "solidos", malla, por_celda=True)
         d.actores["solidos"].GetProperty().SetOpacity(opacidad)
         acero = acero_longitudinal(modelo, con_caja, cortes)
+        lazos = estribos(modelo, con_caja)
+        if lazos is not None:
+            acero = lazos if acero is None else acero.merge(lazos)
         if acero is not None:                         # dentro del concreto: se ve al hacerlo transparente
             d.actores["acero"] = vista.add_mesh(acero, color=colores.ACERO, pickable=False,
                                                 reset_camera=False, name="acero", render=False)

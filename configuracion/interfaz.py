@@ -85,6 +85,9 @@ TOL_SNAP_PX = 12                      # distancia en pantalla para pegarse a un 
 TOL_SELECCION_PX = 8                  # distancia para resaltar y seleccionar
 TOL_CLIC_PX = 4                       # si el mouse se mueve más que esto, es arrastre (ventana o giro), no clic
 
+# ---------- Resultados ----------
+COLOREAR_DC = True                    # personalización base: con Momento o Cortante, las barras por D/C (como ETABS)
+
 # ---------- Selección ----------
 PULSO_SELECCION = True                # personalización base: lo seleccionado late suavemente (en grises)
 PERIODO_PULSO_MS = 1200               # personalización base: duración de un latido

@@ -185,6 +185,49 @@ def _dibujar_series(vista, modelo, series, componente, tamano, con_valores):
     return actores, escala
 
 
+def textos_bandas_dc():
+    """Los rangos de las bandas de D/C: "< 0.50", "0.50 – 0.70"… "> 1.00"."""
+    limites = colores.DC_LIMITES
+    return ([f"< {limites[0]:.2f}"] + [f"{a:.2f} – {b:.2f}" for a, b in zip(limites, limites[1:])]
+            + [f"> {limites[-1]:.2f}"])
+
+
+def dibujar_escala_dc(vista, titulo):
+    """La escala de colores del D/C, abajo al centro de la vista, como la de ETABS: un recuadro por banda
+    con su rango (colores.colores_dc). Un actor 2D: redibujar lo quita como a lo demás. La letra de VTK no
+    tiene φ: el título va sin ella."""
+    import vtk
+    tabla = vtk.vtkLookupTable()
+    tabla.IndexedLookupOn()
+    tabla.SetNumberOfTableValues(len(colores.colores_dc()))
+    for i, (color, texto) in enumerate(zip(colores.colores_dc(), textos_bandas_dc())):
+        tabla.SetTableValue(i, *(c / 255 for c in colores.rgb(color)), 1.0)
+        tabla.SetAnnotation(vtk.vtkVariant(i), texto)
+    escala = vtk.vtkScalarBarActor()
+    escala.SetLookupTable(tabla)
+    escala.SetOrientationToHorizontal()
+    escala.SetTitle(titulo)
+    escala.DrawAnnotationsOn()
+    escala.SetDrawTickLabels(False)
+    escala.SetAnnotationLeaderPadding(4)
+    escala.SetTextPositionToSucceedScalarBar()
+    escala.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
+    escala.SetPosition(0.25, 0.035)                  # con lugar abajo para los rangos
+    escala.SetWidth(0.5)
+    escala.SetHeight(0.09)
+    escala.SetBarRatio(0.3)
+    for propiedad in (escala.GetTitleTextProperty(), escala.GetAnnotationTextProperty()):
+        propiedad.SetColor(*(c / 255 for c in colores.rgb(colores.ETIQUETA)))
+        propiedad.SetFontFamilyToArial()
+        propiedad.ShadowOff()
+        propiedad.ItalicOff()
+        propiedad.SetFontSize(max(9, ui.TAMANO_LETRA - 2))
+    escala.GetTitleTextProperty().BoldOn()
+    escala.SetPickable(False)
+    vista.add_actor(escala, reset_camera=False, name="escala_dc", pickable=False, render=False)
+    return {"escala_dc": escala}
+
+
 def dibujar_reacciones(vista, modelo, rc, tamano, con_valores=True, filtro=None):
     """Reacciones de los apoyos para los resultados rc (de un caso o de una combinación); en una planta o
     una elevación, las de sus nodos (filtro). Devuelve {"reacciones": actor, "valores_reacciones": actor}

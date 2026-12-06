@@ -43,8 +43,8 @@ def capitulo(m):
         "unidades del ACI 318-19, y entregan los resultados en **tonf y tonf·m**. Aquí tonf es la tonelada "
         "métrica de fuerza: 1 tonf = 1000 kgf = 9.80665 kN. El programa las pasa a kN y kN·m antes de "
         "mostrarlas (`modelo/interaccion.py`).",
-        "**Vigueta T** (capítulo 5): las fórmulas reciben y devuelven **kN y m**; las que el ACI 318-19 "
-        "escribe con $\\sqrt{f'_c}$ en psi pasan $f'_c$ a psi, calculan el esfuerzo en psi y lo vuelven a "
+        "**Vigueta T y viga rectangular** (capítulos 5 y 6): las fórmulas reciben y devuelven **kN y m**; las "
+        "que el ACI 318-19 escribe con $\\sqrt{f'_c}$ en psi pasan $f'_c$ a psi, calculan el esfuerzo en psi y lo vuelven a "
         "kN/m² (`calculo/diseno/viga.py`).",
     ])
 
@@ -69,7 +69,8 @@ def capitulo(m):
     m.titulo("Alcance de esta versión", 2)
     m.parrafo("Esta versión documenta la matriz de rigidez de la barra y su transformación (capítulo 2), las "
               "cargas en barras con sus fuerzas de empotramiento y los diagramas N, V, M y T (capítulo 3), los "
-              "diagramas de interacción de columnas (capítulo 4) y el diseño de la vigueta T de las losas "
-              "nervadas (capítulo 5). Quedan por documentar, aunque el programa ya las calcula: el ensamble y la "
+              "diagramas de interacción de columnas (capítulo 4), el diseño de la vigueta T de las losas "
+              "nervadas (capítulo 5) y el de las vigas rectangulares de los pórticos, con la demanda/capacidad de "
+              "vigas y columnas (capítulo 6). Quedan por documentar, aunque el programa ya las calcula: el ensamble y la "
               "solución del sistema, la deformada, las propiedades del concreto y de la sección, el peso propio "
               "y las combinaciones de carga.")

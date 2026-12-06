@@ -477,6 +477,19 @@ def _seccion_rectangular(p, color):
         _punto(p, color, (x, y), 1.2)
 
 
+def _seccion_viga(p, color):
+    """Una viga: el rectángulo con su estribo (más fino) y sus barras abajo y arriba."""
+    p.drawRect(QRectF(6, 3, 12, 18))
+    p.save()
+    lapiz = p.pen()
+    lapiz.setWidthF(0.9)
+    p.setPen(lapiz)
+    p.drawRect(QRectF(8, 5, 8, 14))
+    p.restore()
+    for x, y in ((9.9, 16.9), (12, 16.9), (14.1, 16.9), (9.9, 7.1), (14.1, 7.1)):
+        _punto(p, color, (x, y), 0.95)
+
+
 def _seccion_t(p, color):
     """Una sección T (viga o vigueta con su losa) con su barra abajo."""
     p.drawPolygon(_poligono([(2.5, 4), (21.5, 4), (21.5, 9), (14.5, 9), (14.5, 20.5), (9.5, 20.5), (9.5, 9),
@@ -681,6 +694,7 @@ _DIBUJOS = {
     "acero": _acero,
     "seccion_rectangular": _seccion_rectangular,
     "seccion_t": _seccion_t,
+    "seccion_viga": _seccion_viga,
     "matriz": _matriz,
     "interaccion": _interaccion,
     "portico": _portico,

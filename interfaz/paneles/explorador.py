@@ -174,7 +174,7 @@ class Explorador(QDockWidget):
             self._hoja(matrices, f"Elemento {eid}", ("matriz", eid), "matriz")
         diagramas = self._grupo(self.arbol_tablas, "Diagramas de interacción", "diagramas", "interaccion")
         for sid, sec in modelo.secciones.items():
-            if sec.concreto is not None and sec.concreto.forma != "T":     # la T (vigas) no tiene diagrama
+            if sec.concreto is not None and sec.concreto.forma not in ("T", "viga"):   # vigas: sin diagrama
                 self._hoja(diagramas, f"{textos.nombre(sec, modelo)} ({sec.concreto.forma})", ("seccion", sid),
                            "interaccion")
 

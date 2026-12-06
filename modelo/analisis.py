@@ -297,14 +297,19 @@ def analizar(modelo):
     return {caso: analizar_caso(modelo, caso, por_caso.get(caso, {})) for caso in modelo.casos}
 
 
-def analizar_con_inercias(modelo, factores):
-    """Todos los casos con Iy e Iz de cada barra por su factor ({ID de barra: factor}; las demás, con
-    Ig): {ID de caso: ResultadoCaso}, con fuerzas y desplazamientos de ese mismo análisis (sin bruta).
-    Sirve para las deflexiones con Ie (ACI 318-19 §24.2.3): factor = Ie/Ig de cada claro."""
+def analizar_con_inercias(modelo, factores, casos=None):
+    """Los casos (todos, o los IDs de `casos`) con Iy e Iz de cada barra por su factor ({ID de barra:
+    factor}; las demás, con Ig): {ID de caso: ResultadoCaso}, con fuerzas y desplazamientos de ese mismo
+    análisis (sin bruta). Sirve para las deflexiones con Ie (ACI 318-19 §24.2.3): factor = Ie/Ig de cada
+    claro o de cada viga. Con losas, sus cargas a las vigas entran como en analizar."""
     vista = ModeloAgrietado(modelo, factores)
+    por_caso = {}
+    if getattr(modelo, "losas", None):
+        from modelo.losas import cargas_a_vigas
+        por_caso = cargas_a_vigas(modelo)
     salida = {}
-    for caso in modelo.casos:
-        F, fef, locales = _cargas_del_caso(modelo, caso, {})
+    for caso in (modelo.casos if casos is None else casos):
+        F, fef, locales = _cargas_del_caso(modelo, caso, por_caso.get(caso, {}))
         salida[caso] = ResultadoCaso(caso, resolver(vista, F, fef), locales, modelo.casos[caso].nombre)
     return salida
 

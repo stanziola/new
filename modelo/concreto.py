@@ -12,9 +12,11 @@ secciones que lo usan. El modelo trae "Acero Grado 60" (60 ksi, A615) por defect
 acero_por_defecto al hacer Nuevo y al crear la primera sección de concreto, y el archivo al abrir uno
 viejo. Las funciones que reciben fy (sin acero) toman el acero del modelo con ese fy, o lo crean.
 """
+import math
+
 from calculo.concreto import (GAMMA_CONCRETO, POISSON, PSI, modulos, propiedades_rectangulo,   # noqa: F401
                               propiedades_T)
-from calculo.diseno.viga import ES, area_barra, diametro_barra
+from calculo.diseno.viga import ES, SEPARACION_LIBRE, area_barra, barras_por_capa, diametro_barra, peraltes
 from modelo.estructura import FY_DEFECTO, Concreto
 
 TOL = 1e-9
@@ -202,13 +204,15 @@ def d_superior(c):
 
 
 def peralte_positivo(c):
-    """d para el momento positivo (barras de abajo en tracción): h − d desde abajo."""
-    return c.h - c.d
+    """d para el momento positivo (barras de abajo en tracción): h − d desde abajo (en una viga, hasta el
+    centroide de sus capas)."""
+    return peraltes_viga(c)[1] if c.forma == "viga" else c.h - c.d
 
 
 def peralte_negativo(c):
-    """d para el momento negativo (barras de arriba en tracción): h − (rec + d_estribo + db_sup/2)."""
-    return c.h - d_superior(c)
+    """d para el momento negativo (barras de arriba en tracción): h − (rec + d_estribo + db_sup/2) (en una
+    viga, hasta el centroide de sus capas)."""
+    return peraltes_viga(c, arriba=True)[1] if c.forma == "viga" else c.h - d_superior(c)
 
 
 def area_inferior(c):
@@ -258,9 +262,11 @@ def _nombre_de_T(c):
 
 
 def nombre_automatico(c):
-    """El nombre automático de una sección de concreto (rectangular o T), o None (circular)."""
+    """El nombre automático de una sección de concreto (rectangular, T o viga), o None (circular)."""
     if c.forma == "T":
         return _nombre_de_T(c)
+    if c.forma == "viga":
+        return _nombre_de_viga(c)
     if c.forma == "rectangular":
         return nombre_seccion(c.b, c.h, c.nx, c.ny, c.barra, c.fy)
     return None
@@ -338,6 +344,241 @@ def refuerzo_T(c):
     s_estribo y sus aceros."""
     return {"barra_sup": c.barra_sup, "n_sup": c.n_sup, "rec": c.recubrimiento, "estribo": c.estribo,
             "s_estribo": c.s_estribo, "acero": c.acero, "acero_estribo": c.acero_estribo}
+
+
+# ---------------------------------------------------------------- Viga rectangular (diciembre de 2026)
+# Se guarda en un Concreto con forma "viga": b × h, n barras #barra abajo y n_sup barras #barra_sup
+# arriba, cada grupo en capas de las que caben en el ancho (§25.2: barras_por_capa y peraltes, de
+# calculo/diseno/viga.py), con su recubrimiento libre (al estribo), el estribo #estribo de `ramas` ramas
+# a s_estribo (0 = sin estribos) y n_corridas barras de arriba corridas en todo el claro (las de ρ' en
+# λΔ; None = todas). d (de abajo al centro de la capa de afuera de abajo) sale del recubrimiento, como en
+# la T. Sin diagrama de interacción: se diseña a flexión y cortante (modelo/diseno_viga.py). Los datos van
+# por nombre (CAMPOS_VIGA y datos_viga): el formulario, Definir y la pestaña Diseño usan los mismos.
+CAMPOS_VIGA = ("b", "h", "n", "barra", "n_sup", "barra_sup", "rec", "estribo", "s_estribo", "ramas", "n_corridas")
+
+
+def nombre_seccion_viga(b, h, n, barra, n_sup, barra_sup, estribo=0, s_estribo=0.0, ramas=2, n_corridas=None,
+                        fy=FY_DEFECTO, **_otros):
+    """Nombre automático, siempre en cm y MPa: "Viga 40x70 5#8 sup 8#8 E#4@13". Con barras de arriba que
+    no son todas corridas, otras ramas u otro acero: "Viga 40x70 5#8 sup 8#8 (6 corridas) E#4@13 3 ramas
+    fy 276 MPa"."""
+    nombre = f"Viga {_cm(b)}x{_cm(h)} {n}#{barra} sup {n_sup}#{barra_sup}"
+    if n_corridas is not None and n_corridas < n_sup:
+        nombre += f" ({n_corridas} corridas)"
+    if estribo:
+        nombre += f" E#{estribo}@{_cm(s_estribo)}"
+        if ramas != 2:
+            nombre += f" {ramas} ramas"
+    return nombre if abs(fy - FY_DEFECTO) < 1e-6 * FY_DEFECTO else f"{nombre} fy {round(fy / 1000):g} MPa"
+
+
+def concreto_viga(fc, b, h, n, barra, n_sup, barra_sup, rec, estribo=0, s_estribo=0.0, ramas=2, n_corridas=None,
+                  fy=FY_DEFECTO, acero=None, acero_estribo=None, fyt=None):
+    """El Concreto de una viga (sin validar). d = rec + d_estribo + db/2 (de abajo a la capa de afuera).
+    Sin estribos no hay separación ni ramas; n_corridas igual a n_sup (o más) es None: todas corridas."""
+    if not estribo:
+        estribo, s_estribo, ramas = 0, 0.0, 2
+    if n_corridas is not None and n_corridas >= n_sup:
+        n_corridas = None
+    return Concreto(forma="viga", fc=fc, d=rec + _d_estribo(estribo) + diametro_barra(barra) / 2, barra=barra,
+                    b=b, h=h, nx=n, ny=1, fy=fy, barra_sup=barra_sup, n_sup=n_sup, recubrimiento=rec,
+                    estribo=estribo, s_estribo=s_estribo, acero=acero, acero_estribo=acero_estribo,
+                    fyt=fy if fyt is None else fyt, ramas=int(ramas), n_corridas=n_corridas)
+
+
+def datos_viga(c):
+    """Los datos de una viga por nombre (CAMPOS_VIGA y sus aceros), para crear otra igual o cambiarla."""
+    return {"b": c.b, "h": c.h, "n": c.nx, "barra": c.barra, "n_sup": c.n_sup, "barra_sup": c.barra_sup,
+            "rec": c.recubrimiento, "estribo": c.estribo, "s_estribo": c.s_estribo, "ramas": c.ramas,
+            "n_corridas": c.n_corridas, "acero": c.acero, "acero_estribo": c.acero_estribo}
+
+
+def corridas(c):
+    """Cuántas barras de arriba de una viga van corridas en todo el claro (las de ρ')."""
+    return c.n_sup if c.n_corridas is None else min(c.n_corridas, c.n_sup)
+
+
+def capas_viga(c, arriba=False):
+    """(barras por capa, cantidad de capas) de las barras de abajo (o de arriba) de una viga (§25.2.1)."""
+    db = diametro_barra(c.barra_sup if arriba else c.barra)
+    por_capa = barras_por_capa(c.b, c.recubrimiento, _d_estribo(c.estribo), db)
+    n = c.n_sup if arriba else c.nx
+    return por_capa, (math.ceil(n / por_capa) if por_capa else 0)
+
+
+def peraltes_viga(c, arriba=False):
+    """(dt, d) de una viga desde el borde comprimido: del momento positivo (las barras de abajo en
+    tracción) o, con arriba=True, del negativo. dt llega a la capa de afuera (εt) y d al centroide (Mn)."""
+    db = diametro_barra(c.barra_sup if arriba else c.barra)
+    return peraltes(c.h, c.recubrimiento, _d_estribo(c.estribo), db, c.n_sup if arriba else c.nx,
+                    capas_viga(c, arriba)[0])
+
+
+def _sobre(k, m):
+    """Índices de k de las m barras de la capa de afuera, repartidos de forma simétrica (k ≤ m)."""
+    if k >= m:
+        return list(range(m))
+    if k == 1:
+        return [m // 2]
+    return sorted({int(i * (m - 1) / (k - 1) + 0.5) for i in range(k)})
+
+
+def barras_viga(c):
+    """[(y, z, #)]: centros de las barras de una viga, en m desde la esquina inferior izquierda (a lo ancho
+    b, a lo alto h). Las de abajo y las de arriba, cada grupo en capas llenas desde afuera: la de afuera
+    repartida entre las esquinas del estribo y las de adentro sobre barras de la de afuera (§25.2.2),
+    de forma simétrica (dos: sobre las esquinas)."""
+    puntos = []
+    for arriba in (False, True):
+        numero, n = (c.barra_sup, c.n_sup) if arriba else (c.barra, c.nx)
+        por_capa = capas_viga(c, arriba)[0]
+        if n < 1 or por_capa < 1:
+            continue
+        db = diametro_barra(numero)
+        borde = c.recubrimiento + _d_estribo(c.estribo) + db / 2
+        afuera = _a_lo_ancho(min(n, por_capa), borde, c.b)
+        quedan, capa = n, 0
+        while quedan > 0:
+            k = min(quedan, por_capa)
+            z = borde + capa * (db + SEPARACION_LIBRE)
+            puntos += [(afuera[i], c.h - z if arriba else z, numero) for i in _sobre(k, len(afuera))]
+            quedan -= k
+            capa += 1
+    return puntos
+
+
+def _a_lo_ancho(n, borde, ancho):
+    """n posiciones repartidas en el ancho, a `borde` de cada cara (una sola: al centro)."""
+    return [borde + i * (ancho - 2 * borde) / (n - 1) for i in range(n)] if n > 1 else [ancho / 2]
+
+
+def ramas_viga(c):
+    """Posiciones a lo ancho (m, desde la cara izquierda, ordenadas) de las ramas de los estribos de una
+    viga: las dos del estribo cerrado (su eje, a rec + d_estribo/2 de cada cara) y las de sus ganchos
+    (ramas − 2), sobre barras de la capa de afuera de abajo repartidas de forma simétrica. Vacía sin
+    estribos. La mayor distancia entre dos vecinas es la separación a lo ancho de la Tabla 9.7.6.2.2."""
+    if not c.estribo:
+        return []
+    de = _d_estribo(c.estribo)
+    lado = c.recubrimiento + de / 2
+    if c.ramas <= 2:
+        return [lado, c.b - lado]
+    db = diametro_barra(c.barra)
+    afuera = _a_lo_ancho(min(c.nx, max(1, capas_viga(c)[0])), c.recubrimiento + de + db / 2, c.b)
+    return [lado] + [afuera[i] for i in _sobre(c.ramas, len(afuera))][1:-1] + [c.b - lado]
+
+
+def _validar_viga(modelo, material, c):
+    mat = modelo.materiales.get(material)
+    if mat is None or mat.fc is None:
+        raise ValueError("Elige un material de concreto")
+    _positivos(b=c.b, h=c.h, recubrimiento=c.recubrimiento, fy=c.fy)
+    if c.nx < 2 or c.n_sup < 2:
+        raise ValueError("Pon al menos dos barras abajo y dos arriba (las esquinas del estribo)")
+    capas = {}
+    for arriba, texto in ((False, "abajo"), (True, "arriba")):
+        capas[arriba] = capas_viga(c, arriba)
+        if capas[arriba][0] < 2:
+            raise ValueError(f"Las barras de {texto} no caben: ni dos por capa en el ancho (§25.2.1)")
+    # Las capas de adentro de abajo y de arriba deben quedar separadas (1 in libre, como entre capas)
+    db, db_sup = diametro_barra(c.barra), diametro_barra(c.barra_sup)
+    alto_abajo = c.d + (capas[False][1] - 1) * (db + SEPARACION_LIBRE) + db / 2
+    alto_arriba = d_superior(c) + (capas[True][1] - 1) * (db_sup + SEPARACION_LIBRE) + db_sup / 2
+    if alto_abajo + alto_arriba + SEPARACION_LIBRE > c.h + 1e-9:
+        raise ValueError("Las capas de abajo y de arriba no caben en la altura: menos barras o una viga más alta")
+    if c.estribo:
+        if c.s_estribo <= 0:
+            raise ValueError("La separación de los estribos debe ser positiva")
+        if c.ramas < 2:
+            raise ValueError("Un estribo tiene al menos dos ramas")
+        afuera = min(min(c.nx, capas[False][0]), min(c.n_sup, capas[True][0]))
+        if c.ramas > afuera:
+            raise ValueError(f"Cada rama abraza una barra: con {c.ramas} ramas hacen falta {c.ramas} barras en la "
+                             f"capa de afuera, abajo y arriba (hay {afuera})")
+    if c.n_corridas is not None and not 0 <= c.n_corridas <= c.n_sup:
+        raise ValueError("Las barras corridas de arriba van de 0 a las que hay arriba")
+    return mat
+
+
+def _igual_viga(c, otra):
+    return (c is not None and c.forma == "viga"
+            and all(getattr(c, k) == getattr(otra, k) for k in ("barra", "nx", "barra_sup", "n_sup", "estribo",
+                                                                  "ramas", "n_corridas"))
+            and all(abs(getattr(c, k) - getattr(otra, k)) < TOL for k in ("b", "h", "recubrimiento", "s_estribo"))
+            and abs(c.fy - otra.fy) < 1e-6 * otra.fy and abs(c.fyt - otra.fyt) < 1e-6 * otra.fyt
+            and _mismo_acero(c, otra.acero)
+            and (otra.acero_estribo is None or c.acero_estribo is None or c.acero_estribo == otra.acero_estribo))
+
+
+def _nombre_de_viga(c):
+    return nombre_seccion_viga(c.b, c.h, c.nx, c.barra, c.n_sup, c.barra_sup, c.estribo, c.s_estribo, c.ramas,
+                               c.n_corridas, c.fy)
+
+
+def _viga(modelo, material, datos, crear=True):
+    """El Concreto validado de una viga: datos son los de CAMPOS_VIGA (n_corridas, ramas, estribo y
+    s_estribo pueden faltar) más acero y acero_estribo. Sin acero, el del modelo con fy (datos["fy"],
+    Grado 60 si falta): crear=False no lo crea (para buscar)."""
+    mat = modelo.materiales.get(material)
+    if mat is None or mat.fc is None:
+        raise ValueError("Elige un material de concreto")
+    datos = dict(datos)
+    fy, acero, acero_estribo = datos.pop("fy", FY_DEFECTO), datos.pop("acero", None), datos.pop("acero_estribo", None)
+    datos.pop("fyt", None)
+    if crear:
+        acero, fy, acero_estribo, fyt = _aceros_T(modelo, fy, acero, acero_estribo)
+    else:
+        if acero is not None and es_acero(modelo.materiales.get(acero)):
+            fy = modelo.materiales[acero].fy
+        else:
+            acero = buscar_acero(modelo, fy)
+        acero_estribo = acero if acero_estribo is None else acero_estribo
+        fyt = modelo.materiales[acero_estribo].fy if es_acero(modelo.materiales.get(acero_estribo)) else fy
+    c = concreto_viga(mat.fc, fy=fy, acero=acero, acero_estribo=acero_estribo, fyt=fyt,
+                      **{k: v for k, v in datos.items() if k in CAMPOS_VIGA})
+    _validar_viga(modelo, material, c)
+    return c
+
+
+def buscar_seccion_viga(modelo, material, **datos):
+    """ID de una viga con exactamente esos datos (los de _viga), ese material y esos aceros, o None (no
+    crea nada)."""
+    buscada = _viga(modelo, material, datos, crear=False)
+    for sid, sec in modelo.secciones.items():
+        if sec.material == material and _igual_viga(sec.concreto, buscada):
+            return sid
+    return None
+
+
+def crear_seccion_viga(modelo, material, **datos):
+    """Crea la sección de viga (con nombre y las propiedades del rectángulo) y devuelve su ID."""
+    c = _viga(modelo, material, datos)
+    a, iy, iz, j = propiedades_rectangulo(c.b, c.h)
+    return modelo.agregar_seccion(_nombre_de_viga(c), a, iy, iz, j, c, material)
+
+
+def buscar_o_crear_seccion_viga(modelo, material, **datos):
+    """La viga con esos datos: la que ya existe o una nueva. Devuelve (ID, True si es nueva)."""
+    sid = buscar_seccion_viga(modelo, material, **datos)
+    if sid is not None:
+        return sid, False
+    return crear_seccion_viga(modelo, material, **datos), True
+
+
+def cambiar_seccion_viga(modelo, sid, material, **datos):
+    """Cambia una sección en su lugar por una viga (todas sus barras la toman, con su material).
+    Devuelve las barras que la usan."""
+    c = _viga(modelo, material, datos)
+    otra = buscar_seccion_viga(modelo, material, **datos)
+    if otra is not None and otra != sid:
+        raise ValueError(f"Ya existe una sección igual: {modelo.secciones[otra].nombre}")
+    sec = modelo.secciones[sid]
+    sec.concreto, sec.material, sec.nombre = c, material, _nombre_de_viga(c)
+    sec.a, sec.iy, sec.iz, sec.j = propiedades_rectangulo(c.b, c.h)
+    barras = uso_seccion(modelo, sid)
+    for eid in barras:
+        modelo.elementos[eid].material = material
+    return barras
 
 
 def centroide(c):

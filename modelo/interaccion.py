@@ -5,6 +5,7 @@ El cálculo devuelve tonne_force (tonelada métrica) y tonne_force·m; aquí se 
 (× 9.80665), que son las unidades internas del programa.
 """
 import math
+from dataclasses import astuple, dataclass, field
 from functools import lru_cache
 
 import numpy as np
@@ -58,9 +59,13 @@ def posiciones_barras(c, con_numero=False):
     (a lo ancho b, a lo alto h). Nx barras en las caras de arriba y abajo y dos por cada fila
     intermedia: el mismo arreglo que usa el cálculo (calculo/interaccion/biaxial.py, _barras).
     En una T (con "b" el alma): nx barras abajo, repartidas en el alma, a d del borde inferior, y
-    n_sup arriba, a d_superior del borde de arriba, también en el ancho del alma.
+    n_sup arriba, a d_superior del borde de arriba, también en el ancho del alma. En una viga, las de
+    abajo y las de arriba en sus capas (modelo/concreto.barras_viga).
     con_numero: cada posición lleva también el número de su barra, (x, y, #)."""
-    if c.forma == "T":
+    if c.forma == "viga":
+        from modelo.concreto import barras_viga
+        puntos = barras_viga(c)
+    elif c.forma == "T":
         from modelo.concreto import d_superior
         abajo = [(x, c.d, c.barra) for x in _a_lo_ancho(c.nx, min(c.d, c.b / 2), c.b)]
         arriba = []
@@ -143,3 +148,142 @@ def superficie_3d(concreto, sec):
     else:
         X, Y, Z = biaxial.superficie(sec)
     return [np.asarray(d, dtype=float) * TONF_KN for d in (X, Y, Z)]
+
+
+# ---------------------------------------------------------------- Demanda/capacidad de columnas
+_CURVAS = {}            # (datos de la sección, grados) -> (Pn, Mn, φPn, φMn): los cortes ya calculados
+
+
+def plegada(direccion):
+    """La dirección (rad) llevada al primer cuadrante: la sección es doblemente simétrica, así que el
+    diagrama es el mismo para ±My y ±Mz."""
+    return math.atan2(abs(math.sin(direccion)), abs(math.cos(direccion)))
+
+
+def grados_de(concreto, my, mz):
+    """La dirección de la curva contra la que se revisa un punto con momentos (My, Mz): la de su
+    momento, plegada al primer cuadrante y redondeada a 1° (como el aviso de la pestaña Interacción).
+    En la circular, o sin momento, da igual: 0 (en la rectangular, sin momento, 90)."""
+    if concreto.forma == "circular":
+        return 0
+    if math.hypot(my, mz) < 1e-9:
+        return 90
+    return int(round(math.degrees(plegada(direccion_momento(my, mz)))))
+
+
+def curva_en(concreto, grados):
+    """El corte de la superficie de diseño en esa dirección (grados enteros): (Pn, Mn, φPn, φMn) en kN y
+    kN·m (curva_direccion). Se guarda por sección y grado: la pestaña Interacción y el D/C de las columnas
+    usan los mismos cortes, y una sección que se repite en muchas columnas se calcula una vez."""
+    clave = (astuple(concreto), int(grados))
+    if clave not in _CURVAS:
+        _CURVAS[clave] = curva_direccion(concreto, propiedades(concreto), math.radians(grados))
+    return _CURVAS[clave]
+
+
+def relacion_pm(phi_pn, phi_mn, pu, mu):
+    """Demanda/capacidad radial del punto (Pu, Mu) contra el diagrama de diseño de su dirección, como
+    ETABS: la distancia del origen al punto entre la distancia del origen al borde del diagrama, sobre la
+    misma recta. < 1 adentro, 1 en el borde y > 1 afuera: coincide con dentro_del_diagrama. El borde es
+    la curva (φPn, φMn) cerrada por el eje P. Pu en kN (compresión positiva), Mu (el resultante) en kN·m.
+    Si la recta corta el borde más de una vez, se toma el corte más cercano al origen (del lado seguro).
+    inf si el origen queda fuera del diagrama (una sección que no resiste ni sin carga)."""
+    pn = np.asarray(phi_pn, dtype=float)
+    mn = np.abs(np.asarray(phi_mn, dtype=float))
+    mu = abs(float(mu))
+    pu = float(pu)
+    if mu <= 1e-9 * max(1.0, float(mn.max())):                    # sobre el eje P: el techo o la tracción
+        if pu > 0:
+            return pu / pn.max() if pn.max() > 0 else math.inf
+        if pu < 0:
+            return pu / pn.min() if pn.min() < 0 else math.inf
+        return 0.0
+    # El borde cerrado: del eje P en la tracción, la curva y de vuelta al eje P en el techo
+    m = np.concatenate([[0.0], mn, [0.0]])
+    p = np.concatenate([[pn[0]], pn, [pn[-1]]])
+    ma, pa, mb, pb = m[:-1], p[:-1], m[1:], p[1:]
+    # s·(Mu, Pu) = A + t·(B − A), con s > 0 y 0 ≤ t ≤ 1
+    det = -mu * (pb - pa) + pu * (mb - ma)
+    con = np.abs(det) > 1e-12 * max(1.0, mu * abs(pu) + mu * mu)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        s = np.where(con, (-ma * (pb - pa) + pa * (mb - ma)) / det, np.nan)
+        t = np.where(con, (mu * pa - pu * ma) / det, np.nan)
+    validos = con & (t >= -1e-9) & (t <= 1 + 1e-9) & (s > 1e-12)
+    if not validos.any():
+        return math.inf
+    return 1.0 / float(s[validos].min())
+
+
+@dataclass
+class RelacionColumna:
+    """El D/C de una columna: cada punto (Demanda, D/C) de las 13 combinaciones en sus extremos (y en el
+    tramo, si ahí el momento es mayor)."""
+    eid: int
+    puntos: list = field(default_factory=list)
+    error: str = ""
+
+    @property
+    def dc(self):
+        return max((r for _p, r in self.puntos), default=0.0)
+
+    @property
+    def gobierna(self):
+        """La Demanda del mayor D/C (o None)."""
+        return max(self.puntos, key=lambda x: x[1])[0] if self.puntos else None
+
+    def de(self, clave):
+        """El mayor D/C entre los puntos de esa combinación."""
+        return max((r for p, r in self.puntos if p.clave == clave), default=0.0)
+
+
+def seccion_columna(modelo, eid):
+    """El Concreto de la columna eid si tiene diagrama de interacción (rectangular o circular con
+    refuerzo y una barra vertical); si no, None."""
+    if not modelo.es_columna(eid):
+        return None
+    sec = modelo.secciones.get(modelo.elementos[eid].seccion)
+    c = sec.concreto if sec is not None else None
+    if c is None or c.forma not in ("rectangular", "circular"):
+        return None
+    return c
+
+
+def columnas_de(modelo):
+    """IDs de las columnas con diagrama de interacción (seccion_columna), ordenados."""
+    return sorted(eid for eid in modelo.elementos if seccion_columna(modelo, eid) is not None)
+
+
+def dc_columna_en(modelo, rc, eid, x=None, lado=None):
+    """D/C P–M radial a lo largo de la columna eid con los resultados rc (un caso o una combinación):
+    (x, D/C) en los puntos de sus diagramas (o en los x dados), cada punto contra el corte de la dirección
+    de su momento (curva_en), con Pu = −N. None si la barra no tiene diagrama de interacción. En los
+    extremos da lo mismo que relaciones_columnas (que solo mira los extremos y el mayor momento)."""
+    c = seccion_columna(modelo, eid)
+    if c is None:
+        return None
+    from calculo.rigidez import diagramas
+    from modelo.analisis import geometria
+    largo = geometria(modelo, eid)[2]
+    f = diagramas.internas(largo, rc.res.fuerzas[eid], rc.cargas_locales.get(eid, []), x, lado)
+    dc = [relacion_pm(*curva_en(c, grados_de(c, my, mz))[2:], -n, math.hypot(my, mz))
+          for n, my, mz in zip(f["N"], f["My"], f["Mz"])]
+    return np.asarray(f["x"], dtype=float), np.asarray(dc, dtype=float)
+
+
+def relaciones_columnas(modelo, combinados):
+    """{ID de columna: RelacionColumna}: el D/C P–M de cada punto Pu–Mu (demandas_columna) de las
+    combinaciones dadas ({clave: ResultadoCaso}, las 13 de resistencia), contra el corte de su dirección.
+    Son de primer orden: sin esbeltez ni momento mínimo (§6.6.4)."""
+    from modelo.analisis import demandas_columna
+    salida = {}
+    for eid in columnas_de(modelo):
+        c = seccion_columna(modelo, eid)
+        r = RelacionColumna(eid)
+        try:
+            for p in demandas_columna(modelo, combinados, eid):
+                _pn, _mn, phi_pn, phi_mn = curva_en(c, grados_de(c, p.my, p.mz))
+                r.puntos.append((p, relacion_pm(phi_pn, phi_mn, p.p, p.m)))
+        except ValueError as e:
+            r.error, r.puntos = str(e), []
+        salida[eid] = r
+    return salida

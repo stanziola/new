@@ -51,11 +51,36 @@ INTERACCION_SUPERFICIE = "#c4c4c4"    # superficie de interacción 3D (translúc
 INTERACCION_PUNTO = "#1f4e9c"         # puntos Pu–Mu de las combinaciones, en los diagramas de interacción
 INTERACCION_ELEGIDO = "#c0392b"       # el punto elegido en la tabla
 MEDICION = "#e67e00"                  # la cota de la herramienta Medir y sus marcas de snap
+# Demanda/capacidad (D/C) de vigas y columnas, por bandas como en ETABS (límites en DC_LIMITES): las barras
+# pintadas en 3D con Momento o Cortante, su escala abajo y la curva D/C del panel Diagrama
+DC_1 = "#4fb3d9"                      # D/C < 0.5 (celeste)
+DC_2 = "#43a047"                      # 0.5 a 0.7 (verde)
+DC_3 = "#f2c400"                      # 0.7 a 0.9 (amarillo)
+DC_4 = "#f57c00"                      # 0.9 a 1.0 (naranja)
+DC_5 = "#d32f2f"                      # más de 1.0: no cumple (rojo)
+DC_LIMITES = (0.5, 0.7, 0.9, 1.0)     # bordes de las bandas (fijos)
 
 # ---------- Cubo de vistas ----------
 CUBO_CARA = "#ffffff"
 CUBO_RESALTADO = "#bebebe"            # cara, arista o esquina bajo el mouse
 CUBO_BORDE = "#787878"
+
+
+def colores_dc():
+    """Los cinco colores de las bandas de D/C, de la menor a la mayor (los vigentes)."""
+    return (DC_1, DC_2, DC_3, DC_4, DC_5)
+
+
+def banda_dc(relacion):
+    """Índice (0 a 4) de la banda de un D/C: < 0.5, 0.5–0.7, 0.7–0.9, 0.9–1.0 (1.0 cumple) y > 1.0."""
+    if relacion > DC_LIMITES[-1] * (1 + 1e-9):
+        return len(DC_LIMITES)
+    return next((i for i, limite in enumerate(DC_LIMITES[:-1]) if relacion < limite), len(DC_LIMITES) - 1)
+
+
+def color_dc(relacion):
+    """El color de la banda de un D/C."""
+    return colores_dc()[banda_dc(relacion)]
 
 
 def rgb(color):

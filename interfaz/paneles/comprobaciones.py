@@ -29,6 +29,64 @@ def _texto(valor, magnitud):
     return f"{valor:.4f}"
 
 
+class ArbolComprobaciones(QTreeWidget):
+    """La lista de comprobaciones por grupo (Comprobacion de modelo/comprobaciones.py): en verde las que
+    cumplen, en rojo las que no y en gris las informativas o no evaluadas; la cláusula y el detalle, al
+    pasar el mouse. La usan la vigueta (Comprobaciones) y las vigas (Diseño)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setColumnCount(3)
+        self.setHeaderLabels(["Comprobación", "Valor", "Límite"])
+        self.setIndentation(12)
+        self.setSelectionMode(QAbstractItemView.NoSelection)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setTextElideMode(Qt.ElideRight)
+        cabecera = self.header()
+        cabecera.setStretchLastSection(False)
+        cabecera.setSectionResizeMode(0, QHeaderView.Stretch)
+        cabecera.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        cabecera.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.setMinimumHeight(260)
+
+    def llenar(self, comprobaciones):
+        self.clear()
+        grupos = {}
+        for x in comprobaciones:
+            grupo = grupos.get(x.grupo)
+            if grupo is None:
+                grupo = grupos[x.grupo] = QTreeWidgetItem(self, [x.grupo])
+                grupo.setFirstColumnSpanned(True)
+                grupo.setExpanded(True)
+            signo = {True: "✓", False: "✗", None: "·"}[x.cumple]
+            limite = "" if x.limite is None else f"{x.relacion} {_texto(x.limite, x.magnitud)}"
+            fila = QTreeWidgetItem(grupo, [f"{signo} {x.nombre}", _texto(x.valor, x.magnitud), limite])
+            color = {True: colores.CUMPLE, False: colores.NO_CUMPLE, None: colores.INTERFAZ_DESHABILITADO}[x.cumple]
+            tipo = "" if x.tipo == "obligatoria" else f" ({x.tipo})"
+            ayuda = f"{x.clausula}{tipo}" + (f"\n{x.detalle}" if x.detalle else "")
+            for columna in range(3):
+                fila.setForeground(columna, QBrush(QColor(color)))
+                fila.setToolTip(columna, ayuda)
+
+
+def estado(comprobaciones):
+    """"todo cumple" en verde o "N no cumplen" en rojo (texto enriquecido)."""
+    fallan = sum(1 for x in comprobaciones if x.cumple is False)
+    if fallan:
+        return f"<span style='color:{colores.NO_CUMPLE}'><b>{fallan} no cumple{'n' if fallan != 1 else ''}</b></span>"
+    return f"<span style='color:{colores.CUMPLE}'><b>todo cumple</b></span>"
+
+
+def tabla_resumen(filas):
+    """Las filas (nombre, valor, detalle) de lo que manda, como tabla de texto enriquecido: el detalle,
+    en gris, debajo de cada una."""
+    gris = colores.INTERFAZ_DESHABILITADO
+    return "<table cellspacing=2>" + "".join(
+        f"<tr><td><b>{n}</b>&nbsp;</td><td align=right>{v}</td></tr>"
+        + (f"<tr><td colspan=2 style='color:{gris}'>{d}</td></tr>" if d else "") for n, v, d in filas) + "</table>"
+
+
 class PestanaComprobaciones(QWidget):
     vigueta_editada = Signal(int, object)        # (ID de losa, datos de la T)
 
@@ -41,20 +99,7 @@ class PestanaComprobaciones(QWidget):
         self.resumen = QLabel()
         self.resumen.setTextFormat(Qt.RichText)
         self.resumen.setWordWrap(True)
-        self.arbol = QTreeWidget()
-        self.arbol.setColumnCount(3)
-        self.arbol.setHeaderLabels(["Comprobación", "Valor", "Límite"])
-        self.arbol.setIndentation(12)
-        self.arbol.setSelectionMode(QAbstractItemView.NoSelection)
-        self.arbol.setFocusPolicy(Qt.NoFocus)
-        self.arbol.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.arbol.setTextElideMode(Qt.ElideRight)
-        cabecera = self.arbol.header()
-        cabecera.setStretchLastSection(False)
-        cabecera.setSectionResizeMode(0, QHeaderView.Stretch)
-        cabecera.setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        cabecera.setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.arbol.setMinimumHeight(260)
+        self.arbol = ArbolComprobaciones()
 
         caja = QGroupBox("Vigueta de la losa (cambia la de todos sus paños)")
         forma = QFormLayout(caja)
@@ -105,12 +150,9 @@ class PestanaComprobaciones(QWidget):
             self.mostrar_error(diseno.error)
             return
         c = diseno.concreto
-        fallan = sum(1 for x in diseno.comprobaciones if x.cumple is False)
-        estado = (f"<span style='color:{colores.NO_CUMPLE}'><b>{fallan} no cumple{'n' if fallan != 1 else ''}</b></span>"
-                  if fallan else f"<span style='color:{colores.CUMPLE}'><b>todo cumple</b></span>")
         self.titulo.setText(f"<b>{diseno.nombre}</b> — vigueta T {formato.cantidad(c.b, 'seccion', False)} × "
                             f"{formato.cantidad(c.h, 'seccion')}, s = {formato.cantidad(diseno.s, 'seccion')}, "
-                            f"bf = {formato.cantidad(diseno.bf, 'seccion')} · {estado}")
+                            f"bf = {formato.cantidad(diseno.bf, 'seccion')} · {estado(diseno.comprobaciones)}")
         filas = [
             ("Mu+ máximo", formato.cantidad(diseno.mu_pos.valor, "momento"), diseno.mu_pos.detalle()),
             ("Mu− máximo (cara)", formato.cantidad(diseno.mu_neg.valor, "momento"), diseno.mu_neg.detalle()),
@@ -125,28 +167,8 @@ class PestanaComprobaciones(QWidget):
             ("Mcr+ / Ig / Icr", f"{formato.cantidad(diseno.mcr_pos, 'momento')} / {formato.cantidad(diseno.ig, 'inercia')}"
              f" / {formato.cantidad(diseno.icr_pos, 'inercia')}", "Ec. 24.2.3.5 y sección agrietada"),
         ]
-        gris = colores.INTERFAZ_DESHABILITADO
-        self.resumen.setText("<table cellspacing=2>" + "".join(
-            f"<tr><td><b>{n}</b>&nbsp;</td><td align=right>{v}</td></tr>"
-            f"<tr><td colspan=2 style='color:{gris}'>{d}</td></tr>" for n, v, d in filas) + "</table>")
-        self.arbol.clear()
-        grupos = {}
-        for x in diseno.comprobaciones:
-            grupo = grupos.get(x.grupo)
-            if grupo is None:
-                grupo = grupos[x.grupo] = QTreeWidgetItem(self.arbol, [x.grupo])
-                grupo.setFirstColumnSpanned(True)
-                grupo.setExpanded(True)
-            signo = {True: "✓", False: "✗", None: "·"}[x.cumple]
-            limite = "" if x.limite is None else f"{x.relacion} {_texto(x.limite, x.magnitud)}"
-            fila = QTreeWidgetItem(grupo, [f"{signo} {x.nombre}", _texto(x.valor, x.magnitud), limite])
-            color = {True: colores.CUMPLE, False: colores.NO_CUMPLE, None: colores.INTERFAZ_DESHABILITADO}[x.cumple]
-            for columna in range(3):
-                fila.setForeground(columna, QBrush(QColor(color)))
-            tipo = "" if x.tipo == "obligatoria" else f" ({x.tipo})"
-            ayuda = f"{x.clausula}{tipo}" + (f"\n{x.detalle}" if x.detalle else "")
-            for columna in range(3):
-                fila.setToolTip(columna, ayuda)
+        self.resumen.setText(tabla_resumen(filas))
+        self.arbol.llenar(diseno.comprobaciones)
 
     def _poner_vigueta(self, c):
         for caja, valor in ((self.bw, c.b), (self.h, c.h), (self.hf, c.hf), (self.rec, c.recubrimiento),

@@ -103,9 +103,28 @@ def nombre_T(bw, h, bf, hf, n, barra, fy=FY_DEFECTO, barra_sup=0, n_sup=0, estri
     return texto
 
 
+def nombre_viga(b, h, n, barra, n_sup, barra_sup, estribo=0, s_estribo=0.0, ramas=2, n_corridas=None,
+                fy=FY_DEFECTO, **_otros):
+    """Nombre automático de una viga, en la unidad de sección: "Viga 40x70 5#8 sup 8#8 E#4@13", con las
+    corridas de arriba si no son todas, las ramas si no son 2 y el fy si no es Grado 60."""
+    s = lambda x: formato.compacto(x, 'seccion')        # noqa: E731
+    texto = f"Viga {s(b)}x{s(h)} {n}#{barra} sup {n_sup}#{barra_sup}"
+    if n_corridas is not None and n_corridas < n_sup:
+        texto += f" ({n_corridas} corridas)"
+    if estribo:
+        texto += f" E#{estribo}@{s(s_estribo)}"
+        if ramas != 2:
+            texto += f" {ramas} ramas"
+    if abs(fy - FY_DEFECTO) >= 1e-6 * FY_DEFECTO:
+        texto += f" fy {formato.compacto(fy, 'esfuerzo')} {unidades.simbolo('esfuerzo')}"
+    return texto
+
+
 def _automatico(sec):
     """True si la sección tiene el nombre automático (el canónico, en cm)."""
     c = sec.concreto
+    if c is not None and c.forma == "viga":
+        return sec.nombre == cc.nombre_automatico(c)
     if c is not None and c.forma == "T":
         return sec.nombre == cc.nombre_seccion_T(c.b, c.h, c.bf, c.hf, c.nx, c.barra, c.fy, c.barra_sup, c.n_sup,
                                                  c.estribo, c.s_estribo)
@@ -129,9 +148,13 @@ def nombre(obj, modelo=None):
     if not _automatico(obj):
         return obj.nombre
     c = obj.concreto
-    texto = (nombre_T(c.b, c.h, c.bf, c.hf, c.nx, c.barra, c.fy, c.barra_sup, c.n_sup, c.estribo, c.s_estribo)
-             if c.forma == "T"
-             else nombre_rectangular(c.b, c.h, c.nx, c.ny, c.barra, c.fy))
+    if c.forma == "viga":
+        texto = nombre_viga(c.b, c.h, c.nx, c.barra, c.n_sup, c.barra_sup, c.estribo, c.s_estribo, c.ramas,
+                            c.n_corridas, c.fy)
+    elif c.forma == "T":
+        texto = nombre_T(c.b, c.h, c.bf, c.hf, c.nx, c.barra, c.fy, c.barra_sup, c.n_sup, c.estribo, c.s_estribo)
+    else:
+        texto = nombre_rectangular(c.b, c.h, c.nx, c.ny, c.barra, c.fy)
     if modelo is not None:
         gemelas = [s for s in modelo.secciones.values()
                    if s is not obj and s.nombre == obj.nombre and s.material != obj.material]

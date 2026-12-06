@@ -36,6 +36,7 @@ from modelo import concreto as cc
 from modelo import losas as ml
 from calculo.rigidez import diagramas
 from modelo.analisis import ModeloAgrietado, analizar, analizar_con_inercias, desplazamientos_globales, geometria
+from modelo.comprobaciones import Comprobacion, Valor, cita as _cita    # noqa: F401 (Valor: lo usan otros)
 from modelo.estructura import nombre_combinacion
 
 PUNTOS_DEFLEXION = 41                  # puntos a lo largo de cada claro para buscar la deflexión máxima
@@ -52,36 +53,6 @@ def niveles(losa):
     return {"D": ("Carga muerta (D)", {"D": 1.0}, 0.0),
             "D+L": ("D + L (servicio)", {"D": 1.0, "L": 1.0}, 1.0),
             "sostenida": (f"{nombre_sost} (sostenida)", {"D": 1.0, "L": psi} if psi else {"D": 1.0}, psi)}
-
-
-@dataclass
-class Valor:
-    """Un valor de diseño y dónde sale: franja, claro o apoyo, caso de viva y combinación."""
-    valor: float = 0.0
-    franja: str = ""
-    lugar: str = ""                    # "claro 2", "apoyo 3 (cara izquierda)"
-    caso: str = ""                     # caso de viva
-    combinacion: str = ""
-
-    def detalle(self):
-        partes = [p for p in (self.franja, self.lugar, self.caso, self.combinacion) if p]
-        return " · ".join(partes)
-
-
-@dataclass
-class Comprobacion:
-    """Una comprobación: el valor contra el límite, si cumple y de qué cláusula sale.
-    cumple: True, False o None (informativa o no evaluada)."""
-    grupo: str                         # "Viguetas (§9.8)", "Flexión", "Cortante", "Deflexión"
-    nombre: str
-    valor: float
-    limite: float
-    relacion: str                      # "≥" o "≤": valor relacion limite
-    magnitud: str                      # para mostrar con unidades: "seccion", "momento", "fuerza", "desplazamiento", ""
-    cumple: object
-    clausula: str
-    detalle: str = ""
-    tipo: str = "obligatoria"          # "obligatoria", "recomendada" o "informativa"
 
 
 @dataclass
@@ -337,19 +308,6 @@ def _peso_por_m(sv):
 
 
 # ---------------------------------------------------------------- Comprobaciones
-PAG = {"9.8.1.2": 153, "9.8.1.3": 153, "9.8.1.4": 153, "9.8.1.5": 153, "9.8.1.6": 153, "9.8.1.7": 153,
-       "9.8.3.1": 154, "6.3.2.1": 75, "9.3.1.1": 131, "9.5.1.1": 135, "9.3.3.1": 132, "9.6.1.2": 137,
-       "22.5.5.1": 406, "22.5.1.2": 404, "24.2.2": 458, "6.5.2": 76, "9.6.3.1": 138}
-
-
-def _cita(clausula, texto=None):
-    """"ACI 318-19 §9.8.1.2 (p. 153)"; con texto (que ya dice sus páginas), ese texto."""
-    if texto:
-        return f"ACI 318-19 {texto}"
-    pag = PAG.get(clausula)
-    return f"ACI 318-19 §{clausula}" + (f" (p. {pag})" if pag else "")
-
-
 def comprobaciones(modelo, losa, d, geos):
     """La lista de Comprobacion de la vigueta (en el orden en que se muestran)."""
     c = d.concreto

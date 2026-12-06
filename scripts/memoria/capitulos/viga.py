@@ -1,0 +1,104 @@
+"""Capítulo 5: Viga rectangular de un pórtico y demanda/capacidad (calculo/diseno/viga.py,
+modelo/diseno_viga.py y modelo/interaccion.py).
+
+Fórmulas y código. Las citas del ACI 318-19 se confirmaron en el PDF de docs/codigos/ (páginas del PDF).
+"""
+from calculo.diseno import viga
+from modelo import diseno_viga, interaccion
+
+
+def capitulo(m):
+    m.titulo("Viga rectangular de un pórtico")
+    m.parrafo("Diseño de las vigas de concreto del modelo 3D con sección de viga (b × h, barras abajo y arriba en "
+              "capas y estribos con su separación y sus ramas), como la hoja de SMath del usuario: flexión positiva "
+              "y negativa, cortante, altura mínima y deflexión por carga muerta, con las 13 combinaciones de "
+              "resistencia; y la relación demanda/capacidad (D/C) de vigas y columnas. Fórmulas: "
+              "`calculo/diseno/viga.py`; cómo se juntan: `modelo/diseno_viga.py` y `modelo/interaccion.py`.")
+
+    m.titulo("Hipótesis", 2)
+    m.lista([
+        "Fuerzas del análisis con la inercia agrietada (Tabla 6.6.3.1.1(a), p. 78): el acero no cambia la "
+        "rigidez, así que cambiarlo solo vuelve a diseñar.",
+        "$M_u$ y $V_u$ entre las caras de las columnas (§9.4.2.1 y §9.4.3.1, p. 132); la cara está a media "
+        "columna, medida en la dirección de la viga.",
+        "Bloque rectangular equivalente con $\\varepsilon_{cu} = 0.003$ (§22.2.2.1, p. 400) y "
+        "$E_s = 29\\,000$ ksi (§20.2.2.2, p. 376); sin acero en compresión.",
+        "Una separación $s$ de estribos y $n$ ramas en toda la viga, como la hoja: 2 ramas son un estribo "
+        "cerrado; con más, ganchos sobre barras de abajo. $A_v = n \\, A_b$.",
+    ])
+    m.ecuacion(r"x_i = \frac{c_i}{2}, \qquad x_j = L - \frac{c_j}{2}",
+               cita="$c$: ancho de la columna en la dirección de la viga · `caras`")
+
+    m.titulo("Barras en capas", 2)
+    m.ecuacion(r"n_{capa} = \left\lfloor \frac{b - 2(r + d_e) + s_\ell}{d_b + s_\ell} \right\rfloor, \qquad "
+               r"s_\ell = \max(1\ \text{in}, \; d_b)",
+               cita="ACI 318-19 §25.2.1 (p. 469); $r$ recubrimiento libre y $d_e$ diámetro del estribo")
+    m.ecuacion(r"d_t = h - r - d_e - \frac{d_b}{2}, \qquad d = \frac{1}{n} \sum_k n_k \left( d_t - k \,(d_b + 1\ "
+               r"\text{in}) \right)",
+               cita="§25.2.2 (p. 469): 1 in libre entre capas; $d_t$ a la capa de afuera y $d$ al centroide")
+    m.codigo(viga.barras_por_capa)
+    m.codigo(viga.peraltes)
+
+    m.titulo("Flexión", 2)
+    m.parrafo("La misma `flexion` de la vigueta (capítulo anterior), con $b$ el ancho de la viga: $M_n$ con $d$ y "
+              "$\\varepsilon_t$ en la capa de afuera.")
+    m.ecuacion(r"\varepsilon_t = 0.003 \, \frac{d_t - c}{c} \ge \varepsilon_{ty} + 0.003, \qquad "
+               r"\phi M_n^{\pm} \ge M_u^{\pm}",
+               cita="ACI 318-19 Tabla 21.2.2 (p. 395) y §9.3.3.1 (p. 132); $M_u^-$ con las barras de arriba")
+    m.parrafo("Además $A_s \\ge A_{s,min}$ (§9.6.1.2, p. 137, o $\\frac{4}{3} A_{s,req}$, §9.6.1.3, p. 138), "
+              "a lo más dos capas (recomendada) y $P_u < 0.10 f'_c A_g$ (§9.5.2.1, p. 135).")
+
+    m.titulo("Cortante", 2)
+    m.ecuacion(r"V_c = \max\left( 2\lambda\sqrt{f'_c}\,b_w d, \;\; 8\lambda\,\rho_w^{1/3}\sqrt{f'_c}\,b_w d \right) "
+               r"\quad (A_v \ge A_{v,min})",
+               cita="ACI 318-19 Tabla 22.5.5.1 (a) y (b) (p. 406): «cualquiera de»; la hoja usa la (a)")
+    m.ecuacion(r"V_{s,req} = \frac{V_u}{\phi} - V_c, \qquad s_{req} = \frac{A_v f_{yt} d}{V_{s,req}}, \qquad "
+               r"V_{s,req} \le 8\sqrt{f'_c}\,b_w d",
+               cita="Ec. 22.5.8.5.3 (p. 412) y §22.5.1.2 (p. 404); $\\phi = 0.75$, $f_{yt} \\le 60$ ksi "
+                    "(Tabla 20.2.2.4(a), p. 378)")
+    m.ecuacion(r"A_v \ge A_{v,min} \;\; \text{si} \;\; V_u > \phi\lambda\sqrt{f'_c}\,b_w d",
+               cita="ACI 318-19 §9.6.3.1 (p. 138); $A_{v,min}$ de la Tabla 9.6.3.4 (p. 140)")
+    m.tabla(["$V_s$", "A lo largo", "A lo ancho"], [
+        ["$\\le 4\\sqrt{f'_c}\\,b_w d$", "$\\min(d/2, \\; 24$ in$)$", "$\\min(d, \\; 24$ in$)$"],
+        ["$> 4\\sqrt{f'_c}\\,b_w d$", "$\\min(d/4, \\; 12$ in$)$", "$\\min(d/2, \\; 12$ in$)$"],
+    ], anchos_cm=[4.5, 4.5, 4.5])
+    m.parrafo("Separación máxima de las ramas (Tabla 9.7.6.2.2, p. 149), con el $V_s$ requerido, como la hoja. "
+              "A lo ancho se mide de centro a centro entre ramas vecinas.")
+    m.codigo(viga.necesita_av_min)
+    m.codigo(viga.s_maxima)
+
+    m.titulo("Altura mínima y deflexión", 2)
+    m.ecuacion(r"h \ge \frac{\ell_n}{16, \; 18.5, \; 21 \; \text{u} \; 8} \left( 0.4 + \frac{f_y}{100\,000} \right)",
+               cita="ACI 318-19 Tabla 9.3.1.1 y §9.3.1.1.1 (p. 131), con $\\ell_n$ como la hoja; los extremos "
+                    "continuos son los que siguen en otra viga en línea")
+    m.ecuacion(r"I_e = \frac{I_{cr}}{1 - \left( \frac{(2/3) M_{cr}}{M_a} \right)^2 \left( 1 - \frac{I_{cr}}{I_g} "
+               r"\right)} \le I_g",
+               cita="Tabla 24.2.3.5 (p. 459), con $M_a$ el mayor momento positivo de la carga muerta (D) en el tramo")
+    m.ecuacion(r"\lambda_\Delta \Delta_D \le \frac{\ell_n}{480} \;\; \left(\text{o } \frac{\ell_n}{240}\right), "
+               r"\qquad \lambda_\Delta = \frac{\xi}{1 + 50\rho'}, \quad \xi = 2.0, \quad "
+               r"\rho' = \frac{A'_{s,corrida}}{b\,d}",
+               cita="Tabla 24.2.2 (p. 458), Ec. 24.2.4.1.1 y Tabla 24.2.4.1.3 (p. 460)")
+    m.parrafo("$\\Delta_D$ se obtiene volviendo a resolver los casos D con $I = I_e$ en las vigas (las columnas con "
+              "$I_g$) y se mide desde la cuerda entre los extremos. $\\Delta_L = \\Delta_{D+L} - \\Delta_D \\le "
+              "\\ell_n/360$ queda como recomendada.")
+    m.codigo(viga.h_minima)
+
+    m.titulo("Demanda/capacidad", 2)
+    m.ecuacion(r"\frac{D}{C}_{flexión} = \max\left( \frac{M_u^+}{\phi M_n^+}, \; \frac{M_u^-}{\phi M_n^-} \right), "
+               r"\qquad \frac{D}{C}_{cortante} = \frac{V_u}{\phi V_n}",
+               cita="vigas, entre las caras · `relacion_viga`")
+    m.ecuacion(r"\frac{D}{C}_{P\text{–}M} = \frac{\left| (M_u, P_u) \right|}{\left| (\phi M_n, \phi P_n)_{borde} "
+               r"\right|}",
+               cita="columnas: sobre la recta desde el origen, en el corte del diagrama en la dirección de su momento "
+                    "(radial, como ETABS); < 1 adentro y > 1 afuera")
+    m.codigo(diseno_viga.curva_dc)
+    m.codigo(interaccion.relacion_pm)
+
+    m.titulo("Limitaciones", 2)
+    m.lista([
+        "Sin los requisitos de pórtico especial de §18.6 (cortante por capacidad con $M_{pr}$, estribos cerrados en "
+        "$2h$, $\\rho \\le 0.025$ y $M_n^+ \\ge M_n^-/2$ en la cara).",
+        "Sin patrones de carga viva en las vigas del 3D (la viva en todos los claros) ni torsión.",
+        "Todas las barras de arriba van en todo el claro para $M_u^-$; $\\rho'$ cuenta solo las corridas.",
+        "Columnas: D/C de primer orden (sin esbeltez ni momento mínimo, §6.6.4) y sin revisar su cortante.",
+    ])

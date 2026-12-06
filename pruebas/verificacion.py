@@ -678,6 +678,241 @@ def verificar_diseno_vigueta():
               and np.isclose(v.h_minima(7.60, "un_extremo", fy), 7.60 / 18.5))
 
 
+def verificar_viga_rectangular():
+    """La viga del marco de la tarea contra respaldo/VIGAS.sm: 40 × 70, f'c 4000 psi, rec 1.5 in, estribos #4
+    de 2 ramas, 5 #8 abajo y 8 #8 arriba en dos capas (6 corridas). Las fórmulas de calculo/diseno/viga.py
+    para vigas (capas, εt en dt, cortante con s y s máx) y la sección de viga de modelo/concreto.py (capas,
+    nombre, ramas, validaciones y el archivo versión 11)."""
+    import json
+    import math
+    import tempfile
+    from pathlib import Path
+    from calculo.concreto import PSI, modulos
+    from calculo.diseno import viga as v
+    from modelo import archivo
+    from modelo import concreto as cc
+    print("\n===== VIGA RECTANGULAR (contra respaldo/VIGAS.sm) =====")
+    tf, pul = 9.80665, v.PULGADA
+    fc, fy = 4000 * PSI, 60000 * PSI
+    bw, h, rec, de, db = 0.40, 0.70, 1.5 * pul, v.diametro_barra(4), v.diametro_barra(8)
+
+    def cerca(valor, hoja, tol=5e-5):
+        return abs(valor / hoja - 1) < tol
+
+    por_capa = v.barras_por_capa(bw, rec, de, db)
+    dt_p, d_p = v.peraltes(h, rec, de, db, 5, por_capa)
+    dt_n, d_n = v.peraltes(h, rec, de, db, 8, por_capa)
+    comprobar(f"Capas (§25.2): {por_capa} #8 por capa con 1 in libre; d+ = {d_p * 100:.2f}, dt− = {dt_n * 100:.2f} "
+              f"y d− = {d_n * 100:.2f} cm (hoja 6, 63.65, 63.65 y 62.38)",
+              por_capa == 6 and dt_p == d_p and cerca(d_p * 100, 63.65, 1e-4) and cerca(dt_n * 100, 63.65, 1e-4)
+              and cerca(d_n * 100, 62.38, 1e-4))
+    fp = v.flexion(v.area_barra(8, 5), d_p, fc, fy, bw, dt=dt_p)
+    fn = v.flexion(v.area_barra(8, 8), d_n, fc, fy, bw, dt=dt_n)
+    comprobar(f"Positivo: a = {fp.a * 100:.4f} cm, c = {fp.c * 100:.4f} cm, εt = {fp.et:.4f}, "
+              f"φMn = {fp.phi_mn / tf:.4f} tonf·m (hoja 11.1774, 13.1498, 0.0115 y 55.8478)",
+              cerca(fp.a * 100, 11.1774) and cerca(fp.c * 100, 13.1498) and abs(fp.et - 0.0115) < 5e-5
+              and cerca(fp.phi_mn / tf, 55.8478) and fp.phi == 0.9)
+    comprobar(f"Negativo: c = {fn.c * 100:.4f} cm, εt = {fn.et:.4f} en dt (la capa de afuera), "
+              f"Mn = {fn.mn / tf:.4f} tonf·m (hoja 21.0398, 0.0061 y 91.3793)",
+              cerca(fn.c * 100, 21.0398) and abs(fn.et - 0.0061) < 5e-5 and cerca(fn.mn / tf, 91.3793)
+              and fn.et > v.flexion(v.area_barra(8, 8), d_n, fc, fy, bw).et)
+    vc_a = 2 * math.sqrt(fc / PSI) * PSI * bw * d_n         # Tabla 22.5.5.1 (a), la que usa la hoja
+    av = v.area_barra(4, 2)
+    vs_salon = v.vs_requerido(535.56, vc_a)
+    s_salon = v.s_requerida(av, fy, d_n, vs_salon)
+    s_pasillo = v.s_requerida(av, fy, d_n, v.vs_requerido(607.71, vc_a))
+    comprobar(f"Cortante: Vc (a) = {vc_a / tf:.4f} tonf y s req = {s_salon * 100:.3f} cm en el salón y "
+              f"{s_pasillo * 100:.2f} en el pasillo (hoja 22.1903, 13.169 y 11.03)",
+              cerca(vc_a / tf, 22.1903) and cerca(s_salon * 100, 13.169, 1e-4) and abs(s_pasillo - 0.1103) < 5e-5)
+    largo, ancho = v.s_maxima(vs_salon, fc, bw, d_n)
+    bajo = v.s_maxima(2 * math.sqrt(fc / PSI) * PSI * bw * d_n, fc, bw, d_n)
+    comprobar(f"s máx (Tabla 9.7.6.2.2): con Vs > 4√f'c·bw·d, {largo * 100:.2f} cm a lo largo (d/4) y "
+              f"{ancho * 100:.2f} a lo ancho (el menor de d/2 y 12 in); por debajo, d/2 y d (o 24 in)",
+              largo == d_n / 4 and ancho == min(d_n / 2, 12 * pul)
+              and bajo == (min(d_n / 2, 24 * pul), min(d_n, 24 * pul)))
+    umbral = 0.75 * math.sqrt(fc / PSI) * PSI * bw * d_n
+    comprobar("Av,min solo si Vu > φλ√f'c·bw·d (§9.6.3.1); sin Vs (Vc alcanza), s req infinita",
+              v.necesita_av_min(umbral * 1.001, fc, bw, d_n) and not v.necesita_av_min(umbral * 0.999, fc, bw, d_n)
+              and v.vs_requerido(100.0, vc_a) == 0.0 and v.s_requerida(av, fy, d_n, 0.0) == math.inf)
+    comprobar(f"Av,min = {v.av_minimo_por_s(fc, fy, bw) * 0.13 * 1e4:.4f} cm² con s = 13 cm y "
+              f"8√f'c·bw·d = {v.vn_maximo(fc, bw, d_n, 0.0):.3f} kN (hoja 0.4333 y 870.451)",
+              cerca(v.av_minimo_por_s(fc, fy, bw) * 0.13 * 1e4, 0.4333, 1e-4)
+              and cerca(v.vn_maximo(fc, bw, d_n, 0.0), 870.451))
+    ec = modulos(fc, 2.4 * tf)[0]
+    ig = bw * h ** 3 / 12
+    _fr, mcr = v.momento_agrietamiento(fc, ig, h / 2)
+    _kd, icr = v.inercia_agrietada(v.area_barra(8, 5), d_p, v.ES / ec, bw)
+    ie = v.inercia_efectiva(255.87, mcr, ig, icr)
+    lam = v.lambda_delta(v.XI[60], v.area_barra(8, 6) / (bw * d_p))
+    comprobar(f"Deflexión: Mcr = {mcr / tf:.4f} tonf·m, Icr = {icr / pul ** 4:.1f} e Ie = {ie / pul ** 4:.1f} in⁴ "
+              f"con Ma = 255.87 kN·m y λΔ = {lam:.4f} con las 6 corridas (hoja 10.8942, 11346.0, 11886.6 y 1.2523)",
+              cerca(mcr / tf, 10.8942) and cerca(icr / pul ** 4, 11345.9933) and cerca(ie / pul ** 4, 11886.5802)
+              and abs(lam - 1.2523) < 5e-5)
+
+    m = Modelo()
+    mat = cc.crear_material(m, "", fc=fc, gamma=2.4 * tf)
+    datos = dict(b=bw, h=h, n=5, barra=8, n_sup=8, barra_sup=8, rec=rec, estribo=4, s_estribo=0.13, n_corridas=6)
+    sid = cc.crear_seccion_viga(m, mat, **datos)
+    sec = m.secciones[sid]
+    c = sec.concreto
+    comprobar(f"Sección de viga «{sec.nombre}»: sus d+ y d− son los de la hoja, A e I del rectángulo",
+              sec.nombre == "Viga 40x70 5#8 sup 8#8 (6 corridas) E#4@13" and cc.peralte_positivo(c) == d_p
+              and cc.peralte_negativo(c) == d_n and cc.corridas(c) == 6 and sec.iy == bw * h ** 3 / 12)
+    pos = cc.barras_viga(c)
+    capas = sorted({round(z, 6) for _y, z, _n in pos if z > h / 2})
+    afuera = sorted(y for y, z, _n in pos if abs(z - capas[-1]) < 1e-9)
+    adentro = sorted(y for y, z, _n in pos if abs(z - capas[0]) < 1e-9)
+    comprobar(f"Sus barras: 5 abajo y 8 arriba, 6 en la capa de afuera y 2 abajo de sus esquinas",
+              len(pos) == 13 and len(capas) == 2 and len(afuera) == 6 and adentro == [afuera[0], afuera[-1]])
+    ramas = cc.ramas_viga(cc.concreto_viga(fc, bw, h, 6, 8, 8, 8, rec, estribo=4, s_estribo=0.13, ramas=4))
+    comprobar("4 ramas: las 2 del estribo y 2 ganchos sobre barras de adentro, simétricos",
+              len(ramas) == 4 and abs(ramas[1] + ramas[2] - bw) < 1e-12 and ramas == sorted(ramas))
+    rechazos = 0
+    for cambio in ({"n": 1}, {"ramas": 7}, {"b": 0.12}, {"h": 0.15, "n": 12, "n_sup": 12}, {"s_estribo": 0.0},
+                   {"n_corridas": -1}):
+        try:
+            cc.crear_seccion_viga(m, mat, **{**datos, **cambio})
+        except ValueError:
+            rechazos += 1
+    comprobar("Se rechazan: una barra abajo, más ramas que barras, barras que no caben a lo ancho o en la altura, "
+              "s = 0 y corridas negativas", rechazos == 6)
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "viga.json"
+        m.vigas_fragiles = False
+        archivo.guardar(m, ruta)
+        guardado = json.loads(ruta.read_text(encoding="utf-8"))
+        abierto, _vista = archivo.abrir(ruta)
+        comprobar("Archivo versión 11: la viga (ramas y corridas) y «Sostiene elementos que se dañan» vuelven iguales",
+                  guardado["version_formato"] == 11 and abierto.secciones[sid].concreto == c
+                  and abierto.vigas_fragiles is False)
+        del guardado["vigas"]
+        guardado["version_formato"] = 10
+        ruta.write_text(json.dumps(guardado), encoding="utf-8")
+        viejo, _vista = archivo.abrir(ruta)
+        comprobar("Un archivo de la versión 10 abre con ℓn/480 (sostiene elementos que se dañan)",
+                  viejo.vigas_fragiles is True)
+
+
+def verificar_diseno_viga():
+    """El diseño de las vigas (modelo/diseno_viga.py) en el marco de ejemplo, contra respaldo/VIGAS.sm
+    (que tomó sus demandas de frameS); una viga simple a mano (Mu = 1.4wL²/8, Vu = 1.4wL/2 y
+    Δ = 5wL⁴/384EcIe); y el D/C de las columnas (relacion_pm), coherente con el aviso de puntos fuera."""
+    import math
+    from pathlib import Path
+    from calculo.concreto import PSI
+    from calculo.diseno import viga as v
+    from modelo import archivo
+    from modelo import concreto as cc
+    from modelo import interaccion as mi
+    from modelo.diseno_viga import disenar_vigas, relaciones
+    print("\n===== DISEÑO DE VIGAS Y D/C (contra respaldo/VIGAS.sm) =====")
+    tf = 9.80665
+    m, _vista = archivo.abrir(Path(__file__).resolve().parent.parent / "ejemplos" / "marco viguetas.json")
+    res = analizar(m)
+    combinados = {k: combinar(m, res, co) for k, co in comb.aplicables(m).items()}
+    disenos = disenar_vigas(m, res, combinados)
+
+    def viga(z, y):
+        return next(d for eid, d in disenos.items() if abs(m.nodos[m.elementos[eid].ni].z - z) < 1e-9
+                    and abs(m.nodos[m.elementos[eid].ni].y - y) < 1e-9)
+
+    salon, pasillo = viga(3.5, 0.0), viga(3.5, 7.7)
+    comprobar(f"Caras a media columna: ℓn = {salon.ln:.2f} y {pasillo.ln:.2f} m, con un extremo continuo (hoja 7.30 "
+              "y ℓn/18.5)", abs(salon.ln - 7.30) < 1e-9 and abs(pasillo.ln - 2.60) < 1e-9
+              and salon.condicion == pasillo.condicion == "un_extremo")
+    comprobar(f"Salón del piso 000: Mu− = {salon.mu_neg.valor:.2f} kN·m y Vu = {salon.vu.valor:.2f} kN en la cara "
+              f"(hoja 742.23 y 535.56)", abs(salon.mu_neg.valor - 742.23) < 0.01 and abs(salon.vu.valor - 535.56) < 0.01)
+    comprobar(f"Pasillo: Mu+ = {pasillo.mu_pos.valor:.2f} kN·m (en la cara, con el sismo) y Vu = {pasillo.vu.valor:.2f} kN "
+              f"(hoja 481.21 y 607.71)", abs(pasillo.mu_pos.valor - 481.21) < 0.01 and abs(pasillo.vu.valor - 607.71) < 0.01)
+    comprobar(f"φMn+ = {salon.flexion_pos.phi_mn / tf:.4f} y φMn− = {salon.flexion_neg.phi_mn / tf:.4f} tonf·m, "
+              f"s req = {salon.s_requerida * 100:.2f} cm con Vc (b) = {salon.vc:.2f} kN (hoja 55.8478, 82.2414 y 13.17 "
+              "con la (a))", abs(salon.flexion_pos.phi_mn / tf - 55.8478) < 5e-4
+              and abs(salon.flexion_neg.phi_mn / tf - 82.2414) < 5e-4 and salon.ecuacion_vc == "b"
+              and 0.1317 < salon.s_requerida < 0.1330)
+    comprobar(f"Ma(D) = {salon.ma.valor:.2f} kN·m (hoja 255.87) e Ie = {salon.ie / salon.ig:.4f}·Ig; λΔ·ΔD = "
+              f"{salon.delta_largo * 1000:.2f} mm ≤ ℓn/480 = {salon.ln / 480 * 1000:.2f} mm",
+              abs(salon.ma.valor / 255.87 - 1) < 5e-3 and abs(salon.lambda_d - 1.2523) < 5e-5
+              and salon.delta_largo < salon.ln / 480)
+    fallan = [x.nombre for x in salon.comprobaciones if x.cumple is False]
+    comprobar(f"La viga del salón cumple todo menos la separación de las ramas a lo ancho (31.11 > 30.48 cm: con "
+              f"Vs > 4√f'c·bw·d la Tabla 9.7.6.2.2 pide 12 in): {fallan}",
+              fallan == ["Separación de las ramas a lo ancho ≤ s máx"])
+    con_tres = copy.deepcopy(m)
+    sid = con_tres.elementos[salon.eid].seccion
+    c = con_tres.secciones[sid].concreto
+    cc.cambiar_seccion_viga(con_tres, sid, con_tres.secciones[sid].material,
+                            **{**cc.datos_viga(c), "ramas": 3})
+    tres = disenar_vigas(con_tres, analizar(con_tres))[salon.eid]
+    comprobar("Con 3 ramas, cumple todo", not [x for x in tres.comprobaciones if x.cumple is False])
+
+    # Viga simple a mano: 30 × 50, 6 m, articulada en los dos extremos, carga muerta uniforme
+    s = Modelo()
+    mat = cc.crear_material(s, "", fc=4000 * PSI, gamma=2.4 * tf)
+    sec = cc.crear_seccion_viga(s, mat, b=0.30, h=0.50, n=3, barra=6, n_sup=2, barra_sup=5, rec=0.04, estribo=3,
+                                s_estribo=0.20)
+    n1, n2 = s.agregar_nodo(0, 0, 0), s.agregar_nodo(6, 0, 0)
+    s.restringir(n1, phiy=False, phiz=False)
+    s.restringir(n2, phix=False, phiy=False, phiz=False)
+    eid = s.agregar_elemento(n1, n2, mat, sec)
+    s.agregar_carga_barra(eid, "uniforme", -20.0, "Z", caso=s.caso_inicial())
+    d = disenar_vigas(s, analizar(s))[eid]
+    w = 20.0 + s.secciones[sec].a * s.materiales[mat].gamma
+    cs = s.secciones[sec].concreto
+    ig = 0.30 * 0.50 ** 3 / 12
+    _fr, mcr = v.momento_agrietamiento(cs.fc, ig, 0.25)
+    _kd, icr = v.inercia_agrietada(cc.area_inferior(cs), cc.peralte_positivo(cs), v.ES / s.materiales[mat].e, 0.30)
+    ie = v.inercia_efectiva(w * 36 / 8, mcr, ig, icr)
+    delta = 5 * w * 6 ** 4 / (384 * s.materiales[mat].e * ie)
+    comprobar(f"Viga simple: Mu+ = {d.mu_pos.valor:.3f} = 1.4wL²/8 y Vu = {d.vu.valor:.3f} = 1.4wL/2 ({d.mu_pos.combinacion})",
+              abs(d.mu_pos.valor - 1.4 * w * 36 / 8) < 1e-6 and abs(d.vu.valor - 1.4 * w * 3) < 1e-6
+              and d.condicion == "simple" and d.xi == 0 and d.xj == 6)
+    comprobar(f"Viga simple: ΔD = {d.delta_d * 1000:.4f} mm = 5wL⁴/384EcIe = {delta * 1000:.4f} mm con Ie = "
+              f"{ie / ig:.4f}·Ig (Ma = wL²/8)", abs(d.delta_d / delta - 1) < 1e-3 and abs(d.ie - ie) < 1e-12)
+
+    # Columnas: D/C P–M radial, coherente con dentro_del_diagrama
+    rel = mi.relaciones_columnas(m, combinados)
+    col = mi.seccion_columna(m, next(iter(rel)))
+    _pn, _mn, fp, fm = mi.curva_en(col, 90)
+    borde = max(abs(mi.relacion_pm(fp, fm, p, mm) - 1) for p, mm in zip(fp, fm) if abs(mm) > 1e-6)
+    rng = np.random.default_rng(7)
+    distintos = 0
+    for grados in (0, 45, 90):
+        _pn, _mn, fp, fm = mi.curva_en(col, grados)
+        for p, mm in zip(rng.uniform(fp.min() * 1.3, fp.max() * 1.3, 300), rng.uniform(0, np.abs(fm).max() * 1.3, 300)):
+            r = mi.relacion_pm(fp, fm, p, mm)
+            distintos += abs(r - 1) > 1e-6 and (r <= 1) != mi.dentro_del_diagrama(fp, fm, p, mm)
+    comprobar(f"relacion_pm: 1 en el borde (desvío {borde:.1e}) y coherente con dentro_del_diagrama en 900 puntos",
+              borde < 1e-6 and distintos == 0)
+    fuera = sum((r > 1 + 1e-6) != (not mi.dentro_del_diagrama(*mi.curva_en(col, mi.grados_de(col, p.my, p.mz))[2:],
+                                                                 p.p, p.m))
+                for x in rel.values() for p, r in x.puntos)
+    comprobar(f"Columnas del marco: D/C máx {max(x.dc for x in rel.values()):.2f} (las 40 × 40 no cumplen); los puntos "
+              "con D/C > 1 son los del aviso", fuera == 0 and max(x.dc for x in rel.values()) > 1)
+    pintar = relaciones(disenos, rel, "flexion")
+    comprobar("Para pintar: flexión, vigas y columnas; cortante, solo vigas",
+              set(pintar) == set(disenos) | set(rel) and set(relaciones(disenos, rel, "cortante")) == set(disenos))
+
+    # El D/C a lo largo de las barras (panel Diagrama) y las bandas de color (3D)
+    from configuracion import colores
+    from modelo.diseno_viga import dc_a_lo_largo
+    todas = list(combinados.values())
+    desvio = max(max(abs(np.max(dc_a_lo_largo(d, "My", todas)[1]) - d.dc_flexion),
+                     abs(np.max(dc_a_lo_largo(d, "Vz", todas)[1]) - d.dc_cortante)) for d in disenos.values())
+    comprobar(f"Viga: el máximo del D/C a lo largo de la barra con las 13 es el del diseño (desvío {desvio:.1e})",
+              desvio < 1e-12)
+    eid = next(iter(rel))
+    extremos = []
+    for clave, rc in combinados.items():
+        x, dc = mi.dc_columna_en(m, rc, eid)
+        puntos = {p.lugar: r for p, r in rel[eid].puntos if p.clave == clave}
+        extremos += [abs(dc[0] - puntos["inferior"]), abs(dc[-1] - puntos["superior"])]
+    comprobar(f"Columna: el D/C P–M a lo largo de la barra coincide en los extremos con el de los puntos Pu–Mu "
+              f"(desvío {max(extremos):.1e})", max(extremos) < 1e-12)
+    bandas = [colores.banda_dc(r) for r in (0.0, 0.4999, 0.5, 0.6999, 0.7, 0.8999, 0.9, 1.0, 1.0001, 3.0)]
+    comprobar(f"Bandas de D/C como ETABS: < 0.5, 0.5–0.7, 0.7–0.9, 0.9–1.0 (1.0 cumple) y > 1.0: {bandas}",
+              bandas == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+
+
 def verificar_losa_viguetas():
     """La losa de viguetas de la planta de la tarea (ejemplos/losa_viguetas.py): franjas, casos de viva,
     carga a las vigas (equilibrio), momentos contra la ecuación de los tres momentos, deflexión de un
@@ -1235,9 +1470,9 @@ def verificar_ejes():
         archivo.guardar(portico, ruta)
         guardado = json.loads(ruta.read_text(encoding="utf-8"))
         abierto, _vista = archivo.abrir(ruta)
-        comprobar("Archivo versión 10: los ejes y niveles (con un nombre cambiado y un nivel similar) se guardan y "
-                  "vuelven iguales",
-                  guardado["version_formato"] == 10 and abierto.ejes.a_lista() == portico.ejes.a_lista())
+        comprobar("Archivo versión 10 (o posterior): los ejes y niveles (con un nombre cambiado y un nivel similar) "
+                  "se guardan y vuelven iguales",
+                  guardado["version_formato"] >= 10 and abierto.ejes.a_lista() == portico.ejes.a_lista())
         del guardado["ejes"]
         guardado["version_formato"] = 8
         ruta.write_text(json.dumps(guardado), encoding="utf-8")
@@ -1647,6 +1882,8 @@ if __name__ == "__main__":
     verificar_seccion_T()
     verificar_vigueta_continua()
     verificar_diseno_vigueta()
+    verificar_viga_rectangular()
+    verificar_diseno_viga()
     verificar_losa_viguetas()
     verificar_reparto_parcial()
     verificar_carga_trapezoidal()

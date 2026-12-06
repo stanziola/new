@@ -26,7 +26,7 @@
 | **9.6.3.1** (p. 138) | **Av,min donde Vu > φ·λ·√f'c·bw·d**. **Cambio del 318-19**: antes era 0.5·φ·Vc. Excepciones de la Tabla 9.6.3.1, que solo lo exigen si Vu > φVc: h ≤ 10 in; vigas integradas con la losa con h ≤ el mayor de 2.5tf y 0.5bw, y h ≤ 24 in; viguetas. |
 | Tabla 9.6.3.4 (p. 140) | **Av,min/s = mayor de 0.75√f'c·bw/fyt y 50·bw/fyt.** |
 | 9.6.4 | Torsión mínima: (Av + 2At)/s ≥ el mayor de 0.75√f'c·bw/fyt y 50·bw/fyt. Para Aℓ,min, la expresión de 9.6.4.3. |
-| **Tabla 9.7.6.2.2** (p. 149) | **Separación máxima de estribos.** Si Vs ≤ 4√f'c·bw·d: a lo largo, el menor de **d/2 y 24 in**; a lo ancho, d. Si Vs > 4√f'c·bw·d: **d/4 y 12 in** a lo largo y d/2 a lo ancho. |
+| **Tabla 9.7.6.2.2** (p. 149) | **Separación máxima de las ramas de los estribos** (vigas no presforzadas). Si Vs ≤ 4√f'c·bw·d (sin λ): a lo largo, el menor de **d/2 y 24 in**; a lo ancho (entre ramas vecinas, de centro a centro), el menor de **d y 24 in**. Si Vs > 4√f'c·bw·d: a lo largo, **d/4 y 12 in**; a lo ancho, **d/2 y 12 in**. El programa usa el Vs requerido, como la hoja (`calculo/diseno/viga.s_maxima`). |
 | 9.7.6.3 (p. 149–150) | Torsión: **estribos cerrados** con ganchos de 135° (25.7.1.6), que se extienden (bt + d) más allá; separación ≤ el menor de **ph/8 y 12 in**. |
 | 9.7.6.4 (p. 150) | Barras en compresión: estribos #3 (#4 si las barras son #11 o mayores), con s ≤ el menor de 16db, 48db del estribo y la menor dimensión. Esquinas y barra por medio apoyadas a ≤ 135°, y ninguna barra a más de 6 in. |
 | 9.7.2.2–3 | Separación máxima por fisuración (24.3). Si h > 36 in, refuerzo de piel en las caras laterales. |

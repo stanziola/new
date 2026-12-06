@@ -233,6 +233,19 @@ Las notas de normas, con cláusula y página, están en [`docs/normas/`](normas/
   - ejemplos de McCormac y Brown (11.ª ed.) o de Wight;
   - casos borde en los límites de s máximo.
 - **Listo cuando:** diseña y verifica una viga continua del modelo con las fuerzas de las etapas 2 y 3.
+- **Avance (diciembre de 2026), la viga rectangular, como `respaldo/VIGAS.sm`:**
+  - fórmulas nuevas en `calculo/diseno/viga.py` (con permiso del usuario): barras por capa (§25.2.1), dt y d en capas (§25.2.2), εt en dt, Vs y s requeridos, Av,min si Vu > φλ√f'c·bw·d (§9.6.3.1) y la separación máxima de las ramas a lo largo y a lo ancho (Tabla 9.7.6.2.2, p. 149);
+  - la sección de **viga** (b × h, barras abajo y arriba en capas, estribo con su separación y sus **ramas**, y las barras de arriba corridas para ρ'), archivo versión 11;
+  - `modelo/diseno_viga.py`: caras a media columna, Mu+, Mu− y Vu entre caras con las 13, φMn± y φVn, h mínima, deflexión por carga muerta (Ie y λΔ con ρ', volviendo a resolver con Ie en las vigas) y las comprobaciones con su cláusula; el D/C de vigas (Mu/φMn, Vu/φVn) y de columnas (P–M radial, como ETABS);
+  - en la interfaz: la pestaña Diseño con el acero editable (no borra el análisis), el panel Diagrama con resistencia y D/C, las barras pintadas por D/C con su escala y los estribos en 3D;
+  - **verificado** contra la hoja con el marco de ejemplo: Mu− = 742.23, Vu = 535.56 y 607.71 kN, Mu+ = 481.21 kN·m en el pasillo, φMn+ = 55.8478 y φMn− = 82.2414 tonf·m; s requerida 13.24 cm (la hoja, 13.17 con Vc (a)); y una viga simple a mano.
+- **Hallazgos (diciembre de 2026):**
+  1. **Ramas a lo ancho** (Tabla 9.7.6.2.2): en las vigas del primer piso Vs > 4√f'c·bw·d, así que a lo ancho manda el menor de d/2 y **12 in = 30.48 cm**; las dos ramas del estribo quedan a 31.11 cm de centro a centro: no cumple. Con 3 ramas (un gancho al centro) cumple. La hoja no revisaba la separación a lo ancho.
+  2. **Vc**: el programa toma el mayor de (a) y (b) de la Tabla 22.5.5.1 («cualquiera de»); la hoja, la (a): 220.46 contra 217.61 kN.
+  3. **Deflexión por carga muerta**: el programa vuelve a resolver con Ie en las vigas (las columnas con Ig) y da λΔ·ΔD = 10.51 mm; la hoja escala la de Ig por Ig/Ie y da 13.89 mm. Las dos cumplen ℓn/480 = 15.21 mm; la de la hoja es más conservadora.
+  4. **Tabla 9.3.1.1 con ℓn**, como la hoja (la vigueta usa ℓ de eje a eje, que da más h): la de la viga es informativa y la 40 × 70 cumple con las dos.
+  5. Las **columnas 40 × 40** del marco no cumplen a flexocompresión: D/C P–M hasta 2.84 (hay que diseñarlas: etapa 4).
+- **Falta:** §18.6 (pórtico especial: cortante por capacidad con Mpr, aros en 2h, ρ ≤ 0.025, M+ ≥ M−/2), el patrón de viva en las vigas del 3D, el acero en compresión, la torsión, los cortes de barras y las longitudes de desarrollo.
 
 ## Etapa 6: Losas
 

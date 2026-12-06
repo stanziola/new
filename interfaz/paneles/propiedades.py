@@ -36,6 +36,7 @@ from configuracion.formato import FUERZAS, GDL_PANTALLA
 from interfaz import textos
 from interfaz.iconos import icono
 from interfaz.paneles.comprobaciones import PestanaComprobaciones
+from interfaz.paneles.diseno_viga import PestanaDisenoViga
 from interfaz.paneles.comunes import CampoNumero, Lista, a_la_izquierda
 from interfaz.paneles.formularios import (BARRAS, FORMULARIOS, VistaSeccion, campo, campo_barras,
                                           campo_seccion)
@@ -262,7 +263,7 @@ class PanelAsignar(QWidget):
         modelo = self._modelo
         sec = modelo.secciones.get(self.lista.currentData()) if modelo is not None else None
         c = sec.concreto if sec is not None else None
-        self.dibujo.mostrar(c if c is not None and c.forma in ("rectangular", "T") else None)
+        self.dibujo.mostrar(c if c is not None and c.forma in ("rectangular", "T", "viga") else None)
         self.dibujo.setVisible(sec is not None)
         mat = modelo.materiales.get(sec.material) if sec is not None else None
         self.material.setText(f"Material: {textos.nombre(mat)}" if mat else "")
@@ -980,6 +981,13 @@ class PanelPropiedades(QWidget):
             self._fila(g, "bf × hf", f"{formato.cantidad(c.bf, 'seccion', False)} × {formato.cantidad(c.hf, 'seccion')}")
             self._fila(g, "Barras abajo", f"{c.nx} #{c.barra}  (se edita en Definir → Secciones)")
             self._fila(g, "Barras arriba", f"{c.n_sup} #{c.barra_sup}" if c.n_sup else "ninguna")
+        elif c is not None and c.forma == "viga":              # su acero se edita en la pestaña Diseño
+            self._fila(g, "b × h", f"{formato.cantidad(c.b, 'seccion', False)} × {formato.cantidad(c.h, 'seccion')}")
+            self._fila(g, "Barras abajo", f"{c.nx} #{c.barra}")
+            self._fila(g, "Barras arriba", f"{c.n_sup} #{c.barra_sup}"
+                       + (f" ({cc.corridas(c)} corridas)" if cc.corridas(c) < c.n_sup else ""))
+            self._fila(g, "Estribos", f"#{c.estribo} a {formato.cantidad(c.s_estribo, 'seccion')}, {c.ramas} ramas"
+                       if c.estribo else "sin estribos")
         self._fila(g, "A", formato.cantidad(sec.a, "area"))
         for nombre in ("iy", "iz", "j"):
             self._fila(g, nombre.capitalize() if nombre != "j" else "J", formato.cantidad(getattr(sec, nombre), "inercia"))
@@ -1045,7 +1053,7 @@ class PanelPropiedades(QWidget):
         sec = modelo.secciones[sid]
         self._ver(textos.nombre(sec, modelo))
         c = sec.concreto
-        if c is not None and c.forma in ("rectangular", "T"):
+        if c is not None and c.forma in ("rectangular", "T", "viga"):
             self.dibujo.mostrar(c)
             self.dibujo.show()
         g = self._grupo("Sección")
@@ -1059,6 +1067,29 @@ class PanelPropiedades(QWidget):
         if c is None:
             return
         g = self._grupo("Concreto y refuerzo")
+        if c.forma == "viga":                    # se diseña en la pestaña Diseño: sin diagrama de interacción
+            self._fila(g, "Forma", "viga rectangular")
+            self._fila(g, "b × h", f"{formato.cantidad(c.b, 'seccion', False)} × {formato.cantidad(c.h, 'seccion')}")
+            self._fila(g, "Recubrimiento libre", formato.cantidad(c.recubrimiento, "seccion"))
+            self._fila(g, "Estribos", f"#{c.estribo} a {formato.cantidad(c.s_estribo, 'seccion')}, {c.ramas} ramas"
+                       if c.estribo else "sin estribos")
+            self._fila(g, "f'c", formato.cantidad(c.fc, "esfuerzo"))
+            for arriba in (False, True):
+                por_capa, capas = cc.capas_viga(c, arriba)
+                dt, d = cc.peraltes_viga(c, arriba)
+                lado, signo = ("arriba", "−") if arriba else ("abajo", "+")
+                n, numero = (c.n_sup, c.barra_sup) if arriba else (c.nx, c.barra)
+                texto = f"{n} #{numero}" + (f" en {capas} capas" if capas > 1 else "")
+                if arriba and cc.corridas(c) < c.n_sup:
+                    texto += f", {cc.corridas(c)} corridas"
+                self._fila(g, f"Barras {lado}", texto)
+                self._fila(g, f"As {lado}", formato.cantidad(cc.area_superior(c) if arriba else cc.area_inferior(c), "area"))
+                self._fila(g, f"d{signo} (al centroide)", formato.cantidad(d, "seccion")
+                           + (f"  ·  dt{signo} {formato.cantidad(dt, 'seccion')}" if capas > 1 else ""))
+            self._fila(g, "Acero (barras)", self._nombre_acero(modelo, c.acero, c.fy))
+            if c.estribo:
+                self._fila(g, "Acero (estribos)", self._nombre_acero(modelo, c.acero_estribo, c.fyt))
+            return
         if c.forma == "T":                       # vigas y viguetas: sin diagrama de interacción
             yb = cc.centroide(c)
             self._fila(g, "Forma", "T")
@@ -1141,8 +1172,8 @@ class PanelPropiedades(QWidget):
         "modo": "nuevo"|"editar"|"copiar", "ident": ID o None}."""
         self._vaciar()
         tipo, familia, modo, ident = pedido["tipo"], pedido["familia"], pedido["modo"], pedido["ident"]
-        es_t = pedido.get("forma") == "T"                # la sección T tiene su propio formulario
-        formulario = FORMULARIOS[(tipo, familia, "T") if es_t else (tipo, familia)](modelo)
+        forma = pedido.get("forma")                       # la T y la viga tienen su propio formulario
+        formulario = FORMULARIOS[(tipo, familia, forma) if forma in ("T", "viga") else (tipo, familia)](modelo)
         objeto = (modelo.materiales if tipo == "material" else modelo.secciones).get(ident)
         if objeto is not None:
             formulario.cargar(objeto)
@@ -1203,26 +1234,33 @@ class Propiedades(QDockWidget):
         # Que la pestaña no ensanche el panel al aparecer: toma el ancho que haya
         self.interaccion.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.comprobaciones = PestanaComprobaciones()
+        self.diseno_viga = PestanaDisenoViga()
         self.pestanas = QTabWidget()
         self.pestanas.setDocumentMode(True)
         self.pestanas.addTab(self.panel, "Datos")
         self.pestanas.setTabToolTip(0, "Los datos de lo seleccionado")
         self.pestanas.addTab(self.interaccion, "Interacción")
         self.pestanas.addTab(self.comprobaciones, "Comprobaciones")
+        self.pestanas.addTab(self.diseno_viga, "Diseño")
         self.pestanas.setTabToolTip(1, "Diagrama de interacción (flexocompresión) de la sección de la "
                                        "columna elegida. Solo para columnas de concreto con refuerzo")
         self.pestanas.setTabToolTip(2, "Diseño de la vigueta de la losa: Mu, Vu, Ma y deflexiones de todos sus "
                                        "sistemas, y las comprobaciones del ACI 318-19 (verde cumple, rojo no)")
-        self.pestanas.setTabVisible(1, False)
-        self.pestanas.setTabVisible(2, False)
+        self.pestanas.setTabToolTip(3, "Diseño de la viga elegida: flexión, cortante y deflexión por carga muerta con "
+                                       "las 13 combinaciones (verde cumple, rojo no), y su acero editable")
+        for indice in (1, 2, 3):
+            self.pestanas.setTabVisible(indice, False)
         self.pestanas.tabBar().hide()              # una sola pestaña: no hace falta mostrarla
         self.pestanas.currentChanged.connect(self._cambio_pestana)
         self.setWidget(self.pestanas)
         self._columna = None                       # sección de la columna elegida, o None
         self._barra = None                         # ID de esa columna
         self._puntos = None                        # función ID de barra -> puntos Pu–Mu (None: editando)
-        self._con_interaccion = False              # la pestaña Interacción está a la vista
+        self._con_interaccion = False              # hay una pestaña que no es Datos a la vista (panel ancho)
+        self._pestana_preferida = 0                # la última pestaña que eligió el usuario
+        self._cambiando = False                    # True mientras el programa (no el usuario) cambia la pestaña
         self._losa = None                          # (modelo, ID de losa, función ID -> DisenoLosa, editable) o None
+        self._viga = None                          # (modelo, ID de la viga, función ID -> (DisenoViga, pista), editable)
         # Atajos al contenido (la ventana los usa como si fueran del panel acoplable)
         p = self.panel
         self.ver_diagrama, self.asignar_seccion, self.editar_seccion = p.ver_diagrama, p.asignar_seccion, p.editar_seccion
@@ -1231,69 +1269,87 @@ class Propiedades(QDockWidget):
         self.panel_elemento = p.panel_elemento
         self.panel_losa, self.losa_editada, self.pano_editado = p.panel_losa, p.losa_editada, p.pano_editado
         self.vigueta_editada = self.comprobaciones.vigueta_editada
-        p.formulario_abierto.connect(lambda: self._poner_columna(None))
+        self.viga_editada = self.diseno_viga.viga_editada
+        self.fragiles_cambiado = self.diseno_viga.fragiles_cambiado
+        p.formulario_abierto.connect(self._sin_pestanas)
 
     # ---------- Lo que se muestra (siempre en la pestaña Datos, salvo una columna) ----------
     def mostrar(self, modelo, item, caso=None, rc=None, editable=True, puntos=None, activa=None, losa=None,
-                diseno=None):
+                diseno=None, viga=None):
         """puntos: función que da los puntos Pu–Mu de una columna (ID de barra -> lista de Demanda),
         o None si no hay resultados a la vista. Se llama solo con la pestaña Interacción abierta.
         activa: clave de la combinación que se ve arriba (sus puntos van en rojo), o None.
         losa: (modelo principal, ID de losa) cuya vigueta se revisa en la pestaña Comprobaciones, o None;
-        diseno: función ID de losa -> DisenoLosa (se llama solo con esa pestaña a la vista)."""
+        diseno: función ID de losa -> DisenoLosa (se llama solo con esa pestaña a la vista).
+        viga: (función ID de barra -> (DisenoViga o None, pista), editable) para la pestaña Diseño de una
+        viga, o None (la función se llama solo con esa pestaña a la vista)."""
         self.panel.mostrar(modelo, item, caso, rc, editable)
+        self._pestanas_de(modelo, item, editable, puntos, activa, losa, diseno, viga)
+
+    def mostrar_varios(self, modelo, items, principal=None, editable=True, puntos=None, activa=None, losa=None,
+                       diseno=None, viga=None):
+        """Varias cosas elegidas: el resumen en Datos, y las pestañas Interacción, Comprobaciones y Diseño
+        del principal (el último elegido), como dice `ventana.seleccion`. La selección es aditiva: un clic
+        en otra columna la agrega, y antes eso escondía la pestaña con su diagrama."""
+        self.panel.mostrar_varios(modelo, items)
+        self._pestanas_de(modelo, principal, editable, puntos, activa, losa, diseno, viga)
+
+    def _pestanas_de(self, modelo, item, editable, puntos, activa, losa, diseno, viga=None):
+        """Las pestañas de item (lo elegido, o el principal de varios): Interacción con una columna,
+        Comprobaciones con una losa y Diseño con una viga."""
         self._puntos, self._activa, self._especial = puntos, activa, modelo.portico_especial
         self._losa = (losa[0], losa[1], diseno, editable) if losa is not None and diseno is not None else None
+        self._viga = ((modelo, item[1], viga[0], viga[1]) if viga is not None and self._es_viga(modelo, item)
+                      else None)
         seccion = self._seccion_columna(modelo, item)
         self._barra = item[1] if seccion is not None else None
         self._poner_columna(seccion)
 
-    def mostrar_varios(self, modelo, items):
-        """Varias cosas elegidas: el resumen (sin pestañas Interacción ni Comprobaciones)."""
-        self.panel.mostrar_varios(modelo, items)
-        self._losa = None
-        self._barra = None
+    def _sin_pestanas(self, *_):
+        """Solo Datos: un formulario o un panel de herramienta ocupan Propiedades."""
+        self._losa = self._viga = None
         self._poner_columna(None)
+
+    @staticmethod
+    def _es_viga(modelo, item):
+        """True si item es una barra que no es columna con sección de concreto rectangular o de viga (la
+        rectangular, para decir en Diseño que le hace falta una de viga)."""
+        if not item or item[0] != "barra" or item[1] not in modelo.elementos or modelo.es_columna(item[1]):
+            return False
+        sec = modelo.secciones.get(modelo.elementos[item[1]].seccion)
+        return sec is not None and sec.concreto is not None and sec.concreto.forma in ("viga", "rectangular")
 
     def mostrar_panel_apoyo(self, tipo):
         self.panel.mostrar_panel_apoyo(tipo)
-        self._losa = None
-        self._poner_columna(None)
+        self._sin_pestanas()
 
     def mostrar_panel_asignar(self, modelo, sid):
         self.panel.mostrar_panel_asignar(modelo, sid)
-        self._losa = None
-        self._poner_columna(None)
+        self._sin_pestanas()
 
     def mostrar_panel_elemento(self, modelo, sid, titulo="Agregar elemento", texto=None):
         self.panel.mostrar_panel_elemento(modelo, sid, titulo, texto)
-        self._losa = None
-        self._poner_columna(None)
+        self._sin_pestanas()
 
     def mostrar_panel_carga(self, tipo, nombre_caso):
         self.panel.mostrar_panel_carga(tipo, nombre_caso)
-        self._losa = None
-        self._poner_columna(None)
+        self._sin_pestanas()
 
     def mostrar_panel_giro(self):
         self.panel.mostrar_panel_giro()
-        self._losa = None
-        self._poner_columna(None)
+        self._sin_pestanas()
 
     def mostrar_panel_liberaciones(self):
         self.panel.mostrar_panel_liberaciones()
-        self._losa = None
-        self._poner_columna(None)
+        self._sin_pestanas()
 
     def mostrar_panel_area(self):
         self.panel.mostrar_panel_area()
-        self._losa = None
-        self._poner_columna(None)
+        self._sin_pestanas()
 
     def mostrar_panel_losa(self, modelo, losa, primera):
         self.panel.mostrar_panel_losa(modelo, losa, primera)
-        self._losa = None
-        self._poner_columna(None)
+        self._sin_pestanas()
 
     def editar(self, modelo, pedido):
         self.panel.editar(modelo, pedido)
@@ -1301,9 +1357,11 @@ class Propiedades(QDockWidget):
     def actualizar_unidades(self):
         self.panel.actualizar_unidades()
         self.comprobaciones.actualizar_unidades()
+        self.diseno_viga.actualizar_unidades()
         if self.pestanas.currentIndex() == 1:      # solo si está a la vista (si no, se calcula al abrirla)
             self._ver_interaccion()
         self._ver_comprobaciones()
+        self._ver_diseno_viga()
 
     # ---------- Pestaña Interacción ----------
     @staticmethod
@@ -1312,37 +1370,58 @@ class Propiedades(QDockWidget):
         if not item or item[0] != "barra" or item[1] not in modelo.elementos:
             return None
         sec = modelo.secciones.get(modelo.elementos[item[1]].seccion)
-        if (sec is None or sec.concreto is None or sec.concreto.forma == "T"     # la T no tiene diagrama
+        if (sec is None or sec.concreto is None or sec.concreto.forma in ("T", "viga")   # sin diagrama
                 or not modelo.es_columna(item[1])):
             return None
         return sec
 
     def _poner_columna(self, seccion):
         """Con una columna (su sección), aparece la pestaña Interacción; con una losa, Comprobaciones;
-        sin ninguna, solo se ve Propiedades (sin barra de pestañas)."""
+        sin ninguna, solo se ve Datos (sin barra de pestañas). Se abre la pestaña que el usuario eligió
+        la última vez, si está; si eligió una de revisión y hay otra de revisión, esa (así se recorren
+        columnas, vigas y losas mirando su revisión); si no, Datos."""
         self._columna = seccion
-        hay = seccion is not None
-        losa = self._losa is not None
-        actual = self.pestanas.currentIndex()
-        if (actual == 1 and not hay) or (actual == 2 and not losa):
-            self.pestanas.setCurrentIndex(0)
-        self.pestanas.setTabVisible(1, hay)
-        self.pestanas.setTabVisible(2, losa)
-        self.pestanas.tabBar().setVisible(hay or losa)
-        if hay:
-            self._ver_interaccion()
-        if losa:
-            self._ver_comprobaciones()
+        visibles = {1: seccion is not None, 2: self._losa is not None, 3: self._viga is not None}
+        self._cambiando = True                     # esconder la pestaña actual también la cambia
+        try:
+            for indice, ver in visibles.items():
+                self.pestanas.setTabVisible(indice, ver)
+            self.pestanas.tabBar().setVisible(any(visibles.values()))
+            preferida = self._pestana_preferida
+            if preferida != 0 and not visibles.get(preferida):
+                preferida = next((i for i, ver in visibles.items() if ver), 0)
+            self.pestanas.setCurrentIndex(preferida)
+        finally:
+            self._cambiando = False
+        self._pestana_a_la_vista()
 
     def _cambio_pestana(self, *_):
-        """Otra pestaña: primero se avisa (la ventana ensancha o devuelve el panel) y después se
-        calcula el diagrama, que así se dibuja ya con su tamaño. Comprobaciones también ensancha."""
-        visible = self.pestanas.currentIndex() in (1, 2)
+        """El usuario eligió otra pestaña: se recuerda (al elegir otra cosa se vuelve a ella) y se muestra."""
+        if self._cambiando:
+            return                                 # la pone _poner_columna, que la muestra al terminar
+        self._pestana_preferida = self.pestanas.currentIndex()
+        self._pestana_a_la_vista()
+
+    def _pestana_a_la_vista(self):
+        """Primero se avisa (la ventana ensancha o devuelve el panel: todas las pestañas menos Datos lo
+        ensanchan) y después se calcula lo que se ve, que así se dibuja ya con su tamaño."""
+        visible = self.pestanas.currentIndex() != 0
         if visible != self._con_interaccion:
             self._con_interaccion = visible
             self.interaccion_a_la_vista.emit(visible)
         self._ver_interaccion()
         self._ver_comprobaciones()
+        self._ver_diseno_viga()
+
+    def _ver_diseno_viga(self):
+        """Diseña (si hace falta) las vigas, solo con la pestaña Diseño a la vista."""
+        if self.pestanas.currentIndex() != 3 or self._viga is None:
+            return
+        modelo, eid, funcion, editable = self._viga
+        if eid not in modelo.elementos:
+            return
+        diseno, pista = funcion(eid)
+        self.diseno_viga.mostrar(modelo, eid, diseno, editable, pista)
 
     def _ver_comprobaciones(self):
         """Calcula (si hace falta) el diseño de la vigueta, solo con la pestaña a la vista."""

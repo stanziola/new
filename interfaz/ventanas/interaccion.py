@@ -366,9 +366,14 @@ class DiagramaInteraccion(QWidget):
         c = self.seccion.concreto
 
         def calcular():
-            sec = concreto.propiedades(c)
-            return {clave: (concreto.curva_direccion(c, sec, clave[1]) if clave[0] == "direccion"
-                            else concreto.superficie_3d(c, sec)) for clave in faltan}
+            # Los cortes salen de la caché de modelo/interaccion (por sección y grado): los comparten todas
+            # las columnas con esta sección y el D/C de las columnas
+            salida = {clave: concreto.curva_en(c, round(math.degrees(clave[1])))
+                      for clave in faltan if clave[0] == "direccion"}
+            if any(clave[0] != "direccion" for clave in faltan):
+                sec = concreto.propiedades(c)
+                salida.update({clave: concreto.superficie_3d(c, sec) for clave in faltan if clave[0] != "direccion"})
+            return salida
 
         self._calculado.update(ejecutar(calcular, mensaje="Calculando el diagrama de interacción…"))
 

@@ -128,8 +128,15 @@ def crear_marco():
     m = Modelo()
     concreto = cc.crear_material(m, "", fc=4000 * PSI, gamma=2.4 * 9.80665)
     columna = cc.crear_seccion(m, concreto, 0.40, 0.40, 0.06, 6, 3, 3)
-    viga = cc.crear_seccion(m, concreto, 0.40, 0.70, 0.06, 8, 5, 2)    # la de respaldo/VIGAS.sm (5 #8 abajo)
-    sismica = cc.crear_seccion(m, concreto, 0.40, 0.60, 0.10, 8, 4, 2)  # viga sísmica: 4 #8 arriba y 4 abajo
+    # Las vigas de respaldo/VIGAS.sm: 40 × 70, rec 1.5 in, 5 #8 abajo, 8 #8 arriba en dos capas (6 corridas) y
+    # estribos #4 de 2 ramas, a 13 cm en el salón y a 11 cm en el pasillo
+    acero_viga = dict(b=0.40, h=0.70, n=5, barra=8, n_sup=8, barra_sup=8, rec=1.5 * 0.0254, estribo=4, ramas=2,
+                 n_corridas=6)
+    viga = {Y_EJES[0]: cc.crear_seccion_viga(m, concreto, **acero_viga, s_estribo=0.13),
+            Y_EJES[1]: cc.crear_seccion_viga(m, concreto, **acero_viga, s_estribo=0.11)}
+    # Viga sísmica: 40 × 60, 4 #8 arriba y 4 abajo, estribos #4 a 10 cm
+    sismica = cc.crear_seccion_viga(m, concreto, b=0.40, h=0.60, n=4, barra=8, n_sup=4, barra_sup=8,
+                                    rec=1.5 * 0.0254, estribo=4, s_estribo=0.10)
 
     nodo = {(y, z): m.agregar_nodo(0.0, y, z) for z in COTAS for y in Y_EJES}
     for y in Y_EJES:
@@ -141,7 +148,7 @@ def crear_marco():
     vigas = {}
     for z in COTAS[1:]:
         for y0, y1 in zip(Y_EJES, Y_EJES[1:]):
-            vigas[(z, y0)] = m.agregar_elemento(nodo[(y0, z)], nodo[(y1, z)], concreto, viga)
+            vigas[(z, y0)] = m.agregar_elemento(nodo[(y0, z)], nodo[(y1, z)], concreto, viga[y0])
 
     muerta, viva = m.caso_inicial(), m.caso_viva()
     techo = m.agregar_caso("Viva de techo", "Lr")

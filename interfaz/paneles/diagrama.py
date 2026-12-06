@@ -15,6 +15,12 @@ propias: lo que cambia lo que se ve es siempre la barra de arriba.
   resultado y de qué caso o combinación es) sale al pasar el mouse sobre él.
 - A la derecha, solo el valor de lo que se está viendo en el corte. El máximo y el mínimo no se
   listan: se ven en la curva, y el corte se lleva hasta ahí.
+- Con Momento My o Cortante Vz de una viga diseñada (modelo/diseno_viga.py), o con Momento de una columna
+  con diagrama de interacción, DOS gráficas lado a lado: a la izquierda la de resistencia (el diagrama con
+  φMn+ y −φMn−, o ±φVn, y las caras de las columnas) y a la derecha la de demanda/capacidad a lo largo de
+  la barra (Mu/φMn, Vu/φVn o el D/C P–M radial de la columna), pintada por bandas como el 3D, con el 1.0.
+  En una viga, el D/C solo entre las caras (lo que se diseña); con la envolvente de diseño, el mayor de
+  las 13 combinaciones. En el corte se lee también la capacidad y el D/C.
 - Un deslizador (o el campo x) mueve el corte a lo largo de la barra. En una carga puntual justo en
   el corte, el valor es el de después de la carga. El corte se ve también en 3D: un punto verde
   sobre la barra (y una línea hasta la curva del diagrama), para saber en qué barra y en qué punto se
@@ -24,6 +30,7 @@ usa las fórmulas de calculo/rigidez/diagramas.py: aquí no hay fórmulas.
 """
 import numpy as np
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.collections import PolyCollection
 from matplotlib.figure import Figure
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import QDockWidget, QHBoxLayout, QLabel, QSlider, QVBoxLayout, QWidget
@@ -33,6 +40,8 @@ from configuracion import interfaz as ui
 from interfaz.paneles.comunes import CampoNumero
 from interfaz.vista3d.resultados import DEFORMADAS, DIRECCION
 from modelo.analisis import desplazamientos_globales, envolvente_en_x, fuerzas_en, fuerzas_en_x, geometria
+from modelo.diseno_viga import curva_dc, dc_a_lo_largo
+from modelo.interaccion import dc_columna_en
 
 NOMBRE = {"deformada": "Deformada total", "Dx": "Desplazamiento Δx", "Dy": "Desplazamiento Δy",
           "Dz": "Desplazamiento Δz", "N": "Axial N", "Vy": "Cortante Vy", "Vz": "Cortante Vz", "T": "Torsión T",
@@ -47,6 +56,39 @@ SIMBOLO = dict(GLOBALES)
 
 def magnitud_de(componente):
     return "fuerza" if componente in ("N", "Vy", "Vz") else "momento"
+
+
+def _texto_dc(valor):
+    """El D/C para la lectura del corte: en rojo si pasa de 1 (como en Comprobaciones)."""
+    if valor is None or not np.isfinite(valor):
+        return "—"
+    texto = f"{valor:.2f}"
+    return f"<span style='color:{colores.NO_CUMPLE}'>{texto}</span>" if valor > 1 + 1e-9 else texto
+
+
+def _sin_ruido(valores):
+    """Un diagrama que es cero salvo el redondeo (1e-12) queda en cero: si no, matplotlib lo escala y el
+    eje dice "1e-12" (el My de una columna de un marco plano que se dobla en su otro eje)."""
+    v = np.asarray(valores, dtype=float)
+    return np.zeros_like(v) if len(v) and np.abs(v).max() < 1e-9 else v
+
+
+def pintar_dc(ax, x, dc):
+    """La curva D/C a lo largo de x, rellena por tramos con el color de su banda (colores.color_dc), y la
+    recta del 1.0. Los NaN (fuera de las caras de una viga) quedan sin pintar."""
+    poligonos, pintura = [], []
+    for k in range(len(x) - 1):
+        if x[k + 1] <= x[k] or not (np.isfinite(dc[k]) and np.isfinite(dc[k + 1])):
+            continue
+        poligonos.append([(x[k], 0), (x[k], dc[k]), (x[k + 1], dc[k + 1]), (x[k + 1], 0)])
+        pintura.append(colores.color_dc(max(dc[k], dc[k + 1])))
+    # El borde del mismo color tapa las rayas blancas que deja el suavizado entre dos tramos vecinos
+    ax.add_collection(PolyCollection(poligonos, facecolors=pintura, edgecolors=pintura, linewidths=0.5, alpha=0.85))
+    ax.plot(x, dc, color=colores.DIAGRAMA_BORDE, linewidth=1)
+    ax.axhline(1.0, color=colores.DC_5, linewidth=1, linestyle="--")
+    finitos = dc[np.isfinite(dc)]
+    ax.set_ylim(0, max(1.15, 1.1 * float(finitos.max())) if len(finitos) else 1.15)
+    ax.set_ylabel("D/C", fontsize=8)
 
 
 def _color_global(clave):
@@ -105,13 +147,19 @@ class PanelDiagrama(QDockWidget):
         self.setWidget(contenido)
         self._modelo = self._rc = self._eid = self._resultado = None
         self._largo = 0.0
-        self._linea = None
+        self._lineas = []
+        self._revision_de = None                   # función ID de barra -> lo que se revisa (ventana._revision_de)
+        self._rev = None                           # lo que se revisa de la barra a la vista, o None
         self._vaciar("Selecciona una barra")
 
     # ---------- Qué se muestra ----------
-    def mostrar_envolvente(self, modelo, env, eid, resultado):
+    def mostrar_envolvente(self, modelo, env, eid, resultado, revision=None):
         """La envolvente de la barra eid: la curva de máximos y la de mínimos de la fuerza `resultado`
-        y, en el corte, los dos valores con la combinación que da cada uno. Sin deformada."""
+        y, en el corte, los dos valores con la combinación que da cada uno. Sin deformada.
+        revision: función ID de barra -> ("viga", DisenoViga, combinados) o ("columna", combinados), con
+        combinados una función que da las 13 combinaciones (para la envolvente), o None; con ella, la
+        resistencia y el D/C (None: una sola gráfica)."""
+        self._revision_de = revision
         if resultado not in EJES:
             self._vaciar("La envolvente es de fuerzas internas: elige arriba Axial, Cortante, Momento o Torsión")
         elif eid is None or eid not in env.barras:
@@ -119,9 +167,11 @@ class PanelDiagrama(QDockWidget):
         else:
             self._mostrar(modelo, None, eid, resultado, env)
 
-    def mostrar(self, modelo, rc, eid, resultado):
+    def mostrar(self, modelo, rc, eid, resultado, revision=None):
         """La barra eid con los resultados rc (de un caso o de una combinación) y el resultado que
-        está prendido en la barra de arriba: "deformada", una fuerza ("N", "My"...) o None."""
+        está prendido en la barra de arriba: "deformada", una fuerza ("N", "My"...) o None.
+        revision: como en mostrar_envolvente."""
+        self._revision_de = revision
         if rc is None:
             self._vaciar("Analiza el modelo (▶) para ver aquí los resultados de una barra")
         elif resultado not in NOMBRE:
@@ -147,7 +197,7 @@ class PanelDiagrama(QDockWidget):
         self._dibujar()
 
     def _vaciar(self, texto):
-        self._modelo = self._rc = self._eid = self._resultado = self._env = None
+        self._modelo = self._rc = self._eid = self._resultado = self._env = self._rev = None
         self.titulo.setText("")
         self.titulo.setToolTip("")
         self.aviso.setText(texto)
@@ -174,7 +224,11 @@ class PanelDiagrama(QDockWidget):
                                f" · {NOMBRE[resultado]}: {ejes} · {(self._env or rc).nombre}")
         fl = unidades.factor("longitud")
         self.figura.clear()
-        ax = self.figura.add_subplot(111)
+        rev = self._rev = self._revision()
+        if rev is None:
+            ax, ax_dc = self.figura.add_subplot(111), None
+        else:
+            ax, ax_dc = self.figura.subplots(1, 2)
         if resultado in DEFORMADAS:
             d = desplazamientos_globales(modelo, rc, eid)
             fd = unidades.factor("desplazamiento")
@@ -189,7 +243,7 @@ class PanelDiagrama(QDockWidget):
         elif self._env is not None:                   # envolvente: la curva de máximos y la de mínimos
             magnitud = magnitud_de(resultado)
             d = self._env.barras[eid]
-            maximo, minimo, _imax, _imin = d[resultado]
+            maximo, minimo, _imax, _imin = (_sin_ruido(v) for v in d[resultado])
             x, f = d["x"] / fl, unidades.factor(magnitud)
             for y, estilo in ((maximo / f, "-"), (minimo / f, "--")):
                 ax.plot(x, y, color=colores.DIAGRAMA_BORDE, linewidth=1, linestyle=estilo)
@@ -202,7 +256,7 @@ class PanelDiagrama(QDockWidget):
         else:
             magnitud = magnitud_de(resultado)
             d = fuerzas_en(modelo, rc, eid)
-            x, y = d["x"] / fl, d[resultado] / unidades.factor(magnitud)
+            x, y = d["x"] / fl, _sin_ruido(d[resultado]) / unidades.factor(magnitud)
             ax.plot(x, y, color=colores.DIAGRAMA_BORDE, linewidth=1)
             ax.fill_between(x, y, 0, where=y >= 0, color=colores.DIAGRAMA_POSITIVO, alpha=0.8, interpolate=True)
             ax.fill_between(x, y, 0, where=y < 0, color=colores.DIAGRAMA_NEGATIVO, alpha=0.8, interpolate=True)
@@ -210,12 +264,97 @@ class PanelDiagrama(QDockWidget):
                 ax.invert_yaxis()
             ax.set_ylabel(f"{resultado} ({unidades.simbolo(magnitud)})", fontsize=8)
         ax.axhline(0, color=colores.INTERFAZ_DESHABILITADO, linewidth=0.8)
-        ax.set_xlim(0, self._largo / fl)
-        ax.set_xlabel(f"x: distancia desde el nodo {el.ni} ({unidades.simbolo('longitud')})", fontsize=8)
-        ax.tick_params(labelsize=7)
-        self._linea = ax.axvline(self._x_actual() / fl, color=colores.SELECCIONADO, linewidth=1)
+        ejes = [ax] if ax_dc is None else [ax, ax_dc]
+        if ax_dc is not None:
+            self._dibujar_revision(ax, ax_dc, rev, fl)
+        for eje in ejes:
+            eje.set_xlim(0, self._largo / fl)
+            eje.set_xlabel(f"x: distancia desde el nodo {el.ni} ({unidades.simbolo('longitud')})", fontsize=8)
+            eje.tick_params(labelsize=7)
+        self._lineas = [eje.axvline(self._x_actual() / fl, color=colores.SELECCIONADO, linewidth=1) for eje in ejes]
         self.lienzo.draw_idle()
         self._leer(self._x_actual())
+
+    # ---------- Resistencia y demanda/capacidad ----------
+    def _revision(self):
+        """Lo que se revisa de la barra con lo que se ve: ("viga", DisenoViga) con My o Vz de una viga
+        diseñada, ("columna", combinados) con My o Mz de una columna con diagrama de interacción; si no,
+        None (una sola gráfica, como antes)."""
+        if self._revision_de is None or self._resultado not in ("My", "Mz", "Vz"):
+            return None
+        try:
+            rev = self._revision_de(self._eid)
+        except (ValueError, KeyError):
+            return None
+        if rev is not None and ((rev[0] == "viga" and self._resultado in ("My", "Vz"))
+                                or (rev[0] == "columna" and self._resultado in ("My", "Mz"))):
+            return rev
+        return None
+
+    def _dibujar_revision(self, ax, ax_dc, rev, fl):
+        """A la izquierda, sobre el diagrama, la resistencia (φMn+ y −φMn−, o ±φVn, y las caras de las
+        columnas); a la derecha, el D/C a lo largo de la barra."""
+        resultado = self._resultado
+        if rev[0] == "viga":
+            d = rev[1]
+            f = unidades.factor(magnitud_de(resultado))
+            if resultado == "My":
+                capacidades = ((d.flexion_pos.phi_mn, "φMn+"), (-d.flexion_neg.phi_mn, "−φMn−"))
+                titulo = "D/C = Mu/φMn (entre las caras)"
+            else:
+                capacidades = ((d.phi_vn, "φVn"), (-d.phi_vn, "−φVn"))
+                titulo = "D/C = Vu/φVn (entre las caras)"
+            for valor, nombre in capacidades:
+                ax.axhline(valor / f, color=colores.DC_5, linewidth=1, linestyle="--")
+                ax.annotate(nombre, (0.99, valor / f), xycoords=("axes fraction", "data"), ha="right",
+                            va="top" if (valor > 0) != ax.yaxis_inverted() else "bottom", fontsize=7,
+                            color=colores.DC_5)
+            for eje in (ax, ax_dc):
+                for cara in (d.xi, d.xj):
+                    eje.axvline(cara / fl, color=colores.INTERFAZ_DESHABILITADO, linewidth=0.8, linestyle=":")
+            ax_dc.axvspan(0, d.xi / fl, color=colores.INTERFAZ_BORDE, alpha=0.7, linewidth=0)
+            ax_dc.axvspan(d.xj / fl, d.largo / fl, color=colores.INTERFAZ_BORDE, alpha=0.7, linewidth=0)
+            ax.set_title("Resistencia: demanda y capacidad φ", fontsize=8)
+            x, dc = dc_a_lo_largo(d, resultado, list(rev[2]().values()) if self._env is not None else [self._rc])
+        else:
+            ax.set_title("Demanda", fontsize=8)
+            titulo = "D/C P–M (radial)"
+            x, dc = self._dc_columna(rev[1])
+        pintar_dc(ax_dc, np.asarray(x) / fl, dc)
+        ax_dc.set_title(titulo, fontsize=8)
+
+    def _dc_columna(self, combinados, x=None):
+        """(x, D/C P–M) de la columna: de lo que se ve o, con la envolvente, el mayor de las 13
+        combinaciones en cada punto."""
+        if self._env is None:
+            return dc_columna_en(self._modelo, self._rc, self._eid, x)
+        lado = None
+        if x is None:
+            datos = self._env.barras[self._eid]
+            x, lado = datos["x"], datos["lado"]
+        dc = None
+        for rc in combinados().values():
+            _x, valores = dc_columna_en(self._modelo, rc, self._eid, x, lado)
+            dc = valores if dc is None else np.maximum(dc, valores)
+        return np.asarray(x, dtype=float), dc
+
+    def _lectura_revision(self, x, valores):
+        """Las filas de la capacidad y el D/C en el corte x. valores: los de la fuerza que se ve (uno, o el
+        máximo y el mínimo de la envolvente)."""
+        rev, resultado = self._rev, self._resultado
+        if rev[0] == "columna":
+            return [("D/C P–M", _texto_dc(float(self._dc_columna(rev[1], [x])[1][0])))]
+        d = rev[1]
+        if resultado == "My":
+            capacidad = (f"{formato.cantidad(d.flexion_pos.phi_mn, 'momento')} / "
+                         f"{formato.cantidad(d.flexion_neg.phi_mn, 'momento')}") if len(valores) > 1 else \
+                formato.cantidad(d.flexion_pos.phi_mn if valores[0] >= 0 else d.flexion_neg.phi_mn, "momento")
+            filas = [("φMn+ / φMn−" if len(valores) > 1 else ("φMn+" if valores[0] >= 0 else "φMn−"), capacidad)]
+        else:
+            filas = [("φVn", formato.cantidad(d.phi_vn, "fuerza"))]
+        if not d.xi - 1e-9 <= x <= d.xj + 1e-9:
+            return filas + [("D/C", "—"), ("", "dentro de la columna: no se diseña")]
+        return filas + [("D/C", _texto_dc(float(max(curva_dc(d, resultado, valores)))))]
 
     def _leer(self, x):
         """El valor en el corte x (m) de lo que se está viendo, y la línea del corte."""
@@ -236,9 +375,13 @@ class PanelDiagrama(QDockWidget):
             magnitud = magnitud_de(self._resultado)
             filas = [(f"{self._resultado} máx", formato.cantidad(vmax, magnitud)), ("", cmax),
                      (f"{self._resultado} mín", formato.cantidad(vmin, magnitud)), ("", cmin)]
+            if self._rev is not None:
+                filas += self._lectura_revision(x, [vmax, vmin])
         else:
             valor = fuerzas_en_x(self._modelo, self._rc, self._eid, x)[self._resultado]
             filas = [(self._resultado, formato.cantidad(valor, magnitud_de(self._resultado)))]
+            if self._rev is not None:
+                filas += self._lectura_revision(x, [valor])
 
         gris = colores.INTERFAZ_DESHABILITADO
 
@@ -248,9 +391,10 @@ class PanelDiagrama(QDockWidget):
             return f"<tr><td><b>{nombre}</b>&nbsp;&nbsp;</td><td align='right'><b>{valor}</b></td></tr>"
 
         self.lectura.setText("<table>" + "".join(fila(n, v) for n, v in filas) + "</table>")
-        if self._linea is not None:
+        if self._lineas:
             corte = x / unidades.factor("longitud")
-            self._linea.set_xdata([corte, corte])
+            for linea in self._lineas:
+                linea.set_xdata([corte, corte])
             self.lienzo.draw_idle()
         self.corte.emit((self._eid, float(x)))
 
