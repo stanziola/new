@@ -5,11 +5,13 @@ Lo demás son constantes internas. Los valores con unidades están en unidades i
 """
 # ---------- Ventana ----------
 NOMBRE_PROGRAMA = "frameS"            # por ahora: título de las ventanas y nombre de la pantalla de inicio
+ID_APLICACION = "frameS.App"          # para Windows (AppUserModelID): agrupa sus ventanas en la barra de tareas con
+                                      # su ícono. El acceso directo lleva el mismo: no cambiarlo sin rehacerlo
 TAMANO_VENTANA = (1400, 860)          # ancho, alto en píxeles
 
 # ---------- Pantalla de inicio (el concepto de la de Civil 3D, con la estética del programa) ----------
-FUENTE_NOMBRE = "Outfit"              # solo el nombre del programa (interfaz/fuentes/, licencia SIL OFL)
-TAMANO_NOMBRE_PX = 26
+ALTO_LOGO_INICIO_PX = 42              # el logo, arriba de la barra lateral (interfaz/logo/frameS.svg): con 42 mide
+                                      # 172 px de ancho, el de los botones Abrir… y Nuevo (174)
 ANCHO_BARRA_INICIO = 228              # barra lateral, en píxeles
 MARGEN_INICIO = 50                    # margen izquierdo del área principal
 TARJETA = (168, 190)                  # ancho y alto de cada tarjeta: la previsualización y solo el nombre

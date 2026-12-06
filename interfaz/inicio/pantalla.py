@@ -1,7 +1,7 @@
 """La pantalla de inicio: el concepto de la de Civil 3D 2026, con la estética de frameS (blanco, negro y grises).
 
 Distribución (las medidas salieron de una captura de Civil 3D):
-- Barra lateral de ui.ANCHO_BARRA_INICIO en gris claro: el nombre (en Outfit), Abrir… ▾ y Nuevo ▾
+- Barra lateral de ui.ANCHO_BARRA_INICIO en gris claro: el logo (interfaz/logo/frameS.svg), Abrir… ▾ y Nuevo ▾
   (BotonDividido) y las secciones Recientes, Ejemplos y Aprendizaje (la elegida en blanco, con una línea oscura
   a la izquierda, como las pestañas del programa).
 - A la derecha, la sección elegida:
@@ -37,7 +37,7 @@ from interfaz.inicio.tarjetas import (ROL_TARJETA, FiltroTarjetas, ModeloTarjeta
                                       VistaTarjetas, fuente)
 from interfaz.ocupado import Indicador
 from interfaz.paneles.comunes import Lista
-from interfaz.tema import fuente_nombre
+from interfaz.tema import logo
 
 ORDENES = (("Última apertura", "abierto"), ("Última modificación", "modificado"), ("Nombre", "nombre"),
            ("Tamaño", "tamano"))
@@ -48,7 +48,7 @@ SENTIDOS = {                     # el tooltip de ↓/↑: (descendente, ascenden
     "tamano": ("Del más grande al más pequeño", "Del más pequeño al más grande"),
 }
 RECIENTES, EJEMPLOS, APRENDIZAJE, LECTOR = range(4)
-ARRIBA_BARRA = 54                # margen de arriba de la barra lateral (hasta el nombre)
+ARRIBA_BARRA = 54                # margen de arriba de la barra lateral (hasta el logo)
 ARRIBA = 60                      # margen de arriba de las secciones (hasta su título)
 ESPACIO_TITULO = 81              # del título de una sección a sus tarjetas (en Recientes ahí va su barra)
 ALTO_BARRA = 30                  # la barra de Recientes (vista, Ordenar por, Buscar y ⚙)
@@ -141,8 +141,9 @@ class PantallaInicio(QWidget):
         arriba = QVBoxLayout()
         arriba.setContentsMargins(22, 0, 32, 0)
         arriba.setSpacing(8)
-        nombre = QLabel(ui.NOMBRE_PROGRAMA)
-        nombre.setFont(fuente_nombre())
+        nombre = QLabel()
+        nombre.setPixmap(logo(ui.ALTO_LOGO_INICIO_PX, self.devicePixelRatioF()))
+        nombre.setAccessibleName(ui.NOMBRE_PROGRAMA)        # lo que leen los lectores de pantalla
         arriba.addWidget(nombre)
         arriba.addSpacing(22)
         self.boton_abrir = BotonDividido("Abrir…", self._menu_abrir())

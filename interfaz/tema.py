@@ -11,21 +11,23 @@ más oscuro y más bajas. Así se distingue en cuál se está, también sobre un
 Listas desplegables: "combobox-popup: 0" hace que se abran debajo de su caja (Fusion las abre
 encima, con la opción vigente sobre la caja, y pueden salir hacia arriba).
 Pantalla de inicio: la barra lateral en un gris claro (colores.INICIO_BARRA) y la sección elegida en blanco con
-una línea oscura a la izquierda, como las pestañas. El nombre del programa va en Outfit (cargar_fuentes); todo
-lo demás, en la letra de siempre.
+una línea oscura a la izquierda, como las pestañas. Arriba, el logo (logo()); todo el texto, en la letra de
+siempre. icono_programa() da el ícono de las ventanas y de la barra de tareas. Los dos salen de interfaz/logo/,
+que genera scripts/logo.py (no se editan a mano).
 Se puede volver a llamar después de cambiar colores en Configuración.
 """
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette, QPen
+from PySide6.QtCore import QPoint, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QProxyStyle, QStyle, QStyleFactory
 
 from configuracion import colores as c
 from configuracion import interfaz as ui
 
 LADO_CUADRITO = 9                     # cuadrito del "+" y el "−", en píxeles
-CARPETA_FUENTES = Path(__file__).resolve().parent / "fuentes"   # Outfit (licencia SIL OFL, ver OFL.txt)
+CARPETA_LOGO = Path(__file__).resolve().parent / "logo"   # el logo y el ícono de frameS (scripts/logo.py)
 
 
 class EstiloArbol(QProxyStyle):
@@ -176,20 +178,25 @@ def aplicar_tema(app):
     app.setStyleSheet(_hoja_de_estilo())
 
 
-def cargar_fuentes():
-    """Registra las fuentes que trae el programa (interfaz/fuentes/*.ttf): hoy, Outfit para su nombre. Si
-    falta el archivo, Qt usa la letra de siempre, sin error. Devuelve las familias que cargó."""
-    familias = []
-    for archivo in sorted(CARPETA_FUENTES.glob("*.ttf")):
-        ident = QFontDatabase.addApplicationFont(str(archivo))
-        if ident >= 0:
-            familias += QFontDatabase.applicationFontFamilies(ident)
-    return familias
+def icono_programa():
+    """El ícono de frameS (interfaz/logo/frameS.ico, de 16 a 256 px): ventanas, diálogos y barra de tareas."""
+    return QIcon(str(CARPETA_LOGO / "frameS.ico"))
 
 
-def fuente_nombre():
-    """La letra del nombre del programa (frameS): Outfit Medium."""
-    fuente = QFont(ui.FUENTE_NOMBRE)
-    fuente.setPixelSize(ui.TAMANO_NOMBRE_PX)
-    fuente.setWeight(QFont.Medium)
-    return fuente
+def logo(alto_px, escala=1.0):
+    """El logo de frameS (interfaz/logo/frameS.svg) en un QPixmap de alto_px píxeles de alto, con fondo
+    transparente. escala es la de la pantalla (devicePixelRatio, 1.5 con 150 %): se dibuja con esos píxeles de
+    más y se ve nítido. Sin el archivo, devuelve un QPixmap vacío (y la etiqueta queda en blanco, sin error)."""
+    renderer = QSvgRenderer(str(CARPETA_LOGO / "frameS.svg"))
+    caja = renderer.viewBoxF()
+    if not renderer.isValid() or caja.height() <= 0:
+        return QPixmap()
+    ancho, alto = round(alto_px * caja.width() / caja.height() * escala), round(alto_px * escala)
+    imagen = QPixmap(ancho, alto)
+    imagen.fill(Qt.transparent)
+    pintor = QPainter(imagen)
+    pintor.setRenderHint(QPainter.Antialiasing)
+    renderer.render(pintor, QRectF(0, 0, ancho, alto))       # en píxeles de la pantalla
+    pintor.end()
+    imagen.setDevicePixelRatio(escala)
+    return imagen

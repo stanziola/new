@@ -1585,6 +1585,53 @@ def verificar_configuracion():
             p.poner(antes[p.clave])
 
 
+def verificar_logo():
+    """El logo, el ícono y el acceso directo (scripts/logo.py y scripts/acceso_directo.py): los archivos guardados
+    son los que da el generador hoy, el dibujo sigue fiel al PNG original y el acceso directo apunta a donde debe.
+    No crea ningún acceso directo."""
+    from pathlib import Path
+    from PySide6.QtCore import QByteArray
+    from PySide6.QtGui import QImage
+    from PySide6.QtSvg import QSvgRenderer
+    from PySide6.QtWidgets import QApplication
+    from configuracion import interfaz as ui
+    from interfaz.tema import icono_programa
+    from interfaz.tema import logo as logo_inicio
+    from scripts import logo
+    from scripts.acceso_directo import datos_acceso
+    print("\n===== LOGO, ÍCONO Y ACCESO DIRECTO =====")
+    app = QApplication.instance() or QApplication([])  # noqa: F841 (QPainter y QSvgRenderer la piden)
+    textos = logo.textos()
+    guardados = {"frameS.svg": logo.CARPETA, "frameS-icono.svg": logo.CARPETA, "frameS-claro.svg": logo.DOCS}
+    comprobar("Los SVG guardados son los que da scripts/logo.py hoy (si no, falta python -m scripts.logo)",
+              all((carpeta / nombre).read_text(encoding="utf-8").replace("\r\n", "\n") == textos[nombre]
+                  for nombre, carpeta in guardados.items()))
+    comprobar("El generador es determinista (dos veces, el mismo SVG) y los tres SVG son válidos para Qt",
+              logo.textos() == textos and all(QSvgRenderer(QByteArray(t.encode())).isValid() for t in textos.values()))
+    imagenes = logo.leer_ico((logo.CARPETA / "frameS.ico").read_bytes())
+    leidas = [QImage.fromData(datos, "PNG") for _, datos in imagenes]
+    comprobar(f"El ICO trae sus {len(imagenes)} tamaños ({', '.join(str(n) for n, _ in imagenes)} px), cada uno un "
+              "PNG de su tamaño", [n for n, _ in imagenes] == list(logo.TAMANOS_ICO)
+              and all(i.width() == i.height() == n for i, (n, _) in zip(leidas, imagenes)))
+    resultado, _, _ = logo.coincidencias()
+    letras = {k: v for k, v in resultado.items() if not k.startswith("f")}      # la f cambió a propósito
+    comprobar("Fiel al PNG original: " + ", ".join(f"{k} {v:.1%}" for k, v in letras.items())
+              + f" (la f sin el travesaño, {resultado['f sin el travesaño']:.1%}: el travesaño subió a propósito)",
+              min(letras.values()) >= 0.95 and resultado["f sin el travesaño"] >= 0.90)
+    imagen = logo_inicio(ui.ALTO_LOGO_INICIO_PX, 2.0)
+    comprobar(f"El logo de la pantalla de inicio: {ui.ALTO_LOGO_INICIO_PX} px de alto, nítido con escala 2 "
+              f"({imagen.width()} × {imagen.height()} px reales) y el ícono del programa carga",
+              imagen.height() == 2 * ui.ALTO_LOGO_INICIO_PX and imagen.devicePixelRatio() == 2.0
+              and abs(imagen.width() / imagen.height() - logo.ANCHO_LOGO / logo.ALTO_LOGO) < 0.02
+              and not icono_programa().isNull())
+    raiz = Path("C:/frameS")
+    datos = datos_acceso(raiz, Path("C:/Python/python.exe"))
+    comprobar("El acceso directo corre pythonw.exe con main.py, desde la raíz, con el ícono y el ID de frameS",
+              datos["destino"] == Path("C:/Python/pythonw.exe") and datos["argumentos"] == f'"{raiz / "main.py"}"'
+              and datos["carpeta"] == raiz and datos["icono"] == raiz / "interfaz" / "logo" / "frameS.ico"
+              and datos["id"] == ui.ID_APLICACION)
+
+
 if __name__ == "__main__":
     from pruebas.integridad import revisar
     configurar()
@@ -1613,5 +1660,6 @@ if __name__ == "__main__":
     verificar_liberaciones()
     verificar_edicion()
     verificar_configuracion()
+    verificar_logo()
     print("\n===== INTEGRIDAD DEL CÁLCULO (calculo/) =====")
     revisar()

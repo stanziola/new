@@ -7,4 +7,4 @@ pyvista
 pyvistaqt
 python-docx
 latex2mathml
-pywin32; sys_platform == "win32"
+pywin32; sys_platform == "win32"   # la memoria (Word) y el acceso directo (scripts/acceso_directo.py)
