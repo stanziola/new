@@ -7,9 +7,8 @@ Geometría (elevación de la tarea, 2026-12-01; antes, 2026-11-24, sin el sótan
 (no se modela: sus cargas van a las vigas del techo). El marco va en Y, sobre un eje interior que recibe las
 viguetas (el eje D de la planta, entre los claros de 7.55 y 7.43 m): salón de 7.70 m y pasillo de 3.00 m. Ancho
 tributario 7.15/2 + 0.25 + 7.05/2 + 0.25 = 7.60 m (el de respaldo/VIGAS.sm). Columnas de 40 × 40 y vigas de
-45 × 70 (la de respaldo/VIGAS.sm, 2026-12-02; antes 50 × 65 y 40 × 60). La viga sobresale 2.5 cm de cada lado de la columna,
-que permite el ACI 318-19 §18.6.2.1(c). El refuerzo de las columnas es de ejemplo: con 40 × 40 no cumplen (falta
-diseñarlas).
+40 × 70 (la de respaldo/VIGAS.sm, 2026-12-03; antes 45 × 70, 50 × 65 y 40 × 60), del ancho de la columna. El
+refuerzo de las columnas es de ejemplo: con 40 × 40 no cumplen (falta diseñarlas).
 
 Apoyos (2026-12-02, antes empotrados): articulados en −100, sin modelar las zapatas. Dejan girar la base en el
 plano del marco. Como los tres están en una línea, el primero restringe también φy: si no, el marco se vuelca
@@ -24,8 +23,8 @@ Cargas (respaldo/VIGAS.sm), por metro de viga = q × 7.60 m:
 - Carga muerta adicional: qD = 474.30 (baldosas, topping y paredes) + 492 (la vigueta) = 966.30 kgf/m² en
   los pisos 000, 100 y 200 (no hay losa en el modelo: el peso de la vigueta entra aquí), y la del techo,
   lámina + gypsum + carriolas = 0.35 kN/m². El peso propio de vigas y columnas lo pone el programa.
-- Carga viva: 40 psf en el salón y 100 psf en el pasillo (la del primer piso, del lado seguro; la Tabla 4-1
-  da 80 arriba del primer piso). Viva de techo: 20 psf.
+- Carga viva (ASCE 7-05 Tabla 4-1, PDF p. 42): 40 psf en los salones; en el pasillo, 100 psf en el primer piso
+  (N.P.A. 000) y 80 psf en los de arriba (100 y 200). Viva de techo: 20 psf.
 - Sismo: fuerza lateral equivalente (abajo, `sismo`), con el peso tributario del marco. El del techo va a
   14.00 + 1.12 = 15.12 m (el techo está 1.12 m sobre la última losa, decisión del usuario), que es también hn.
   La fuerza de cada nivel va completa en su primer nodo (y = 0), como en ETABS (decisión del usuario); la del
@@ -55,7 +54,8 @@ ANCHO_TRIB = (7.15 / 2 + 0.25) + (7.05 / 2 + 0.25)   # 3.825 + 3.775 = 7.60 m
 Q_D = (474.3022 + 2400 * 0.205) * KGF     # 966.30 kgf/m²: muerta adicional + vigueta (2.4 tonf/m³ × 0.205 m)
 Q_D_TECHO = 0.15 + 0.10 + 0.10           # lámina, gypsum y carriolas
 Q_L_SALON = 40 * PSF
-Q_L_PASILLO = 100 * PSF
+Q_L_PASILLO_1 = 100 * PSF                # pasillo del primer piso (N.P.A. 000)
+Q_L_PASILLO = 80 * PSF                   # pasillos arriba del primer piso (N.P.A. 100 y 200)
 Q_LR = 20 * PSF
 
 # Sismo (ASCE 7-05 cap. 11 y 12 con el REP 2021 cap. 5)
@@ -128,7 +128,7 @@ def crear_marco():
     m = Modelo()
     concreto = cc.crear_material(m, "", fc=4000 * PSI, gamma=2.4 * 9.80665)
     columna = cc.crear_seccion(m, concreto, 0.40, 0.40, 0.06, 6, 3, 3)
-    viga = cc.crear_seccion(m, concreto, 0.45, 0.70, 0.06, 8, 5, 2)    # la de respaldo/VIGAS.sm (5 #8 abajo)
+    viga = cc.crear_seccion(m, concreto, 0.40, 0.70, 0.06, 8, 5, 2)    # la de respaldo/VIGAS.sm (5 #8 abajo)
     sismica = cc.crear_seccion(m, concreto, 0.40, 0.60, 0.10, 8, 4, 2)  # viga sísmica: 4 #8 arriba y 4 abajo
 
     nodo = {(y, z): m.agregar_nodo(0.0, y, z) for z in COTAS for y in Y_EJES}
@@ -148,7 +148,8 @@ def crear_marco():
     sis = m.agregar_caso("Sismo en Y", "E")
     salon, pasillo = Y_EJES[0], Y_EJES[1]
     for z in COTAS[1:-1]:                                                # pisos 000, 100 y 200
-        for y0, q_l in ((salon, Q_L_SALON), (pasillo, Q_L_PASILLO)):
+        q_pasillo = Q_L_PASILLO_1 if z == COTAS[1] else Q_L_PASILLO
+        for y0, q_l in ((salon, Q_L_SALON), (pasillo, q_pasillo)):
             m.agregar_carga_barra(vigas[(z, y0)], "uniforme", -Q_D * ANCHO_TRIB, "Z", caso=muerta)
             m.agregar_carga_barra(vigas[(z, y0)], "uniforme", -q_l * ANCHO_TRIB, "Z", caso=viva)
     for y0 in (salon, pasillo):                                          # techo
