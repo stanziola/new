@@ -15,11 +15,21 @@ Flexión (bloque rectangular equivalente):
   Mn = As·fy·(d − a/2) (rectángulo) o Cf·(d − hf/2) + 0.85·f'c·bw·a·(d − a/2) (T).
   Supone que el acero en tracción fluye; si no fluye (εt < εty), la sección es controlada por
   compresión, que una viga no puede ser (§9.3.3.1).
-- εt = 0.003·(d − c)/c y εty = fy/Es (§21.2.2.1, p. 394). φ de la Tabla 21.2.2 (p. 395), columna
-  "otros": 0.65 si εt ≤ εty; 0.90 si εt ≥ εty + 0.003; entre ambos, 0.65 + 0.25·(εt − εty)/0.003.
+- εt = 0.003·(dt − c)/c y εty = fy/Es (§21.2.2.1, p. 394). εt es la de la capa de afuera del acero en
+  tracción (§2.2, p. 31): con barras en dos o más capas, dt llega a esa capa y d (el de Mn) al centroide
+  de todas; con una sola capa, dt = d. φ de la Tabla 21.2.2 (p. 395), columna "otros": 0.65 si
+  εt ≤ εty; 0.90 si εt ≥ εty + 0.003; entre ambos, 0.65 + 0.25·(εt − εty)/0.003.
 - Vigas con Pu < 0.10·f'c·Ag: controladas por tracción, εt ≥ εty + 0.003 (§9.3.3.1, p. 132).
 - As,min = el mayor de 3√f'c/fy·bw·d y 200/fy·bw·d, con fy ≤ 80 000 psi (§9.6.1.2, p. 137); no
   hace falta si As ≥ 4/3 del requerido (§9.6.1.3, p. 138).
+
+Separación de las barras (§25.2.1 y 25.2.2, p. 469):
+- En una capa, la separación libre es al menos el mayor de 1 in, db y (4/3)·dagg (aquí sin el
+  agregado: con agregado de 3/4 in también da 1 in). Caben n barras si n·db + (n − 1)·s ≤ el ancho
+  entre las ramas del estribo, bw − 2·(rec + d_estribo) (como el SMath del usuario; sin el radio de
+  doblado del estribo).
+- En dos o más capas, las de arriba van sobre las de abajo con 1 in libre entre capas. Las capas se
+  llenan desde afuera: dt = h − rec − d_estribo − db/2 y d es el centroide de todas las barras.
 
 Cortante (Nu = 0: vigas y viguetas sin carga axial):
 - Vc de la Tabla 22.5.5.1 (p. 406). Con Av ≥ Av,min: el mayor de (a) 2λ√f'c·bw·d y (b)
@@ -28,6 +38,13 @@ Cortante (Nu = 0: vigas y viguetas sin carga axial):
   ρw = As/(bw·d). Vc ≤ 5λ√f'c·bw·d (§22.5.5.1.1, p. 407).
 - Av,min/s = el mayor de 0.75√f'c·bw/fyt y 50·bw/fyt (Tabla 9.6.3.4, p. 140).
 - Vs = Av·fyt·d/s (§22.5.8.5.3, p. 412). φ = 0.75 (Tabla 21.2.1(b), p. 393).
+- Vs requerido: φVn ≥ Vu (§9.5.1.1, p. 135) con Vn = Vc + Vs (§22.5.1.1, p. 403), así que
+  Vs = Vu/φ − Vc; con estribos de área Av, la separación requerida es Av·fyt·d/Vs.
+- Av,min donde Vu > φλ√f'c·bw·d (§9.6.3.1, p. 138; sin las excepciones de la Tabla 9.6.3.1, que en
+  vigas bajas, integradas con la losa o viguetas lo piden solo si Vu > φVc).
+- Separación máxima de las ramas en vigas no presforzadas (Tabla 9.7.6.2.2, p. 149): con
+  Vs ≤ 4√f'c·bw·d, a lo largo el menor de d/2 y 24 in y a lo ancho el menor de d y 24 in; si no,
+  d/4 y 12 in a lo largo y d/2 y 12 in a lo ancho.
 - Dimensiones: Vu ≤ φ(Vc + 8√f'c·bw·d) (§22.5.1.2, p. 404).
 - Viguetas: Vc se puede tomar 1.1 veces el de 22.5 (§9.8.1.5, p. 153).
 
@@ -64,6 +81,7 @@ EPS_CU = 0.003                       # §22.2.2.1
 PHI_CORTANTE = 0.75                  # Tabla 21.2.1(b)
 FACTOR_VC_VIGUETA = 1.1              # §9.8.1.5
 FY_MAXIMO_AS_MIN = 80000 * PSI       # §9.6.1.2: fy no pasa de 80 000 psi en As,min
+SEPARACION_LIBRE = 1 * PULGADA       # §25.2.1 y 25.2.2: 1 in libre (entre barras de una capa y entre capas)
 XI = {3: 1.0, 6: 1.2, 12: 1.4, 60: 2.0}      # Tabla 24.2.4.1.3: meses de carga sostenida -> ξ
 H_MINIMA = {"simple": 16.0, "un_extremo": 18.5, "ambos": 21.0, "voladizo": 8.0}   # Tabla 9.3.1.1: ℓ / esto
 
@@ -115,11 +133,12 @@ class Flexion:
         return self.et >= self.ety + 0.003 - 1e-12
 
 
-def flexion(As, d, fc, fy, b, bw=None, hf=None):
+def flexion(As, d, fc, fy, b, bw=None, hf=None, dt=None):
     """Mn y φMn de una sección con As (m²) en tracción a la profundidad d (m), con el lado comprimido
     de ancho b. Si se dan bw y hf (y b > bw), es una T: ala de b × hf sobre un alma de ancho bw.
     El lado comprimido de una vigueta en momento positivo es el ala (b = bf); en momento negativo,
-    el alma (b = bw, sin bw ni hf)."""
+    el alma (b = bw, sin bw ni hf). dt: hasta la capa de afuera del acero en tracción, donde se mide
+    εt (con barras en varias capas; d es su centroide); sin dt, εt se mide en d."""
     if As <= 0 or d <= 0 or b <= 0:
         raise ValueError("As, d y b deben ser positivos")
     k = 0.85 * fc
@@ -132,10 +151,41 @@ def flexion(As, d, fc, fy, b, bw=None, hf=None):
     else:
         mn = As * fy * (d - a / 2)
     c = a / beta1(fc)
-    et = EPS_CU * (d - c) / c
+    et = EPS_CU * ((d if dt is None else dt) - c) / c
     ety = fy / ES
     phi = phi_flexion(et, ety)
     return Flexion(a, c, et, ety, phi, mn, phi * mn, como_t)
+
+
+def separacion_libre_minima(db):
+    """Separación libre mínima (m) entre barras paralelas de una capa (§25.2.1): el mayor de 1 in y db
+    (sin el (4/3)·dagg del agregado: con agregado de 3/4 in también es 1 in)."""
+    return max(SEPARACION_LIBRE, db)
+
+
+def barras_por_capa(bw, rec, d_estribo, db):
+    """Cuántas barras de diámetro db caben en una capa (§25.2.1), en el ancho entre las ramas del
+    estribo: n·db + (n − 1)·s ≤ bw − 2·(rec + d_estribo), con s la separación libre mínima.
+    rec: recubrimiento libre (al estribo); d_estribo: su diámetro (0 sin estribos)."""
+    s = separacion_libre_minima(db)
+    return max(0, math.floor((bw - 2 * (rec + d_estribo) + s) / (db + s) + 1e-9))
+
+
+def peraltes(h, rec, d_estribo, db, n, por_capa):
+    """(dt, d) en m de n barras de diámetro db en capas de por_capa barras, llenas desde afuera; las de
+    adentro, sobre las de afuera, con 1 in libre entre capas (§25.2.2). dt: del borde comprimido a la
+    capa de afuera (la de εt); d: al centroide de las n barras (el de Mn)."""
+    if n < 1 or por_capa < 1:
+        raise ValueError("Hace falta al menos una barra, y que quepa una por capa")
+    dt = h - rec - d_estribo - db / 2
+    paso = db + SEPARACION_LIBRE                     # de centro a centro entre capas
+    suma, quedan, capa = 0.0, n, 0
+    while quedan > 0:
+        k = min(quedan, por_capa)
+        suma += k * (dt - capa * paso)
+        quedan -= k
+        capa += 1
+    return dt, suma / n
 
 
 def as_maximo_traccion(d, fc, fy, b, bw=None, hf=None):
@@ -250,6 +300,33 @@ def vs(av, fyt, d, s):
 def vn_maximo(fc, bw, d, vc_):
     """Vc + 8√f'c·bw·d (kN): Vu no puede pasar de φ veces esto (§22.5.1.2)."""
     return vc_ + 8 * _raiz(fc) * PSI * bw * d
+
+
+def vs_requerido(vu, vc_, phi=PHI_CORTANTE):
+    """El Vs (kN) que hace falta para que φ(Vc + Vs) alcance Vu (§9.5.1.1 y §22.5.1.1): Vu/φ − Vc, o 0
+    si el concreto solo alcanza."""
+    return max(0.0, vu / phi - vc_)
+
+
+def s_requerida(av, fyt, d, vs_):
+    """La separación (m) de estribos de área Av (la de todas sus ramas, m²) que da ese Vs (kN):
+    Av·fyt·d/Vs (Ec. 22.5.8.5.3). Infinita si no hace falta Vs."""
+    return math.inf if vs_ <= 0 else av * fyt * d / vs_
+
+
+def necesita_av_min(vu, fc, bw, d, lam=1.0, phi=PHI_CORTANTE):
+    """True si hace falta Av,min: Vu > φλ√f'c·bw·d (§9.6.3.1, vigas no presforzadas; sin las
+    excepciones de la Tabla 9.6.3.1)."""
+    return vu > phi * lam * _raiz(fc) * PSI * bw * d
+
+
+def s_maxima(vs_, fc, bw, d):
+    """(a lo largo, a lo ancho): separación máxima (m) de las ramas de los estribos de una viga no
+    presforzada (Tabla 9.7.6.2.2): con Vs ≤ 4√f'c·bw·d, el menor de d/2 y 24 in a lo largo y el
+    menor de d y 24 in a lo ancho; si no, d/4 y 12 in a lo largo y d/2 y 12 in a lo ancho."""
+    if vs_ <= 4 * _raiz(fc) * PSI * bw * d:
+        return min(d / 2, 24 * PULGADA), min(d, 24 * PULGADA)
+    return min(d / 4, 12 * PULGADA), min(d / 2, 12 * PULGADA)
 
 
 def ancho_efectivo(bw, hf, sw, ln, un_lado=False):

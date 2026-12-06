@@ -231,6 +231,24 @@ def calcular_resultados():
                    v.as_requerido(43.64, 0.4119, fc, fy, 0.50, 0.15, 0.10)]
                   + list(v.limites_vigueta(0.15, 0.45, 0.10, 0.35).values()))
     resultados["diseno_viga"] = diseno
+
+    # Viga rectangular de respaldo/VIGAS.sm (40 × 70, rec 1.5 in, estribo #4): barras por capa, dt y d en
+    # una, dos y tres capas, flexión con εt en dt, Vs y s requeridos, s máxima (sus dos ramas) y Av,min
+    pul, de = v.PULGADA, v.diametro_barra(4)
+    rect = [v.separacion_libre_minima(v.diametro_barra(8)), v.separacion_libre_minima(v.diametro_barra(11)),
+            v.barras_por_capa(0.40, 1.5 * pul, de, v.diametro_barra(8)),
+            v.barras_por_capa(0.30, 0.04, 0.0, v.diametro_barra(11))]
+    for n_barras in (5, 8, 14):
+        rect += list(v.peraltes(0.70, 1.5 * pul, de, v.diametro_barra(8), n_barras, 6))
+    dt, d = v.peraltes(0.70, 1.5 * pul, de, v.diametro_barra(8), 8, 6)
+    f = v.flexion(v.area_barra(8, 8), d, fc, fy, 0.40, dt=dt)
+    rect += [f.a, f.c, f.et, f.phi, f.mn]
+    vc_a = v.vc(fc, 0.40, d, 0.0, True)[0]                 # con As = 0, la (a): 2√f'c·bw·d
+    for vu in (535.56, 607.71, 150.0):
+        vs_ = v.vs_requerido(vu, vc_a)
+        rect += [vs_, v.s_requerida(v.area_barra(4, 2), fy, d, vs_) if vs_ > 0 else 0.0,
+                 *v.s_maxima(vs_, fc, 0.40, d), float(v.necesita_av_min(vu, fc, 0.40, d))]
+    resultados["diseno_viga_rectangular"] = rect
     return resultados
 
 
