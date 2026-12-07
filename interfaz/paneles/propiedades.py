@@ -987,8 +987,7 @@ class PanelPropiedades(QWidget):
             self._fila(g, "Barras abajo", f"{c.nx} #{c.barra}")
             self._fila(g, "Barras arriba", f"{c.n_sup} #{c.barra_sup}"
                        + (f" ({cc.corridas(c)} corridas)" if cc.corridas(c) < c.n_sup else ""))
-            self._fila(g, "Estribos", f"#{c.estribo} a {formato.cantidad(c.s_estribo, 'seccion')}, {c.ramas} ramas"
-                       if c.estribo else "sin estribos")
+            self._filas_estribos(g, c)
         self._fila(g, "A", formato.cantidad(sec.a, "area"))
         for nombre in ("iy", "iz", "j"):
             self._fila(g, nombre.capitalize() if nombre != "j" else "J", formato.cantidad(getattr(sec, nombre), "inercia"))
@@ -1021,6 +1020,21 @@ class PanelPropiedades(QWidget):
         for caja in (b, h, nx, ny):
             caja.terminado.connect(cambio)
         barra.currentIndexChanged.connect(cambio)
+
+    def _filas_estribos(self, g, c):
+        """Los estribos de una sección de viga: «#4 a 13.0 cm, 2 ramas» o, en zonas, con los nombres de la
+        pestaña Diseño y de Nueva viga…: la separación en los extremos y en el centro (de un estribo al
+        siguiente, a lo largo) y la distancia de extremos (desde cada cara de columna)."""
+        if not c.estribo:
+            self._fila(g, "Estribos", "sin estribos")
+        elif not cc.tiene_zonas(c):
+            self._fila(g, "Estribos", f"#{c.estribo} a {formato.cantidad(c.s_estribo, 'seccion')}, {c.ramas} ramas")
+        else:
+            self._fila(g, "Estribos", f"#{c.estribo}, {c.ramas} ramas")
+            self._fila(g, "Separación en los extremos", formato.cantidad(c.s_estribo, "seccion"))
+            self._fila(g, "Separación en el centro", formato.cantidad(c.s_centro, "seccion"))
+            self._fila(g, "Distancia de extremos", formato.cantidad(cc.zona_extremo(c), "seccion")
+                       + ("" if c.zona_extremo else " (2h)"))
 
     def _material(self, modelo, mid):
         mat = modelo.materiales[mid]
@@ -1072,8 +1086,7 @@ class PanelPropiedades(QWidget):
             self._fila(g, "Forma", "viga rectangular")
             self._fila(g, "b × h", f"{formato.cantidad(c.b, 'seccion', False)} × {formato.cantidad(c.h, 'seccion')}")
             self._fila(g, "Recubrimiento libre", formato.cantidad(c.recubrimiento, "seccion"))
-            self._fila(g, "Estribos", f"#{c.estribo} a {formato.cantidad(c.s_estribo, 'seccion')}, {c.ramas} ramas"
-                       if c.estribo else "sin estribos")
+            self._filas_estribos(g, c)
             self._fila(g, "f'c", formato.cantidad(c.fc, "esfuerzo"))
             for arriba in (False, True):
                 por_capa, capas = cc.capas_viga(c, arriba)

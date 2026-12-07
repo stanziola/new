@@ -496,19 +496,20 @@ def comprobaciones(modelo, d):
             largo, ancho = formulas.s_maxima(vs_req, fc, c.b, dv)
             alto = vs_req > 4 * math.sqrt(fc / cc.PSI) * cc.PSI * c.b * dv
             fila = "Vs > 4√f'c·bw·d: d/4 y 12 in" if alto else "Vs ≤ 4√f'c·bw·d: d/2 y 24 in"
-            lista.agregar(g, "Separación s a lo largo ≤ s máx", zona.s, "≤", largo, "seccion", "9.7.6.2.2",
+            lista.agregar(g, "Separación entre estribos ≤ s máx", zona.s, "≤", largo, "seccion", "9.7.6.2.2",
                           fila, texto_cita="Tabla 9.7.6.2.2 (p. 149)")
             ramas = cc.ramas_viga(c)
             separacion = max(b - a for a, b in zip(ramas, ramas[1:]))
             fila = "Vs > 4√f'c·bw·d: el menor de d/2 y 12 in" if alto else "Vs ≤ 4√f'c·bw·d: el menor de d y 24 in"
-            lista.agregar(g, "Separación de las ramas a lo ancho ≤ s máx", separacion, "≤", ancho, "seccion",
-                          "9.7.6.2.2", f"{c.ramas} ramas, de centro a centro; {fila}",
+            lista.agregar(g, "Distancia entre ramas a lo ancho ≤ máx", separacion, "≤", ancho, "seccion",
+                          "9.7.6.2.2", f"{c.ramas} ramas; de centro a centro, entre las ramas de un mismo estribo "
+                          f"(no depende de s); {fila}",
                           texto_cita="Tabla 9.7.6.2.2 (p. 149)")
         if zona.zona == "extremos":
-            lista.agregar(g, "Largo de la zona de extremos ≥ el necesario", z_ext, "≥", d.zona_necesaria, "seccion",
+            lista.agregar(g, "Distancia de extremos ≥ la necesaria", z_ext, "≥", d.zona_necesaria, "seccion",
                           "18.6.4.1", f"desde cada cara, hasta donde |Vu| baja a φVn del centro = "
                           f"{zonas[1].phi_vn:.1f} kN (con las 13 combinaciones); "
-                          f"{'2h, por defecto' if not c.zona_extremo else 'el dado'}." + especial,
+                          f"{'2h, por defecto' if not c.zona_extremo else 'la dada'}." + especial,
                           tipo="informativa", cumple=z_ext >= d.zona_necesaria - 1e-9,
                           texto_cita="§18.6.4.1(a), §18.6.4.4, §18.6.4.6 y §18.6.5.1 (p. 304 y 305)")
     if len(zonas) == 1 and cc.tiene_zonas(c):

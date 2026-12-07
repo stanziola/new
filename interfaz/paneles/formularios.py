@@ -574,7 +574,7 @@ class FormularioSeccionT(QWidget):
 
 class FormularioSeccionViga(QWidget):
     """Sección de viga rectangular: material, b, h, recubrimiento libre, estribo (número, separación en los
-    extremos y en el centro, largo de la zona de extremos, 2h por defecto, y ramas, o sin estribos), barras de abajo y de arriba (número y cuántas; en capas, las que quepan en el
+    extremos y en el centro, distancia de extremos, 2h por defecto, y ramas, o sin estribos), barras de abajo y de arriba (número y cuántas; en capas, las que quepan en el
     ancho, §25.2), cuántas de arriba van corridas (las de ρ') y los aceros de las barras y de los
     estribos. Debajo, el nombre, las propiedades (con las capas y los peraltes dt y d de cada lado) y el
     dibujo. d sale del recubrimiento, como en el SMath. Sin diagrama de interacción: se diseña en la
@@ -595,8 +595,8 @@ class FormularioSeccionViga(QWidget):
         self.s_centro.setToolTip("Separación de los estribos en el centro, donde el cortante es menor.\n"
                                  "Igual a la de los extremos: estribos uniformes en toda la viga")
         self.zona = campo_seccion(0.01, 20.0)
-        self.zona.setToolTip("Largo de la zona de los extremos, desde cada cara de columna.\n2h por defecto (sigue a h): "
-                             "la zona de aros de pórtico especial (ACI 318-19 §18.6.4.1(a))")
+        self.zona.setToolTip("Distancia desde cada cara de columna con la separación de los extremos.\n2h por defecto "
+                             "(sigue a h): la zona de aros de pórtico especial (ACI 318-19 §18.6.4.1(a))")
         self._zona_2h = True              # la zona sigue a h mientras no se escriba otra
         self.ramas = CampoNumero(minimo=2, maximo=12, entero=True)
         self.ramas.setToolTip("Ramas (patas) de cada estribo: 2 = un estribo cerrado; con más, ganchos que abrazan\n"
@@ -625,7 +625,7 @@ class FormularioSeccionViga(QWidget):
         forma.addRow("Estribo", self.estribo)
         forma.addRow("Separación en los extremos", self.s_estribo)
         forma.addRow("Separación en el centro", self.s_centro)
-        forma.addRow("Zona de extremos", self.zona)
+        forma.addRow("Distancia de extremos", self.zona)
         forma.addRow("Ramas del estribo", self.ramas)
         forma.addRow("Barra abajo", self.barra)
         forma.addRow("Barras abajo", self.n)
@@ -726,7 +726,7 @@ class FormularioSeccionViga(QWidget):
         self._actualizar()
 
     def _h_cambiado(self, *_):
-        """Con la zona de extremos en 2h (la de por defecto), sigue a h."""
+        """Con la distancia de extremos en 2h (la de por defecto), sigue a h."""
         if self._zona_2h:
             self.zona.poner(2 * self.h.valor())
 

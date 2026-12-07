@@ -910,9 +910,9 @@ def verificar_diseno_viga():
               f"{salon.ln / 480 * 1000:.2f} mm", abs(salon.ma.valor - 226.06) < 0.01
               and abs(salon.lambda_d - 1.2523) < 5e-5 and salon.delta_largo < salon.ln / 480)
     fallan = [x.nombre for x in salon.comprobaciones if x.cumple is False]
-    comprobar(f"La viga del salón cumple todo menos la separación de las ramas a lo ancho (31.11 > 30.48 cm: con "
+    comprobar(f"La viga del salón cumple todo menos la distancia entre ramas a lo ancho (31.11 > 30.48 cm: con "
               f"Vs > 4√f'c·bw·d la Tabla 9.7.6.2.2 pide 12 in): {fallan}",
-              fallan == ["Separación de las ramas a lo ancho ≤ s máx"])
+              fallan == ["Distancia entre ramas a lo ancho ≤ máx"])
     con_tres = copy.deepcopy(m)
     sid = con_tres.elementos[salon.eid].seccion
     c = con_tres.secciones[sid].concreto
@@ -1055,11 +1055,11 @@ def verificar_estribos_en_zonas():
               abs(ext.vu.valor - 3 * w) < 1e-6 and abs(cen.vu.valor - 2 * w) < 1e-6 and "1.00 m" in cen.vu.lugar)
     necesaria = 3 - phi_c / w
     fallan = [(x.grupo, x.nombre) for x in d.comprobaciones if x.cumple is False]
-    comprobar(f"El centro no alcanza en el borde ({cen.phi_vn:.1f} < {cen.vu.valor:.1f} kN): la zona necesaria es "
-              f"{d.zona_necesaria:.4f} m (a mano 3 − φVn/1.4w = {necesaria:.4f}) > 1.00 m; fallan {fallan}",
+    comprobar(f"El centro no alcanza en el borde ({cen.phi_vn:.1f} < {cen.vu.valor:.1f} kN): la distancia de extremos "
+              f"necesaria es {d.zona_necesaria:.4f} m (a mano 3 − φVn/1.4w = {necesaria:.4f}) > 1.00 m; fallan {fallan}",
               abs(d.zona_necesaria - necesaria) < 1e-6 and necesaria > 1.0
               and ("Cortante en el centro", "φ(Vc + Vs) ≥ Vu (en el borde de la zona)") in fallan
-              and ("Cortante en los extremos", "Largo de la zona de extremos ≥ el necesario") in fallan)
+              and ("Cortante en los extremos", "Distancia de extremos ≥ la necesaria") in fallan)
     x, dc = dc_a_lo_largo(d, "Vz", [combinar(s, resultados, co) for co in comb.aplicables(s).values()])
     comprobar(f"D/C de cortante = el mayor de las zonas ({d.dc_cortante:.4f}, en el borde: {2 * w / phi_c:.4f}) = el "
               f"máximo a lo largo de la viga ({float(dc.max()):.4f})",
