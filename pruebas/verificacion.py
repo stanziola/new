@@ -868,8 +868,8 @@ def verificar_viga_rectangular():
 
 def verificar_diseno_viga():
     """El diseño de las vigas (modelo/diseno_viga.py) en el marco de ejemplo: sus capacidades contra
-    respaldo/VIGAS.sm (φMn± y λΔ no dependen de las columnas) y sus demandas, las que se informaron para la hoja
-    con las columnas de 50 × 50 (2026-12-06; hasta entonces la hoja tenía las de las de 40 × 40); una viga simple
+    respaldo/VIGAS.sm (φMn± y λΔ no dependen de las columnas) y sus demandas, las de la hoja (pasadas el
+    2026-12-06, con las columnas de 50 × 50; su deflexión sale de la barra 19, que la manda por poco); una viga simple
     a mano (Mu = 1.4wL²/8, Vu = 1.4wL/2 y Δ = 5wL⁴/384EcIe); y el D/C de las columnas (relacion_pm): todas
     cumplen, coherente con el aviso de puntos fuera."""
     import math
@@ -896,10 +896,10 @@ def verificar_diseno_viga():
               "(ℓn/18.5)", abs(salon.ln - 7.20) < 1e-9 and abs(pasillo.ln - 2.50) < 1e-9
               and salon.condicion == pasillo.condicion == "un_extremo")
     comprobar(f"Salón del piso 000: Mu− = {salon.mu_neg.valor:.2f} kN·m y Vu = {salon.vu.valor:.2f} kN en la cara "
-              f"(las informadas para la hoja: 698.30 y 507.08)",
+              f"(hoja 698.30 y 507.08)",
               abs(salon.mu_neg.valor - 698.30) < 0.01 and abs(salon.vu.valor - 507.08) < 0.01)
     comprobar(f"Pasillo: Mu+ = {pasillo.mu_pos.valor:.2f} kN·m (en la cara, con el sismo) y Vu = {pasillo.vu.valor:.2f} kN "
-              f"(456.25 y 582.62)", abs(pasillo.mu_pos.valor - 456.25) < 0.01 and abs(pasillo.vu.valor - 582.62) < 0.01)
+              f"(hoja 456.25 y 582.62)", abs(pasillo.mu_pos.valor - 456.25) < 0.01 and abs(pasillo.vu.valor - 582.62) < 0.01)
     comprobar(f"φMn+ = {salon.flexion_pos.phi_mn / tf:.4f} y φMn− = {salon.flexion_neg.phi_mn / tf:.4f} tonf·m (hoja "
               f"55.8478 y 82.2414); s req = {salon.s_requerida * 100:.2f} cm con Vc (b) = {salon.vc:.2f} kN",
               abs(salon.flexion_pos.phi_mn / tf - 55.8478) < 5e-4

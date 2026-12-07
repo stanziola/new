@@ -301,7 +301,7 @@
         <math>
           <input>
             <e type="operand">l.n</e>
-            <e type="operand">7.30</e>
+            <e type="operand">7.20</e>
             <e type="operand" style="unit">m</e>
             <e type="operator" args="2">*</e>
             <e type="operator" args="2">:</e>
@@ -2250,7 +2250,7 @@
             </description>
             <input>
               <e type="operand">M.u_pos</e>
-              <e type="operand">481.21</e>
+              <e type="operand">456.25</e>
               <e type="operand" style="unit">kN</e>
               <e type="operator" args="2">*</e>
               <e type="operand" style="unit">m</e>
@@ -2562,7 +2562,7 @@
             </description>
             <input>
               <e type="operand">M.u_neg</e>
-              <e type="operand">742.23</e>
+              <e type="operand">698.30</e>
               <e type="operand" style="unit">kN</e>
               <e type="operator" args="2">*</e>
               <e type="operand" style="unit">m</e>
@@ -2600,7 +2600,7 @@
             </description>
             <input>
               <e type="operand">v.u_ext</e>
-              <e type="operand">487.99</e>
+              <e type="operand">485.09</e>
               <e type="operand" style="unit">kN</e>
               <e type="operator" args="2">*</e>
               <e type="operator" args="2">:</e>
@@ -2616,7 +2616,7 @@
             </description>
             <input>
               <e type="operand">v.u_int</e>
-              <e type="operand">535.56</e>
+              <e type="operand">507.08</e>
               <e type="operand" style="unit">kN</e>
               <e type="operator" args="2">*</e>
               <e type="operator" args="2">:</e>
@@ -2841,7 +2841,7 @@
             </description>
             <input>
               <e type="operand">v.u_pasillo</e>
-              <e type="operand">607.71</e>
+              <e type="operand">582.62</e>
               <e type="operand" style="unit">kN</e>
               <e type="operator" args="2">*</e>
               <e type="operator" args="2">:</e>
@@ -3037,7 +3037,7 @@
             </description>
             <input>
               <e type="operand">M.a_pos</e>
-              <e type="operand">255.87</e>
+              <e type="operand">225.80</e>
               <e type="operand" style="unit">kN</e>
               <e type="operator" args="2">*</e>
               <e type="operand" style="unit">m</e>
@@ -3253,7 +3253,7 @@
             </description>
             <input>
               <e type="operand">Δ.D_Ig</e>
-              <e type="operand">4.80</e>
+              <e type="operand">3.74</e>
               <e type="operand" style="unit">mm</e>
               <e type="operator" args="2">*</e>
               <e type="operator" args="2">:</e>
