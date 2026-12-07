@@ -49,6 +49,17 @@ from modelo.estructura import CargaBarra, CargaNodal
 GLOBALES = {"X": 0, "Y": 1, "Z": 2}
 LOCALES = {"x": 0, "y": 1, "z": 2}
 
+# Fuerzas internas por PLANO GLOBAL (decisión del usuario, 2026-12-06): es lo que se ve en pantalla (diagramas,
+# panel Diagrama). El diseño sigue en los ejes locales (N, Vy, Vz, T, My, Mz): la sección se diseña en los suyos.
+# Cada plano tiene su normal: la dirección desde donde lo miran las vistas (la elevación de un eje en X se mira
+# desde +X; la de un eje en Y, desde −Y; la planta, desde arriba). Con esas normales, el momento positivo de una
+# viga horizontal (tracción abajo) se lee positivo en las dos elevaciones.
+PLANOS = {"YZ": np.array([1.0, 0.0, 0.0]), "XZ": np.array([0.0, -1.0, 0.0]), "XY": np.array([0.0, 0.0, 1.0])}
+CORTANTES_GLOBALES = tuple(f"V_{p}" for p in PLANOS)    # la cortante en el plano, perpendicular a la barra
+MOMENTOS_GLOBALES = tuple(f"M_{p}" for p in PLANOS)     # el momento de flexión alrededor de la normal del plano
+FUERZAS_GLOBALES = CORTANTES_GLOBALES + MOMENTOS_GLOBALES
+TOL_PLANO = 1e-9          # |e1 × n| menor que esto: la barra es paralela a la normal (no tiene ese plano)
+
 
 @dataclass
 class ResultadoCaso:
@@ -372,7 +383,8 @@ class Envolvente:
 
 
 def envolvente(modelo, resultados, combinaciones):
-    """Envolvente de las fuerzas internas (N, Vy, Vz, T, My, Mz) de las combinaciones dadas.
+    """Envolvente de las fuerzas internas (N, Vy, Vz, T, My, Mz, y las de cada plano global) de las
+    combinaciones dadas.
 
     combinaciones: {clave: Combinacion}, o {clave: (nombre, Combinacion, casos)} para combinar solo
     esos casos (los casos de viva de una vigueta). No se vuelve a resolver: cada combinación sale por
@@ -386,10 +398,12 @@ def envolvente(modelo, resultados, combinaciones):
         _r, _t, largo = geometria(modelo, eid)
         todas = [c for rc in resultados.values() for c in rc.cargas_locales.get(eid, [])]
         x, lado = diagramas.secciones(largo, todas)
-        valores = [diagramas.internas(largo, rc.res.fuerzas[eid], rc.cargas_locales.get(eid, []), x, lado)
+        coeficientes = coeficientes_globales(modelo, eid)
+        valores = [con_globales(modelo, eid, diagramas.internas(largo, rc.res.fuerzas[eid],
+                                                                rc.cargas_locales.get(eid, []), x, lado), coeficientes)
                    for rc in combinados]
         datos = {"x": x, "lado": lado}
-        for k in diagramas.NOMBRES:
+        for k in diagramas.NOMBRES + FUERZAS_GLOBALES:
             tabla = np.array([v[k] for v in valores])           # combinación × punto
             imax, imin = tabla.argmax(axis=0), tabla.argmin(axis=0)
             columnas = np.arange(len(x))
@@ -415,10 +429,74 @@ def envolvente_en_x(env, eid, componente, x):
     return float(vmax), float(vmin), env.nombres[imax[cerca]], env.nombres[imin[cerca]]
 
 
+def _limpio(valor):
+    """Un coeficiente que es cero salvo el redondeo de los ángulos (1e-17) queda en cero."""
+    return 0.0 if abs(valor) < 1e-12 else float(valor)
+
+
+def coeficientes_globales(modelo, eid):
+    """{fuerza por plano global: (componente local, a, componente local, b)}: lo que se ve en el plano es
+    a × la primera + b × la segunda. Las filas de R son los ejes locales e1, e2 y e3 escritos en globales.
+
+    - Momento: con los signos del programa (My > 0 tracciona −z y Mz > 0 tracciona −y), el vector del momento
+      en la cara positiva es (T, −My, Mz) en ejes locales. Su parte de flexión (sin la torsión) es
+      −My·e2 + Mz·e3, y en el plano se ve su proyección sobre la normal n: M = −(e2·n)·My + (e3·n)·Mz.
+    - Cortante: con dMy/dx = Vz y dMz/dx = Vy, la fuerza en la cara positiva es (N, −Vy, −Vz); se proyecta
+      sobre t = e1 × n para que también en el plano dM/dx = V: V = −(e2·t)·Vy − (e3·t)·Vz.
+    Una barra paralela a n (perpendicular al plano) da 0."""
+    e1, e2, e3 = geometria(modelo, eid)[0]
+    coeficientes = {}
+    for plano, n in PLANOS.items():
+        t = np.cross(e1, n)
+        coeficientes[f"M_{plano}"] = ("My", _limpio(-(e2 @ n)), "Mz", _limpio(e3 @ n))
+        coeficientes[f"V_{plano}"] = ("Vy", _limpio(-(e2 @ t)), "Vz", _limpio(-(e3 @ t)))
+    return coeficientes
+
+
+def con_globales(modelo, eid, f, coeficientes=None):
+    """f (fuerzas internas locales de la barra: {"N", "Vy", "Vz", "T", "My", "Mz"}, en arreglos o en números)
+    con las fuerzas por plano global agregadas (FUERZAS_GLOBALES). Devuelve el mismo diccionario."""
+    for clave, (c1, a, c2, b) in (coeficientes or coeficientes_globales(modelo, eid)).items():
+        f[clave] = a * f[c1] + b * f[c2]
+    return f
+
+
+def direccion_global(modelo, eid, componente):
+    """Hacia dónde se dibuja el valor positivo de una fuerza por plano global en la barra eid: un vector unitario
+    en el plano y perpendicular a la barra, o None si la barra es paralela a la normal (no tiene ese plano). El
+    momento, del lado de la tracción (e1 × n: ahí tracciona el momento positivo); la cortante, hacia n × e1 (la
+    de una viga, positiva hacia arriba)."""
+    e1 = geometria(modelo, eid)[0][0]
+    t = np.cross(e1, PLANOS[componente[2:]])
+    largo = float(np.linalg.norm(t))
+    if largo < TOL_PLANO:
+        return None
+    return t / largo if componente.startswith("M") else -t / largo
+
+
+def contiene(modelo, eid, componente):
+    """True si la barra está en el plano de `componente` (su eje es perpendicular a la normal)."""
+    e1 = geometria(modelo, eid)[0][0]
+    return abs(float(e1 @ PLANOS[componente[2:]])) < 1e-6
+
+
+def eje_fuerte(modelo, eid, componente):
+    """Si el plano de `componente` es el de la flexión fuerte de la barra (el x–z local: la normal va en y
+    local, la flexión con h), (la componente local que le corresponde, "My" o "Vz", y el signo s con que se ve:
+    valor en el plano = s × valor local); si no, None. Para comparar el diagrama con la resistencia de la
+    sección, que se diseña en sus ejes locales."""
+    c1, a, c2, b = coeficientes_globales(modelo, eid)[componente]
+    local, s, otro = ("My", a, b) if componente.startswith("M") else ("Vz", b, a)
+    if abs(abs(s) - 1.0) < 1e-6 and abs(otro) < 1e-6:
+        return local, (1.0 if s > 0 else -1.0)
+    return None
+
+
 def fuerzas_en(modelo, rc, eid):
-    """Diagramas de la barra: {"x", "N", "Vy", "Vz", "T", "My", "Mz"} (ejes locales)."""
+    """Diagramas de la barra: {"x", "N", "Vy", "Vz", "T", "My", "Mz"} (ejes locales) y las fuerzas por plano
+    global (FUERZAS_GLOBALES: "V_YZ"… y "M_YZ"…)."""
     _r, _t, largo = geometria(modelo, eid)
-    return diagramas.internas(largo, rc.res.fuerzas[eid], rc.cargas_locales.get(eid, []))
+    return con_globales(modelo, eid, diagramas.internas(largo, rc.res.fuerzas[eid], rc.cargas_locales.get(eid, [])))
 
 
 @dataclass
@@ -467,12 +545,13 @@ def demandas_columna(modelo, combinados, eid):
 
 def fuerzas_en_x(modelo, rc, eid, x):
     """Fuerzas internas en el corte x (m desde el nodo i, ejes locales): {"N", "Vy", "Vz", "T",
-    "My", "Mz"}. Si en x hay una carga puntual, da el valor justo después de ella (como en
-    diagramas.internas). x fuera de la barra se lleva al extremo más cercano."""
+    "My", "Mz"}, y las de cada plano global ("V_YZ"… y "M_YZ"…). Si en x hay una carga puntual, da el
+    valor justo después de ella (como en diagramas.internas). x fuera de la barra se lleva al extremo
+    más cercano."""
     _r, _t, largo = geometria(modelo, eid)
     x = min(max(float(x), 0.0), largo)
     d = diagramas.internas(largo, rc.res.fuerzas[eid], rc.cargas_locales.get(eid, []), x=[x])
-    return {k: float(d[k][0]) for k in diagramas.NOMBRES}
+    return con_globales(modelo, eid, {k: float(d[k][0]) for k in diagramas.NOMBRES})
 
 
 def desplazamientos_locales(modelo, rc, eid, x=None, n_fino=801):

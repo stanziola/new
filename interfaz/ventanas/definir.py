@@ -31,7 +31,7 @@ from modelo import concreto as cc
 from interfaz.iconos import icono
 from interfaz.paneles.comunes import ArbolLimpio, carpeta
 from interfaz.paneles.propiedades import PanelPropiedades
-from interfaz.textos import nombre
+from interfaz.textos import BLOQUEADO, nombre
 
 DATO = Qt.UserRole              # ("material", id) o ("seccion", id): lo que se muestra al hacer clic
 CLAVE = Qt.UserRole + 1         # nombre de la carpeta, para recordar si estaba abierta
@@ -120,11 +120,12 @@ def info_de(item):
 
 
 # ---------------------------------------------------------------- Menú de clic derecho
-def agregar_opciones(menu, tipo, destino):
+def agregar_opciones(menu, tipo, destino, editable=True):
     """Las opciones para crear un material ("Concreto…", "Acero de refuerzo…") o una sección
     ("Concreto rectangular…", "Concreto T…"), en el menú dado. Las usan el clic derecho y los botones
-    Agregar de la ventana."""
+    Agregar de la ventana. editable=False (modelo bloqueado): en gris."""
     menu.setToolTipsVisible(True)
+    menu.setEnabled(editable)
     for familia, nombre in cc.familias(tipo).items():
         if tipo == "material":
             a = menu.addAction(f"{nombre}…")
@@ -142,8 +143,9 @@ def agregar_opciones(menu, tipo, destino):
             a.setToolTip("Vigas y viguetas con su losa: alma bw, ala bf × hf")
 
 
-def menu_definir(parent, info, modelo, destino):
-    """Menú de clic derecho para info (de info_de), o None si no hay nada que ofrecer."""
+def menu_definir(parent, info, modelo, destino, editable=True):
+    """Menú de clic derecho para info (de info_de), o None si no hay nada que ofrecer. editable=False (el
+    modelo está bloqueado por un análisis vigente): las opciones que lo cambian, en gris."""
     if info is None:
         return None
     clase, valor = info
@@ -153,12 +155,12 @@ def menu_definir(parent, info, modelo, destino):
     def accion(texto, funcion, habilitada=True, ayuda=""):
         a = menu.addAction(texto)
         a.triggered.connect(lambda *_: funcion())
-        a.setEnabled(habilitada)
-        a.setToolTip(ayuda)
+        a.setEnabled(habilitada and editable)
+        a.setToolTip(ayuda if editable else BLOQUEADO)
         return a
 
     if clase in ("materiales", "secciones"):
-        agregar_opciones(menu, "material" if clase == "materiales" else "seccion", destino)
+        agregar_opciones(menu, "material" if clase == "materiales" else "seccion", destino, editable)
     elif clase == "familia":
         tipo, familia = valor
         if familia in cc.familias(tipo):                 # en "Otros" no se crean nuevos
@@ -280,6 +282,16 @@ class Destino:
         self.ventana, self.panel, self.mostrar_item = ventana, panel, mostrar_item
         panel.guardar_definicion.connect(self.guardar)
 
+    def _bloqueado(self):
+        """True (y lo avisa) si el modelo está bloqueado por un análisis vigente: una ventana Materiales o
+        Secciones abierta desde antes de analizar tampoco lo cambia."""
+        if not getattr(self.ventana, "bloqueado", False):
+            return False
+        self.ventana.mensaje(BLOQUEADO)
+        if self.panel.editando():
+            self.panel.mostrar_error(BLOQUEADO)
+        return True
+
     def _familia(self, tipo, ident):
         modelo = self.ventana.modelo
         if tipo == "material":
@@ -293,18 +305,26 @@ class Destino:
         return forma if forma in ("T", "viga") else None
 
     def nuevo(self, tipo, familia, forma=None):
+        if self._bloqueado():
+            return
         self.panel.editar(self.ventana.modelo, {"tipo": tipo, "familia": familia, "modo": "nuevo", "ident": None,
                                                 "forma": forma})
 
     def editar(self, tipo, ident):
+        if self._bloqueado():
+            return
         self.panel.editar(self.ventana.modelo, {"tipo": tipo, "familia": self._familia(tipo, ident),
                                                 "modo": "editar", "ident": ident, "forma": self._forma(tipo, ident)})
 
     def copiar(self, tipo, ident):
+        if self._bloqueado():
+            return
         self.panel.editar(self.ventana.modelo, {"tipo": tipo, "familia": self._familia(tipo, ident),
                                                 "modo": "copiar", "ident": ident, "forma": self._forma(tipo, ident)})
 
     def eliminar(self, tipo, ident):
+        if self._bloqueado():
+            return
         try:
             texto = eliminar(self.ventana, tipo, ident)
         except ValueError as e:
@@ -314,6 +334,8 @@ class Destino:
         self.ventana.modelo_cambiado(texto)
 
     def guardar(self, pedido):
+        if self._bloqueado():
+            return
         try:
             item, texto = aplicar(self.ventana, pedido)
         except (ValueError, KeyError) as e:
@@ -398,6 +420,7 @@ class DialogoDefinir(QDialog):
             self.panel.actualizar_unidades()     # el formulario a medias, en las unidades vigentes
         else:
             self._mostrar_actual()
+        self.agregar.setEnabled(not self.ventana.bloqueado)      # bloqueado por un análisis: no se crea nada
 
     def _mostrar_actual(self):
         self.panel.mostrar(self.ventana.modelo, self.actual)
@@ -421,6 +444,7 @@ class DialogoDefinir(QDialog):
 
     def _menu(self, posicion):
         item = self.arbol.itemAt(posicion)
-        menu = menu_definir(self, info_de(item), self.ventana.modelo, self.destino)
+        menu = menu_definir(self, info_de(item), self.ventana.modelo, self.destino,
+                            editable=not self.ventana.bloqueado)
         if menu is not None:
             menu.exec(self.arbol.viewport().mapToGlobal(posicion))

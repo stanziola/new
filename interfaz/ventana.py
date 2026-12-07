@@ -84,7 +84,8 @@ from modelo import Modelo, archivo
 from modelo import combinaciones as comb
 from modelo import concreto as cc
 from modelo import losas as ml
-from modelo.analisis import analizar, cargas_de_losas, combinar, demandas_columna, envolvente, preparar_deformadas
+from modelo.analisis import (FUERZAS_GLOBALES, analizar, cargas_de_losas, combinar, demandas_columna, envolvente,
+                             geometria, preparar_deformadas)
 from modelo.apoyos import TIPOS
 from modelo.diseno_vigueta import disenar_losa
 from modelo.diseno_viga import disenar_vigas, relaciones
@@ -101,6 +102,7 @@ ENVOLVENTES = (ENVOLVENTE, ENVOLVENTE_SERVICIO)
 DISENO, SERVICIO = 0, 1       # columnas de la lista Combinación
 TECLAS_A_COMANDOS = set("0123456789.-@")   # escritas sobre la vista, van a la barra de comandos
 HERRAMIENTAS_DE_CARGA = ("carga_nodo", "carga_barra")
+BLOQUEADO = textos.BLOQUEADO
 
 
 def _plural(n, palabra):
@@ -163,7 +165,7 @@ class Ventana(QMainWindow):
         self.resultados = None                     # {caso: ResultadoCaso} del último análisis vigente
         self.modo_resultados = False               # True: se ven resultados y no se edita (▶ marcado)
         self.ver_combinaciones = False             # en resultados: se ve una combinación (Σ), no un caso
-        self.resultado_visible = None              # None, "deformada", "Dx", "Dy", "Dz", "N", "Vy", "Vz", "T", "My" o "Mz"
+        self.resultado_visible = None              # None, "deformada", "Dx", "Dy", "Dz", "N", "T", "V_YZ"… o "M_YZ"…
         self._ultimo_resultado = "deformada"       # lo último que se vio: es lo que muestra ▶ al entrar
         self.factor_deformada = None               # cuánto se amplificó la deformada dibujada
         self._escala_diagrama = 0.0                # la del diagrama dibujado (para el corte del panel Diagrama)
@@ -415,7 +417,6 @@ class Ventana(QMainWindow):
         self.propiedades.asignar_seccion.connect(self._asignar_seccion)
         self.propiedades.editar_seccion.connect(self._editar_seccion)
         self.propiedades.interaccion_a_la_vista.connect(self._ancho_propiedades)
-        self.propiedades.seccion_columna_editada.connect(self._editar_seccion_columna)
         self.propiedades.viga_editada.connect(self._editar_viga)
         self.propiedades.fragiles_cambiado.connect(self._cambiar_fragiles)
         self.propiedades.losa_editada.connect(self._editar_losa)
@@ -451,7 +452,7 @@ class Ventana(QMainWindow):
             self._refrescar_diagrama()
             return
         # Las pestañas (Interacción, Comprobaciones) son de item: lo elegido o, con varios, el principal
-        pestanas = dict(editable=not self.modo_resultados and self.sistema is None,
+        pestanas = dict(editable=not self.bloqueado and self.sistema is None,
                         puntos=self._puntos_columna if self.modo_resultados and self.resultados else None,
                         activa=self._combinacion_a_la_vista(), losa=self._losa_de(item), diseno=self._diseno,
                         viga=(self._diseno_de_viga, self.sistema is None))
@@ -563,9 +564,9 @@ class Ventana(QMainWindow):
         """"flexion" con Momento o "cortante" con Cortante a la vista, si se pintan las barras por D/C (con
         resultados del modelo 3D y la casilla prendida); si no, None."""
         if (not ui.COLOREAR_DC or not self.modo_resultados or not self.resultados or self.sistema is not None
-                or self.resultado_visible not in ("My", "Mz", "Vy", "Vz")):
+                or self.resultado_visible not in FUERZAS_GLOBALES):
             return None
-        return "flexion" if self.resultado_visible in ("My", "Mz") else "cortante"
+        return "flexion" if self.resultado_visible.startswith("M") else "cortante"
 
     def _relaciones_dc(self):
         """{ID de barra: D/C} para pintar las barras (_que_dc), o None: con Momento, las vigas por flexión y
@@ -646,7 +647,7 @@ class Ventana(QMainWindow):
         self._en_propiedades = item
 
     def _menu_definir(self, info, posicion):
-        menu = menu_definir(self, info, self.modelo, self.destino)
+        menu = menu_definir(self, info, self.modelo, self.destino, editable=not self.bloqueado and self.sistema is None)
         if menu is not None:
             menu.exec(posicion)
 
@@ -853,13 +854,20 @@ class Ventana(QMainWindow):
         self.barra_definir.addAction(self.accion_ver_combinaciones)
         self.barra_definir.addSeparator()
         self.accion_analizar = self._accion("analizar", "Analizar",
-                                            "Analizar (▶): resuelve todos los casos y pasa a ver los resultados. "
-                                            "Otro clic aquí vuelve a editar", activable=True)
+                                            "Analizar (▶): resuelve todos los casos, bloquea el modelo (candado) y "
+                                            "pasa a ver los resultados. Otro clic aquí vuelve a mostrar el modelo, "
+                                            "que sigue bloqueado", activable=True)
         self.accion_analizar.triggered.connect(self._alternar_resultados)
         self.barra_definir.addAction(self.accion_analizar)
+        # El candado (como ETABS): cerrado mientras hay un análisis vigente; un clic lo desbloquea (pregunta,
+        # porque borra los resultados). Abierto y en gris mientras se edita
+        self.accion_candado = self._accion("candado_abierto", "Candado", "")
+        self.accion_candado.triggered.connect(lambda *_: self.desbloquear())
+        self.barra_definir.addAction(self.accion_candado)
         self.barra_definir.addSeparator()
         # Resultados: uno a la vez (otro clic sobre el activo lo apaga). Los desplazamientos van en
-        # ejes globales; las fuerzas internas, en los locales de cada barra
+        # ejes globales y las cortantes y los momentos, por plano global (decisión del usuario, 2026-12-06);
+        # N y T no dependen de los ejes
         self.botones_resultado = {}
         for clave, icono_, texto, opciones in (
                 ("deformada", "deformada", "Deformada",
@@ -867,18 +875,20 @@ class Ventana(QMainWindow):
                   ("Dx", "Δx: solo el desplazamiento en X global"),
                   ("Dy", "Δy: solo el desplazamiento en Y global"),
                   ("Dz", "Δz: solo el desplazamiento en Z global"))),
-                ("N", "axial", "Axial (N): a lo largo de x local; tracción +", None),
-                ("V", "cortante", "Cortante", (("Vy", "Vy: en el plano x–y local"), ("Vz", "Vz: en el plano x–z local"))),
-                ("M", "momento", "Momento", (("My", "My: alrededor de y local (flexión en x–z)"),
-                                              ("Mz", "Mz: alrededor de z local (flexión en x–y)"))),
-                ("T", "torsion", "Torsión (T): alrededor de x local", None)):
+                ("N", "axial", "Axial (N): a lo largo de la barra; tracción +", None),
+                ("V", "cortante", "Cortante", (("V_YZ", "V en el plano Y–Z"), ("V_XZ", "V en el plano X–Z"),
+                                                ("V_XY", "V en el plano X–Y"))),
+                ("M", "momento", "Momento", (("M_YZ", "M en el plano Y–Z (alrededor de X)"),
+                                              ("M_XZ", "M en el plano X–Z (alrededor de Y)"),
+                                              ("M_XY", "M en el plano X–Y (alrededor de Z)"))),
+                ("T", "torsion", "Torsión (T): alrededor del eje de la barra", None)):
             boton = QToolButton()
             boton.setIcon(icono(icono_))
             boton.setIconSize(QSize(ui.TAMANO_ICONO, ui.TAMANO_ICONO))
             boton.setCheckable(True)
             boton.setEnabled(False)
             if opciones:
-                boton.setToolTip(f"{texto}: elige " + ("qué ver" if clave == "deformada" else "el eje"))
+                boton.setToolTip(f"{texto}: elige " + ("qué ver" if clave == "deformada" else "el plano global"))
                 boton.setPopupMode(QToolButton.InstantPopup)
                 menu = QMenu(boton)
                 for componente, descripcion in opciones:
@@ -1160,6 +1170,15 @@ class Ventana(QMainWindow):
         """True si lo que se ve son los resultados de una combinación (estado 3)."""
         return self.modo_resultados and self.ver_combinaciones
 
+    @property
+    def bloqueado(self):
+        """True si el modelo 3D tiene un análisis vigente: no se edita hasta desbloquearlo con el candado,
+        que borra los resultados (como ETABS; decisión del usuario, 2026-12-06). ▶ sin marcar muestra el
+        modelo, pero sigue bloqueado. Con un sistema de vigueta a la vista, el del modelo 3D que espera."""
+        if self.sistema is not None:
+            return self._resultados_principal is not None
+        return self.resultados is not None
+
     def _llenar_casos(self):
         """La lista Caso, con el modelo vigente. Si lo elegido ya no existe, queda el caso inicial
         (Carga muerta adicional), que es donde van las cargas. En un sistema de vigueta: el peso propio,
@@ -1339,10 +1358,21 @@ class Ventana(QMainWindow):
             self._cambio_caso()
 
     def _ajustar_a_envolvente(self):
-        """La envolvente no tiene deformada: si estaba a la vista (o nada), se pasa al momento My."""
+        """La envolvente no tiene deformada: si estaba a la vista (o nada), se pasa al momento del plano de
+        los pórticos (_plano_principal)."""
         if self.viendo_envolvente() and (self.resultado_visible is None or self.resultado_visible in DEFORMADAS):
-            self.resultado_visible = "My"
-            self._ultimo_resultado = "My"
+            self.resultado_visible = self._ultimo_resultado = "M_" + self._plano_principal()
+
+    def _plano_principal(self):
+        """El plano global de la mayoría de las vigas: "YZ" si hay más vigas en Y (pórticos de los ejes en X)
+        y "XZ" si hay más en X."""
+        en_x = en_y = 0
+        for eid in self.modelo.elementos:
+            if not self.modelo.es_columna(eid):
+                e1 = geometria(self.modelo, eid)[0][0]
+                en_x += abs(e1[0]) > abs(e1[1])
+                en_y += abs(e1[1]) >= abs(e1[0])
+        return "XZ" if en_x > en_y else "YZ"
 
     def _cambio_fuente(self, marcado):
         """Σ: se ven los resultados de una combinación (marcado) o los de un caso."""
@@ -1373,18 +1403,26 @@ class Ventana(QMainWindow):
         for widget in (self.accion_cargas, self.boton_cargas):
             widget.setEnabled(not resultados)                # las cargas se ven al editar
         self.accion_reacciones.setEnabled(resultados and not self.viendo_envolvente())   # sin envolvente
-        # Herramientas: con resultados quedan en gris las que cambian el modelo; Seleccionar y la Mano
-        # sirven siempre (no lo cambian). En el caso automático (peso propio) no se ponen cargas a
-        # mano. Un sistema de vigueta no se edita: como con resultados
+        # Herramientas: con el modelo bloqueado (un análisis vigente, con ▶ marcado o no) quedan en gris las
+        # que cambian el modelo; Seleccionar y la Mano sirven siempre (no lo cambian). En el caso automático
+        # (peso propio) no se ponen cargas a mano. Un sistema de vigueta no se edita: como bloqueado
+        bloqueado = self.bloqueado
         automatico = self.modelo.es_automatico(self.caso_activo())
         for nombre, (accion, _h) in self._por_nombre.items():
             accion.setEnabled(nombre in ("seleccionar", "mano") or (
-                not resultados and not en_sistema and not (automatico and nombre in HERRAMIENTAS_DE_CARGA)))
-        for accion in (self.accion_ejes, self.accion_material, self.accion_seccion, self.accion_casos,
-                       self.accion_combinaciones):
-            accion.setEnabled(not en_sistema)
+                not bloqueado and not en_sistema and not (automatico and nombre in HERRAMIENTAS_DE_CARGA)))
+        for accion in (self.accion_ejes, self.accion_material, self.accion_seccion, self.accion_casos):
+            accion.setEnabled(not en_sistema and not bloqueado)
+        self.accion_combinaciones.setEnabled(not en_sistema)      # solo sirven para ver: también bloqueado
         for accion in self.acciones_edicion:
-            accion.setEnabled(not resultados and not en_sistema)
+            accion.setEnabled(not bloqueado and not en_sistema)
+        self.accion_candado.setIcon(icono("candado" if bloqueado else "candado_abierto"))
+        self.accion_candado.setEnabled(bloqueado and not en_sistema)
+        self.accion_candado.setToolTip(
+            "Un sistema de vigueta no se edita: vuelve al Modelo 3D para desbloquearlo" if en_sistema and bloqueado
+            else "Modelo bloqueado (hay un análisis vigente). Clic: desbloquear para editar (borra los resultados)"
+            if bloqueado else "Modelo desbloqueado: se edita. Analizar (▶) lo bloquea")
+        self._actualizar_deshacer()
         actual = next(accion for accion, h in self._herramientas if h is self.herramienta)
         if not actual.isEnabled():
             self.usar_herramienta(self._por_nombre["seleccionar"][1])
@@ -1474,7 +1512,31 @@ class Ventana(QMainWindow):
         self._restaurar_seccion_real()
         self.redibujar()
         self._refrescar_paneles()
-        self.mensaje("Editar. Para ver los resultados otra vez: ▶")
+        self.mensaje("El modelo sigue bloqueado: para editar, desbloquea con el candado. Para ver los resultados "
+                     "otra vez: ▶")
+
+    def desbloquear(self):
+        """Candado: desbloquea el modelo para editarlo, como ETABS. Borra los resultados (hay que volver a
+        analizar), así que antes pregunta. Un sistema de vigueta no se desbloquea: se vuelve al modelo 3D."""
+        if not self.bloqueado or self.sistema is not None:
+            return False
+        if not self._confirmar_desbloqueo():
+            return False
+        self._invalidar_resultados()
+        self.redibujar()
+        self._refrescar_paneles()
+        self.mensaje("Modelo desbloqueado: ya se puede editar. Para analizar otra vez: ▶")
+        return True
+
+    def _confirmar_desbloqueo(self):
+        """True si el usuario acepta borrar los resultados (aparte, para poder probarlo sin pantalla)."""
+        caja = QMessageBox(QMessageBox.Question, "Desbloquear el modelo",
+                           "Desbloquear el modelo borra los resultados del análisis. ¿Continuar?", parent=self)
+        si = caja.addButton("Desbloquear", QMessageBox.AcceptRole)
+        caja.addButton("Cancelar", QMessageBox.RejectRole)
+        caja.setDefaultButton(si)
+        caja.exec()
+        return caja.clickedButton() is si
 
     def _invalidar_resultados(self):
         """El modelo cambió: los resultados ya no valen. Se vuelve a Editar (hay que analizar de
@@ -1526,8 +1588,9 @@ class Ventana(QMainWindow):
 
     def _actualizar_resultados(self):
         """Los botones de resultados: habilitados con resultados a la vista y marcado el que se ve."""
-        grupo = {"N": "N", "Vy": "V", "Vz": "V", "T": "T", "My": "M", "Mz": "M", **dict.fromkeys(DEFORMADAS, "deformada")}
-        activo = grupo.get(self.resultado_visible)
+        visible = self.resultado_visible
+        activo = ("deformada" if visible in DEFORMADAS else None if visible is None
+                  else visible[0])                   # "N", "T", "V" (V_YZ…) o "M" (M_YZ…)
         for clave, boton in self.botones_resultado.items():
             # la envolvente es de fuerzas internas: sin deformada
             boton.setEnabled(self.modo_resultados and not (clave == "deformada" and self.viendo_envolvente()))
@@ -2270,7 +2333,7 @@ class Ventana(QMainWindow):
         eid, x = dato
         x = min(max(float(x), 0.0), geometria(self.modelo, eid)[2])
         rc, env, comp = self._rc(), self._env(), self.resultado_visible
-        base, topes = punto_del_diagrama(self.modelo, eid, x, 0.0, "My", 0.0)[0], []
+        base, topes = punto_del_diagrama(self.modelo, eid, x, 0.0, "N", 0.0)[0], []
         if comp in DEFORMADAS and rc is not None and self.factor_deformada is not None:
             d = desplazamientos_globales(self.modelo, rc, eid, x=[x])
             delta = np.array([d["Dx"][0], d["Dy"][0], d["Dz"][0]])
@@ -2429,9 +2492,9 @@ class Ventana(QMainWindow):
         self._actualizar_deshacer()
 
     def _actualizar_deshacer(self):
-        en_sistema = self.sistema is not None             # un sistema no se edita: tampoco se deshace
-        self.accion_deshacer.setEnabled(self.historial.puede_deshacer() and not en_sistema)
-        self.accion_rehacer.setEnabled(self.historial.puede_rehacer() and not en_sistema)
+        quieto = self.sistema is not None or self.bloqueado   # un sistema no se edita, ni un modelo bloqueado
+        self.accion_deshacer.setEnabled(self.historial.puede_deshacer() and not quieto)
+        self.accion_rehacer.setEnabled(self.historial.puede_rehacer() and not quieto)
 
     def _volver(self, modelo, guardado, texto):
         """Pone una copia del historial como modelo actual."""
@@ -2453,11 +2516,15 @@ class Ventana(QMainWindow):
         self._actualizar_puntero()
 
     def deshacer(self):
-        if self.historial.puede_deshacer():
+        if self.bloqueado:
+            self.mensaje(BLOQUEADO)
+        elif self.historial.puede_deshacer():
             self._volver(*self.historial.deshacer(self.modelo, not self.modificado), "Deshecho")
 
     def rehacer(self):
-        if self.historial.puede_rehacer():
+        if self.bloqueado:
+            self.mensaje(BLOQUEADO)
+        elif self.historial.puede_rehacer():
             self._volver(*self.historial.rehacer(self.modelo, not self.modificado), "Rehecho")
 
     def eliminar(self):
@@ -2466,11 +2533,11 @@ class Ventana(QMainWindow):
         - un nodo: el nodo con su apoyo, sus cargas y sus barras (una barra no existe sin sus nodos);
         - una barra: la barra con sus cargas (los nodos quedan);
         - una carga: la carga."""
-        if self.modo_resultados:
-            self.mensaje("Con resultados a la vista no se edita: vuelve a editar con ▶")
-            return
         if self.sistema is not None:
             self.mensaje("Un sistema de vigueta no se edita: vuelve al Modelo 3D (lista Sistema)")
+            return
+        if self.bloqueado:
+            self.mensaje(BLOQUEADO)
             return
         if not self.elegidos:
             self.mensaje("Selecciona un nodo, un apoyo, una barra, una carga, un paño o una losa para eliminar")
@@ -2526,8 +2593,11 @@ class Ventana(QMainWindow):
         """Hace una edición del modelo: se prueba en una copia (si no sirve, se avisa y nada cambia) y se aplica
         en un paso de Deshacer. aviso: texto, o función del resultado que da el texto. Devuelve el resultado."""
         import copy
-        if self.modo_resultados or self.sistema is not None:
-            self.mensaje("Con resultados (o un sistema de vigueta) a la vista no se edita")
+        if self.sistema is not None:
+            self.mensaje("Un sistema de vigueta no se edita: vuelve al Modelo 3D (lista Sistema)")
+            return None
+        if self.bloqueado:
+            self.mensaje(BLOQUEADO)
             return None
         try:
             funcion(copy.deepcopy(self.modelo))
@@ -2692,35 +2762,20 @@ class Ventana(QMainWindow):
         el = self.modelo.elementos.get(eid)
         if el is None or el.seccion == sid:
             return
+        if self.bloqueado:
+            self.mensaje(BLOQUEADO)
+            self._mostrar_propiedades(self._en_propiedades)
+            return
         self.antes_de_cambiar()
         self.modelo.asignar_seccion(eid, sid)
         nombre = textos.nombre(self.modelo.secciones[sid], self.modelo) if sid is not None else "sin sección"
         self.modelo_cambiado(f"Elemento {eid}: {nombre}")
 
-    def _editar_seccion_columna(self, eid, valores):
-        """Medidas nuevas desde la pestaña Interacción: otra sección solo para esa columna. Si había
-        resultados a la vista, se vuelve a analizar solo y se queda en el mismo estado (caso o
-        combinación, resultado y pestaña): es la única excepción a "un cambio vuelve a Editar", porque
-        la pestaña sirve para ajustar la sección mirando sus puntos Pu–Mu."""
-        estado = (self.modo_resultados, self.ver_combinaciones, self.resultado_visible or self._ultimo_resultado,
-                  self.accion_seccion_real.isChecked())
-        self._editar_seccion(eid, valores)
-        if not estado[0] or self.modo_resultados:
-            return
-        self._ultimo_resultado = estado[2]
-        self.ver_combinaciones = estado[1]
-        self.analizar()
-        if self.modo_resultados:
-            self._poner_seccion_real(estado[3])       # como estaba (analizar la apaga)
-            self._actualizar_modo()
-            self.redibujar()
-            self._refrescar_paneles()
-
     def _editar_viga(self, eid, datos):
         """Acero nuevo desde la pestaña Diseño: otra sección de viga (o una igual que ya exista) solo para esa
         barra, un paso de Deshacer. No borra el análisis: b y h no cambian y el acero no entra en la rigidez
-        (la inercia agrietada es 0.35Ig, fija), así que solo se vuelve a diseñar (segunda excepción a "un
-        cambio vuelve a Editar", con la de la pestaña Interacción)."""
+        (la inercia agrietada es 0.35Ig, fija), así que solo se vuelve a diseñar: la única excepción a "un
+        cambio borra el análisis" (se permite con el modelo bloqueado)."""
         el = self.modelo.elementos.get(eid)
         sec = self.modelo.secciones.get(el.seccion) if el is not None else None
         if sec is None or sec.concreto is None or sec.concreto.forma != "viga":
@@ -2751,6 +2806,10 @@ class Ventana(QMainWindow):
     def _editar_seccion(self, eid, valores):
         """Medidas nuevas para la sección de una barra: se usa (o crea) otra sección solo para ella."""
         if eid not in self.modelo.elementos:
+            return
+        if self.bloqueado:
+            self.mensaje(BLOQUEADO)
+            self._mostrar_propiedades(self._en_propiedades)
             return
         material, b, h, d, barra, nx, ny, fy = valores[:8]
         acero = valores[8] if len(valores) > 8 and valores[8] in self.modelo.materiales else None
@@ -2783,6 +2842,10 @@ class Ventana(QMainWindow):
         una copia: si no sirve, se avisa y nada cambia. Con un sistema de vigueta a la vista, se vuelve a
         abrir (la vigueta cambió) y, si se veían resultados, se vuelve a analizar."""
         import copy
+        if self.bloqueado:
+            self.mensaje(BLOQUEADO)
+            self._mostrar_propiedades(self._en_propiedades)
+            return False
         try:
             funcion(copy.deepcopy(self._modelo_real()))
         except (ValueError, KeyError) as e:
@@ -2841,7 +2904,7 @@ class Ventana(QMainWindow):
         """Clic derecho en el Explorador sobre una losa, un paño, una franja o un caso de viva."""
         tipo, valor = dato
         menu = QMenu(self)
-        en_sistema = self.sistema is not None
+        en_sistema = self.sistema is not None or self.bloqueado      # no se edita: sistema o modelo bloqueado
         if tipo == "franja":
             menu.addAction("Ver el sistema de vigueta", lambda: self.abrir_sistema(valor))
             menu.addAction("Nuevo caso de viva…", lambda: self._nuevo_caso_viva(*valor)).setEnabled(not en_sistema)

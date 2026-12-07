@@ -5,13 +5,14 @@
   automática, el que hace que el desplazamiento mayor mida ui.FRACCION_DEFORMADA × tamaño del modelo.
   Se puede ver completa ("deformada") o solo con una componente global ("Dx", "Dy" o "Dz": las
   otras dos se dejan en cero), para separar, por ejemplo, el desplazamiento lateral del vertical.
-  Los desplazamientos van en ejes GLOBALES; las fuerzas internas, en los locales de cada barra.
-- Diagramas: el valor a lo largo de cada barra, dibujado en un plano local. Con escala 1
-  (ui.FACTOR_DIAGRAMA), el valor mayor de todo el modelo mide ui.FRACCION_DIAGRAMA × tamaño del
-  modelo; con 2, el doble:
-      My: hacia −z local y Mz: hacia −y local (del lado traccionado; con z hacia arriba, el momento
-          positivo de una viga queda abajo);
-      Vy: hacia +y; Vz: hacia +z; N y T: hacia +z.
+  Los desplazamientos van en ejes GLOBALES, y las fuerzas internas también se ven por plano global.
+- Diagramas: el valor a lo largo de cada barra. Con escala 1 (ui.FACTOR_DIAGRAMA), el valor mayor de
+  todo el modelo mide ui.FRACCION_DIAGRAMA × tamaño del modelo; con 2, el doble. Momentos y cortantes
+  por PLANO GLOBAL (decisión del usuario, 2026-12-06; modelo/analisis.FUERZAS_GLOBALES): "M_YZ" es el
+  momento de flexión en el plano Y–Z (alrededor de X), "V_YZ" la cortante en ese plano, y lo mismo en
+  X–Z y X–Y. Se dibujan en ese plano (analisis.direccion_global): el momento del lado de la tracción
+  (el positivo de una viga queda abajo) y la cortante hacia n × e1 (la positiva de una viga, arriba).
+  Una barra perpendicular al plano no tiene ese diagrama. N y T no dependen de los ejes: hacia +z local.
   Relleno en colores.DIAGRAMA_POSITIVO o DIAGRAMA_NEGATIVO según el signo, con borde. Si el signo
   cambia dentro de un tramo, se parte en el cruce por cero.
 - Reacciones: en cada apoyo, la flecha de la fuerza resultante (que llega al símbolo del apoyo, no
@@ -27,9 +28,9 @@ from configuracion import colores
 from configuracion import interfaz as ui
 from interfaz.textos import texto_fuerzas, valor_corto
 from interfaz.vista3d.cargas import flechas_en_nodo
-from modelo.analisis import deformada_de, fuerzas_en, geometria
+from modelo.analisis import deformada_de, direccion_global, fuerzas_en, geometria
 
-DIRECCION = {"My": (2, -1.0), "Mz": (1, -1.0), "Vy": (1, 1.0), "Vz": (2, 1.0), "N": (2, 1.0), "T": (2, 1.0)}
+DIRECCION = {"N": (2, 1.0), "T": (2, 1.0)}     # N y T no tienen plano propio: hacia +z local (convención)
 # Lo que se puede ver de la deformada: completa o una sola componente global (su columna en Dx, Dy, Dz)
 DEFORMADAS = {"deformada": None, "Dx": 0, "Dy": 1, "Dz": 2}
 NOMBRE_DEFORMADA = {"deformada": "total", "Dx": "Δx", "Dy": "Δy", "Dz": "Δz"}
@@ -88,12 +89,23 @@ def dibujar_deformada(vista, modelo, rc, tamano, componente="deformada", filtro=
     return {"deformada": actor}, escala
 
 
+def direccion_dibujo(modelo, eid, componente):
+    """Hacia dónde se dibuja el valor positivo de `componente` en la barra eid (un vector unitario en
+    globales), o None si la barra no tiene ese diagrama (es perpendicular a su plano)."""
+    if componente in DIRECCION:
+        eje, signo = DIRECCION[componente]
+        return geometria(modelo, eid)[0][eje] * signo
+    return direccion_global(modelo, eid, componente)
+
+
 def dibujar_diagrama(vista, modelo, rc, componente, tamano, con_valores=True, filtro=None):
-    """Diagrama de `componente` ("N", "Vy", "Vz", "T", "My" o "Mz") en todas las barras (en una planta o
+    """Diagrama de `componente` ("N", "T" o una fuerza por plano global: "V_YZ"…, "M_YZ"…) en todas las barras (en una planta o
     una elevación, en las de ese plano: filtro). Devuelve (actores, escala): la escala (m de dibujo por
     unidad de fuerza) sirve para el corte del panel Diagrama; 0 si no hay nada que dibujar."""
     series = {}
     for eid in _barras(modelo, filtro):
+        if direccion_dibujo(modelo, eid, componente) is None:
+            continue                                 # perpendicular al plano: no tiene ese diagrama
         d = fuerzas_en(modelo, rc, eid)
         series[eid] = [(d["x"], d[componente])]
     return _dibujar_series(vista, modelo, series, componente, tamano, con_valores)
@@ -107,7 +119,7 @@ def dibujar_envolvente(vista, modelo, env, componente, tamano, con_valores=True,
     series = {}
     elegidas = set(_barras(modelo, filtro))
     for eid, d in env.barras.items():
-        if eid not in elegidas:
+        if eid not in elegidas or direccion_dibujo(modelo, eid, componente) is None:
             continue
         maximo, minimo, _imax, _imin = d[componente]
         series[eid] = [(d["x"], maximo), (d["x"], minimo)]
@@ -120,8 +132,8 @@ def punto_del_diagrama(modelo, eid, x, valor, componente, escala):
     el = modelo.elementos[eid]
     r, _t, _l = geometria(modelo, eid)
     base = np.asarray(modelo.nodos[el.ni].coords, dtype=float) + r[0] * x
-    eje, signo = DIRECCION[componente]
-    return base, base + r[eje] * valor * escala * signo
+    direccion = direccion_dibujo(modelo, eid, componente)
+    return base, base if direccion is None else base + direccion * valor * escala
 
 
 def _dibujar_series(vista, modelo, series, componente, tamano, con_valores):
@@ -132,7 +144,6 @@ def _dibujar_series(vista, modelo, series, componente, tamano, con_valores):
     if mayor <= 1e-12:
         return {}, 0.0
     escala = ui.FACTOR_DIAGRAMA * ui.FRACCION_DIAGRAMA * tamano / mayor
-    eje, signo = DIRECCION[componente]
     pos = {"puntos": [], "tri": []}
     neg = {"puntos": [], "tri": []}
     bordes, etiquetas, lugares = [], [], []
@@ -147,7 +158,7 @@ def _dibujar_series(vista, modelo, series, componente, tamano, con_valores):
         r, _t, _l = geometria(modelo, eid)
         pi = np.asarray(modelo.nodos[el.ni].coords, dtype=float)
         base = pi + np.outer(x, r[0])
-        tope = base + np.outer(val * escala * signo, r[eje])
+        tope = base + np.outer(val * escala, direccion_dibujo(modelo, eid, componente))
         for k in range(len(x) - 1):
             v0, v1 = val[k], val[k + 1]
             b0, b1, t0, t1 = base[k], base[k + 1], tope[k], tope[k + 1]

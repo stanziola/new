@@ -34,18 +34,16 @@ En los dos, un aviso en rojo dice qué puntos quedan fuera del diagrama de dise�
 contra la curva de su propia dirección (modelo/interaccion.dentro_del_diagrama). Es un aviso, no la
 relación demanda/capacidad del diseño (etapa 4).
 
-Sección editable (la pestaña de una columna rectangular): b, h, barra, Nx y Ny debajo del dibujo, con
-la cuantía. Al terminar un cambio se emite `seccion_editada` y la ventana pone otra sección solo en esa
-columna (y, si había resultados, vuelve a analizar): así se ajusta la sección mirando los puntos.
+La pestaña solo muestra (decisión del usuario, 2026-12-06: ya no edita la sección ni vuelve a analizar):
+la sección se cambia en Definir o en los Datos de la barra, con el modelo desbloqueado.
 """
 import math
 from dataclasses import astuple
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure
-from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (QFormLayout, QGroupBox, QHBoxLayout, QLabel, QSlider, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QSlider, QStackedWidget, QVBoxLayout, QWidget
 
 from configuracion import colores, formato, unidades
 from interfaz import textos
@@ -73,12 +71,9 @@ class DiagramaInteraccion(QWidget):
     """El diagrama de interacción de una sección de concreto con refuerzo.
 
     con_modo: agrega la lista 2D / 3D (la pestaña); sin ella, el modo lo da quien lo usa (la ventana).
-    con_barra: la barra de matplotlib (zoom, mover, guardar), solo en 2D.
-    con_edicion: las medidas de la sección, editables (la pestaña de una columna)."""
+    con_barra: la barra de matplotlib (zoom, mover, guardar), solo en 2D."""
 
-    seccion_editada = Signal(object)            # (material, b, h, d, barra, nx, ny, fy, acero): medidas nuevas
-
-    def __init__(self, parent=None, con_modo=False, con_barra=True, con_edicion=False):
+    def __init__(self, parent=None, con_modo=False, con_barra=True):
         super().__init__(parent)
         self.seccion = None
         self.modo = "2D"
@@ -144,93 +139,21 @@ class DiagramaInteraccion(QWidget):
         self.paginas = QStackedWidget()         # página 0: el 2D (matplotlib); página 1: el 3D (VTK)
         self.paginas.addWidget(self.lienzo)
         diseno.addWidget(self.paginas, 3)
-        # Debajo: la combinación en rojo (o cómo ver los puntos) y la sección editable
+        # Debajo: la combinación en rojo (o cómo ver los puntos)
         self.pista = QLabel()
         self.pista.setWordWrap(True)
         self.pista.setTextFormat(Qt.RichText)
         self.pista.hide()
         diseno.addWidget(self.pista)
-        self.grupo_seccion = None
-        if con_edicion:
-            self._crear_edicion(diseno)
-
-    # ---------- Sección editable ----------
-    def _crear_edicion(self, diseno):
-        from interfaz.paneles.formularios import BARRAS, campo_barras, campo_seccion   # aquí: evita un ciclo
-        self.grupo_seccion = QGroupBox("Sección de esta columna")
-        self.grupo_seccion.setToolTip("Cambiar una medida pone otra sección solo en esta columna (Deshacer la "
-                                      "devuelve). Con resultados a la vista, se vuelve a analizar solo")
-        forma = QFormLayout(self.grupo_seccion)
-        self.campo_b, self.campo_h = campo_seccion(), campo_seccion()
-        self.campo_barra = Lista()
-        for n in BARRAS:
-            self.campo_barra.addItem(f"#{n}", n)
-        self.campo_nx, self.campo_ny = campo_barras(), campo_barras()
-        fila = QHBoxLayout()
-        for texto, campo in (("b", self.campo_b), ("h", self.campo_h)):
-            fila.addWidget(QLabel(texto))
-            fila.addWidget(campo)
-        fila.addStretch(1)
-        forma.addRow(fila)
-        fila = QHBoxLayout()
-        for texto, campo in (("Barra", self.campo_barra), ("Nx", self.campo_nx), ("Ny", self.campo_ny)):
-            fila.addWidget(QLabel(texto))
-            fila.addWidget(campo)
-        fila.addStretch(1)
-        forma.addRow(fila)
-        self.cuantia = QLabel()
-        self.cuantia.setWordWrap(True)
-        forma.addRow(self.cuantia)
-        for campo in (self.campo_b, self.campo_h, self.campo_nx, self.campo_ny):
-            campo.terminado.connect(self._medidas_cambiadas)
-        self.campo_barra.currentIndexChanged.connect(self._medidas_cambiadas)
-        self.grupo_seccion.hide()
-        diseno.addWidget(self.grupo_seccion)
-
-    def _llenar_edicion(self, especial=True):
-        """Pone las medidas de la sección a la vista (solo rectangular de concreto) y su cuantía."""
-        if self.grupo_seccion is None:
-            return
-        c = self.seccion.concreto if self.seccion is not None else None
-        hay = c is not None and c.forma == "rectangular"
-        self.grupo_seccion.setVisible(hay)
-        if not hay:
-            return
-        self.campo_barra.blockSignals(True)
-        self.campo_b.poner(c.b)
-        self.campo_h.poner(c.h)
-        self.campo_nx.poner(c.nx)
-        self.campo_ny.poner(c.ny)
-        self.campo_barra.setCurrentIndex(max(0, self.campo_barra.findData(c.barra)))
-        self.campo_barra.blockSignals(False)
-        try:
-            p = concreto.propiedades(c)
-            aviso = concreto.aviso_cuantia(p["cuantia"], especial)
-            self.cuantia.setText(f"{p['nbarras']} #{c.barra}  ·  ρ = {p['cuantia']:.2f} %" + (f" — {aviso}" if aviso else ""))
-        except ValueError as e:
-            self.cuantia.setText(str(e))
-
-    def _medidas_cambiadas(self, *_):
-        c = self.seccion.concreto if self.seccion is not None else None
-        if c is None:
-            return
-        nuevas = (self.campo_b.valor(), self.campo_h.valor(), self.campo_barra.currentData(),
-                  int(self.campo_nx.valor()), int(self.campo_ny.valor()))
-        actuales = (c.b, c.h, c.barra, c.nx, c.ny)
-        if all((abs(x - y) < 1e-9) if isinstance(x, float) else x == y for x, y in zip(nuevas, actuales)):
-            return
-        b, h, barra, nx, ny = nuevas
-        self.seccion_editada.emit((self.seccion.material, b, h, c.d, barra, nx, ny, c.fy, c.acero))
 
     # ---------- Qué se muestra ----------
-    def mostrar(self, seccion, modo=None, puntos=None, pista="", activa=None, especial=True):
+    def mostrar(self, seccion, modo=None, puntos=None, pista="", activa=None):
         """Muestra el diagrama de la sección; lo calcula si hace falta. ValueError si los datos no
         sirven (por ejemplo, un refuerzo imposible).
 
         puntos: lista de Demanda (los puntos Pu–Mu de una columna), o None o vacía si no hay.
         pista: texto bajo el gráfico cuando no hay puntos (por ejemplo, que falta analizar).
-        activa: clave de la combinación que se ve arriba: sus puntos van en rojo (None: ninguno).
-        especial: pórtico especial (para el aviso de cuantía de la sección editable)."""
+        activa: clave de la combinación que se ve arriba: sus puntos van en rojo (None: ninguno)."""
         self.seccion = seccion
         if modo is not None:
             self.modo = modo
@@ -245,7 +168,6 @@ class DiagramaInteraccion(QWidget):
         if referencia is not None and referencia.m > 1e-9 and seccion.concreto.forma == "rectangular":
             # El deslizador va a la dirección del punto de referencia (y luego se puede mover)
             self._poner_direccion(round(math.degrees(self._plegada_de(referencia))))
-        self._llenar_edicion(especial)
         self.refrescar()
 
     def _texto_bajo(self):

@@ -6,9 +6,14 @@ Geometría (elevación de la tarea, 2026-12-01; antes, 2026-11-24, sin el sótan
 100 y 200 cada 3.50 m y las vigas del techo a 14.00 m; el caballete de acero del techo de lámina sube 1.12 m más
 (no se modela: sus cargas van a las vigas del techo). El marco va en Y, sobre un eje interior que recibe las
 viguetas (el eje D de la planta, entre los claros de 7.55 y 7.43 m): salón de 7.70 m y pasillo de 3.00 m. Ancho
-tributario 7.15/2 + 0.25 + 7.05/2 + 0.25 = 7.60 m (el de respaldo/VIGAS.sm). Columnas de 40 × 40 y vigas de
-40 × 70 (la de respaldo/VIGAS.sm, 2026-12-03; antes 45 × 70, 50 × 65 y 40 × 60), del ancho de la columna. El
-refuerzo de las columnas es de ejemplo: con 40 × 40 no cumplen (falta diseñarlas).
+tributario 7.15/2 + 0.25 + 7.05/2 + 0.25 = 7.60 m (el de respaldo/VIGAS.sm). Vigas de 40 × 70 (la de
+respaldo/VIGAS.sm, 2026-12-03; antes 45 × 70, 50 × 65 y 40 × 60).
+
+Columnas (2026-12-06, a pedido del usuario: una sección para todas): 50 × 50 con 12 #10 (ρ = 3.92 %), la cuadrada
+más chica que cumple P–M con las 13 combinaciones (D/C máx 0.99, la del primer piso interior), con 1 % ≤ ρ ≤ 6 %
+(ACI 318-19 §18.7.4.1, PDF p. 308) y la separación libre de §25.2.3 (p. 469). Antes eran de 40 × 40 y no
+cumplían. Sin revisar columna fuerte–viga débil (§18.7.3.2: no cumple en los nudos interiores; 60 × 60 con 12 #10
+sí), la deriva (los dos pisos de abajo pasan de Δa/ρ), el cortante ni la esbeltez (etapa 4).
 
 Apoyos (2026-12-02, antes empotrados): articulados en −100, sin modelar las zapatas. Dejan girar la base en el
 plano del marco. Como los tres están en una línea, el primero restringe también φy: si no, el marco se vuelca
@@ -127,7 +132,8 @@ def datos_sismo():
 def crear_marco():
     m = Modelo()
     concreto = cc.crear_material(m, "", fc=4000 * PSI, gamma=2.4 * 9.80665)
-    columna = cc.crear_seccion(m, concreto, 0.40, 0.40, 0.06, 6, 3, 3)
+    # Columnas de 50 × 50 con 12 #10 (Nx = Ny = 4); d = rec 1.5 in + aro #4 + #10/2 = 6.69 cm (Tabla 20.5.1.3.1)
+    columna = cc.crear_seccion(m, concreto, 0.50, 0.50, (1.5 + 0.5 + 1.27 / 2) * 0.0254, 10, 4, 4)
     # Las vigas de respaldo/VIGAS.sm: 40 × 70, rec 1.5 in, 5 #8 abajo, 8 #8 arriba en dos capas (6 corridas) y
     # estribos #4 de 2 ramas, a 13 cm en el salón y a 11 cm en el pasillo
     acero_viga = dict(b=0.40, h=0.70, n=5, barra=8, n_sup=8, barra_sup=8, rec=1.5 * 0.0254, estribo=4, ramas=2,

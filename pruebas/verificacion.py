@@ -157,6 +157,78 @@ def verificar_desplazamientos_globales():
                   np.isclose(d[clave][0], esperado) and otros < 1e-12)
 
 
+def verificar_fuerzas_globales():
+    """Cortantes y momentos por plano global (modelo/analisis.coeficientes_globales; decisión del usuario,
+    2026-12-06): lo que muestran el dibujo y el panel Diagrama. Los locales (My, Mz, Vy, Vz) siguen para el diseño.
+
+    1. Marco del ejemplo (plano Y–Z): en una columna (y local = Y, z local = −X) M_YZ = −Mz y en una viga
+       (y local = −X, z local = Z) M_YZ = My: las dos en el mismo plano, nada en X–Z ni en X–Y.
+    2. En cada nudo del marco, ΣM_YZ(0) de las barras que salen − ΣM_YZ(L) de las que llegan = 0 (equilibrio de
+       momentos alrededor de X: ningún nudo tiene momento aplicado y los apoyos dejan girar alrededor de X).
+    3. dM/dx = V a lo largo de una viga y de una columna (diferencias finitas de 2.º orden).
+    4. Viga simple de 6 m en X con w = 10 kN/m: M_XZ = My = wL²/8 = 45 kN·m en el centro (positivo: tracción
+       abajo, se dibuja hacia −Z) y V_XZ = w(L/2 − x); M_YZ = 0 (la barra es paralela a la normal del plano Y–Z,
+       +X: no se dibuja)."""
+    from pathlib import Path
+    from modelo import archivo
+    from modelo.analisis import direccion_global
+    print("\n===== CORTANTES Y MOMENTOS POR PLANO GLOBAL =====")
+    m, _vista = archivo.abrir(Path(__file__).resolve().parent.parent / "ejemplos" / "marco viguetas.json")
+    co = next(c for c in comb.aplicables(m).values() if c.factores.get("E"))
+    rc = combinar(m, analizar(m), co)
+    columna = next(e for e in sorted(m.elementos) if m.es_columna(e))
+    viga = next(e for e in sorted(m.elementos) if not m.es_columna(e))
+
+    def puntos(eid, n=9):
+        largo = geometria(m, eid)[2]
+        return [(x, fuerzas_en_x(m, rc, eid, x)) for x in np.linspace(0.0, largo, n)]
+
+    dif_col = max(abs(f["M_YZ"] + f["Mz"]) for _x, f in puntos(columna))
+    dif_viga = max(abs(f["M_YZ"] - f["My"]) for _x, f in puntos(viga))
+    otros = max(abs(f[k]) for e in (columna, viga) for _x, f in puntos(e) for k in ("M_XZ", "M_XY", "V_XZ", "V_XY"))
+    escala = max(abs(f["M_YZ"]) for e in (columna, viga) for _x, f in puntos(e))
+    comprobar(f"Marco ({co.nombre}): columna M_YZ = −Mz (dif. {dif_col:.1e}), viga M_YZ = My (dif. {dif_viga:.1e}) "
+              f"y nada en X–Z ni X–Y ({otros:.1e} frente a {escala:.0f} kN·m)",
+              dif_col < 1e-9 and dif_viga < 1e-9 and otros < 1e-6 * escala)
+    peor = 0.0
+    for nid in m.nodos:
+        suma = 0.0
+        for eid, el in m.elementos.items():
+            if el.ni == nid:
+                suma += fuerzas_en_x(m, rc, eid, 0.0)["M_YZ"]
+            elif el.nj == nid:
+                suma -= fuerzas_en_x(m, rc, eid, geometria(m, eid)[2])["M_YZ"]
+        peor = max(peor, abs(suma))
+    comprobar(f"Equilibrio de cada nudo con los M_YZ de los extremos: desbalance máximo {peor:.1e} kN·m",
+              peor < 1e-9 * escala)
+    errores = []
+    for eid in (viga, columna):
+        largo = geometria(m, eid)[2]
+        x = np.linspace(0.05 * largo, 0.95 * largo, 41)
+        f = [fuerzas_en_x(m, rc, eid, xi) for xi in x]
+        mm, vv = np.array([g["M_YZ"] for g in f]), np.array([g["V_YZ"] for g in f])
+        errores.append(float(np.abs(np.gradient(mm, x, edge_order=2) - vv).max() / max(np.abs(vv).max(), 1e-9)))
+    comprobar(f"dM/dx = V en el plano Y–Z: viga {errores[0]:.1e}, columna {errores[1]:.1e} (error relativo)",
+              max(errores) < 1e-6)
+
+    s = Modelo()
+    s.agregar_material("Acero", e=200e6, g=77e6)
+    s.agregar_seccion("Prueba", a=0.01, iy=8e-5, iz=8e-5, j=1.6e-4)
+    n1, n2 = s.agregar_nodo(0, 0, 0), s.agregar_nodo(6, 0, 0)
+    s.restringir(n1, phiy=False, phiz=False)
+    s.restringir(n2, phix=False, phiy=False, phiz=False)
+    eid = s.agregar_elemento(n1, n2, 1, 1)
+    s.agregar_carga_barra(eid, "uniforme", -10.0, "Z", caso=s.caso_inicial())
+    rs = analizar_caso(s, s.caso_inicial())
+    centro, cerca = fuerzas_en_x(s, rs, eid, 3.0), fuerzas_en_x(s, rs, eid, 0.5)
+    abajo = direccion_global(s, eid, "M_XZ")
+    comprobar(f"Viga simple en X: M_XZ = {centro['M_XZ']:.4f} = My = wL²/8 = 45 kN·m, dibujado hacia {abajo} (abajo), "
+              f"V_XZ(0.5) = {cerca['V_XZ']:.4f} = 25 kN y M_YZ = {centro['M_YZ']:.1e} (sin dibujo)",
+              abs(centro["M_XZ"] - 45) < 1e-9 and abs(centro["My"] - 45) < 1e-9 and abs(cerca["V_XZ"] - 25) < 1e-9
+              and centro["M_YZ"] == 0 and direccion_global(s, eid, "M_YZ") is None
+              and np.allclose(abajo, [0, 0, -1]))
+
+
 def verificar_inercia_agrietada():
     """Dos análisis (modelo/analisis.analizar_caso): el de resistencia con la inercia agrietada de las
     barras de concreto (ACI 318-19 Tabla 6.6.3.1.1(a), PDF p. 78: 0.70·Ig columnas, 0.35·Ig vigas) y
@@ -794,9 +866,11 @@ def verificar_viga_rectangular():
 
 
 def verificar_diseno_viga():
-    """El diseño de las vigas (modelo/diseno_viga.py) en el marco de ejemplo, contra respaldo/VIGAS.sm
-    (que tomó sus demandas de frameS); una viga simple a mano (Mu = 1.4wL²/8, Vu = 1.4wL/2 y
-    Δ = 5wL⁴/384EcIe); y el D/C de las columnas (relacion_pm), coherente con el aviso de puntos fuera."""
+    """El diseño de las vigas (modelo/diseno_viga.py) en el marco de ejemplo: sus capacidades contra
+    respaldo/VIGAS.sm (φMn± y λΔ no dependen de las columnas) y sus demandas, las que se informaron para la hoja
+    con las columnas de 50 × 50 (2026-12-06; hasta entonces la hoja tenía las de las de 40 × 40); una viga simple
+    a mano (Mu = 1.4wL²/8, Vu = 1.4wL/2 y Δ = 5wL⁴/384EcIe); y el D/C de las columnas (relacion_pm): todas
+    cumplen, coherente con el aviso de puntos fuera."""
     import math
     from pathlib import Path
     from calculo.concreto import PSI
@@ -805,7 +879,7 @@ def verificar_diseno_viga():
     from modelo import concreto as cc
     from modelo import interaccion as mi
     from modelo.diseno_viga import disenar_vigas, relaciones
-    print("\n===== DISEÑO DE VIGAS Y D/C (contra respaldo/VIGAS.sm) =====")
+    print("\n===== DISEÑO DE VIGAS Y D/C (marco del ejemplo; capacidades contra respaldo/VIGAS.sm) =====")
     tf = 9.80665
     m, _vista = archivo.abrir(Path(__file__).resolve().parent.parent / "ejemplos" / "marco viguetas.json")
     res = analizar(m)
@@ -817,22 +891,23 @@ def verificar_diseno_viga():
                     and abs(m.nodos[m.elementos[eid].ni].y - y) < 1e-9)
 
     salon, pasillo = viga(3.5, 0.0), viga(3.5, 7.7)
-    comprobar(f"Caras a media columna: ℓn = {salon.ln:.2f} y {pasillo.ln:.2f} m, con un extremo continuo (hoja 7.30 "
-              "y ℓn/18.5)", abs(salon.ln - 7.30) < 1e-9 and abs(pasillo.ln - 2.60) < 1e-9
+    comprobar(f"Caras a media columna (50 × 50): ℓn = {salon.ln:.2f} y {pasillo.ln:.2f} m, con un extremo continuo "
+              "(ℓn/18.5)", abs(salon.ln - 7.20) < 1e-9 and abs(pasillo.ln - 2.50) < 1e-9
               and salon.condicion == pasillo.condicion == "un_extremo")
     comprobar(f"Salón del piso 000: Mu− = {salon.mu_neg.valor:.2f} kN·m y Vu = {salon.vu.valor:.2f} kN en la cara "
-              f"(hoja 742.23 y 535.56)", abs(salon.mu_neg.valor - 742.23) < 0.01 and abs(salon.vu.valor - 535.56) < 0.01)
+              f"(las informadas para la hoja: 698.30 y 507.08)",
+              abs(salon.mu_neg.valor - 698.30) < 0.01 and abs(salon.vu.valor - 507.08) < 0.01)
     comprobar(f"Pasillo: Mu+ = {pasillo.mu_pos.valor:.2f} kN·m (en la cara, con el sismo) y Vu = {pasillo.vu.valor:.2f} kN "
-              f"(hoja 481.21 y 607.71)", abs(pasillo.mu_pos.valor - 481.21) < 0.01 and abs(pasillo.vu.valor - 607.71) < 0.01)
-    comprobar(f"φMn+ = {salon.flexion_pos.phi_mn / tf:.4f} y φMn− = {salon.flexion_neg.phi_mn / tf:.4f} tonf·m, "
-              f"s req = {salon.s_requerida * 100:.2f} cm con Vc (b) = {salon.vc:.2f} kN (hoja 55.8478, 82.2414 y 13.17 "
-              "con la (a))", abs(salon.flexion_pos.phi_mn / tf - 55.8478) < 5e-4
+              f"(456.25 y 582.62)", abs(pasillo.mu_pos.valor - 456.25) < 0.01 and abs(pasillo.vu.valor - 582.62) < 0.01)
+    comprobar(f"φMn+ = {salon.flexion_pos.phi_mn / tf:.4f} y φMn− = {salon.flexion_neg.phi_mn / tf:.4f} tonf·m (hoja "
+              f"55.8478 y 82.2414); s req = {salon.s_requerida * 100:.2f} cm con Vc (b) = {salon.vc:.2f} kN",
+              abs(salon.flexion_pos.phi_mn / tf - 55.8478) < 5e-4
               and abs(salon.flexion_neg.phi_mn / tf - 82.2414) < 5e-4 and salon.ecuacion_vc == "b"
-              and 0.1317 < salon.s_requerida < 0.1330)
-    comprobar(f"Ma(D) = {salon.ma.valor:.2f} kN·m (hoja 255.87) e Ie = {salon.ie / salon.ig:.4f}·Ig; λΔ·ΔD = "
-              f"{salon.delta_largo * 1000:.2f} mm ≤ ℓn/480 = {salon.ln / 480 * 1000:.2f} mm",
-              abs(salon.ma.valor / 255.87 - 1) < 5e-3 and abs(salon.lambda_d - 1.2523) < 5e-5
-              and salon.delta_largo < salon.ln / 480)
+              and 0.1434 < salon.s_requerida < 0.1436)
+    comprobar(f"Ma(D) = {salon.ma.valor:.2f} kN·m (226.06) e Ie = {salon.ie / salon.ig:.4f}·Ig; λΔ = "
+              f"{salon.lambda_d:.4f} (hoja 1.2523); λΔ·ΔD = {salon.delta_largo * 1000:.2f} mm ≤ ℓn/480 = "
+              f"{salon.ln / 480 * 1000:.2f} mm", abs(salon.ma.valor - 226.06) < 0.01
+              and abs(salon.lambda_d - 1.2523) < 5e-5 and salon.delta_largo < salon.ln / 480)
     fallan = [x.nombre for x in salon.comprobaciones if x.cumple is False]
     comprobar(f"La viga del salón cumple todo menos la separación de las ramas a lo ancho (31.11 > 30.48 cm: con "
               f"Vs > 4√f'c·bw·d la Tabla 9.7.6.2.2 pide 12 in): {fallan}",
@@ -886,8 +961,13 @@ def verificar_diseno_viga():
     fuera = sum((r > 1 + 1e-6) != (not mi.dentro_del_diagrama(*mi.curva_en(col, mi.grados_de(col, p.my, p.mz))[2:],
                                                                  p.p, p.m))
                 for x in rel.values() for p, r in x.puntos)
-    comprobar(f"Columnas del marco: D/C máx {max(x.dc for x in rel.values()):.2f} (las 40 × 40 no cumplen); los puntos "
-              "con D/C > 1 son los del aviso", fuera == 0 and max(x.dc for x in rel.values()) > 1)
+    n_barras = 2 * col.nx + 2 * (col.ny - 2)
+    rho = n_barras * math.pi * mi.diametro_barra(col.barra) ** 2 / 4 / (col.b * col.h)
+    iguales = all(mi.seccion_columna(m, e) == col for e in rel)
+    comprobar(f"Columnas del marco ({col.b * 100:.0f} × {col.h * 100:.0f}, {n_barras} #{col.barra}, todas iguales): D/C "
+              f"máx {max(x.dc for x in rel.values()):.3f} ≤ 1 con ρ = {rho * 100:.2f} % (1–6 %, ACI 318-19 §18.7.4.1) "
+              "y ningún punto fuera del diagrama",
+              iguales and fuera == 0 and max(x.dc for x in rel.values()) <= 1 and 0.01 <= rho <= 0.06)
     pintar = relaciones(disenos, rel, "flexion")
     comprobar("Para pintar: flexión, vigas y columnas; cortante, solo vigas",
               set(pintar) == set(disenos) | set(rel) and set(relaciones(disenos, rel, "cortante")) == set(disenos))
@@ -1875,6 +1955,7 @@ if __name__ == "__main__":
     verificar_inestable()
     verificar_peso_propio()
     verificar_desplazamientos_globales()
+    verificar_fuerzas_globales()
     verificar_inercia_agrietada()
     verificar_interaccion()
     verificar_combinaciones()

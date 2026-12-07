@@ -4,6 +4,8 @@ from configuracion.formato import FUERZAS
 from modelo import concreto as cc
 from modelo.estructura import FY_DEFECTO, CargaNodal, Material
 
+# Con un análisis vigente el modelo no se edita (el candado de la barra de arriba, como ETABS)
+BLOQUEADO = "Modelo bloqueado: para editar, desbloquea con el candado (borra los resultados)"
 UNIDAD_CARGA = {"uniforme": "carga_lineal", "puntual": "fuerza", "momento": "momento", "trapezoidal": "carga_lineal"}
 DIRECCION = {"X": "X global", "Y": "Y global", "Z": "Z global", "x": "x local", "y": "y local", "z": "z local"}
 
@@ -51,7 +53,22 @@ def donde(c):
 
 def valor_corto(valor, componente):
     """Valor de un diagrama con su unidad (N y V en fuerza; T y M en momento)."""
-    return formato.cantidad(valor, "fuerza" if componente in ("N", "Vy", "Vz") else "momento")
+    return formato.cantidad(valor, "fuerza" if componente == "N" or componente.startswith("V") else "momento")
+
+
+# Las fuerzas internas que se ven (por plano global; N y T no dependen de los ejes): su nombre y su símbolo
+NOMBRE_FUERZA = {"N": "Axial N", "T": "Torsión T",
+                 "V_YZ": "Cortante en el plano Y–Z", "V_XZ": "Cortante en el plano X–Z", "V_XY": "Cortante en el plano X–Y",
+                 "M_YZ": "Momento en el plano Y–Z", "M_XZ": "Momento en el plano X–Z", "M_XY": "Momento en el plano X–Y"}
+SIMBOLO_FUERZA = {"N": "N", "T": "T", "V_YZ": "V (Y–Z)", "V_XZ": "V (X–Z)", "V_XY": "V (X–Y)",
+                  "M_YZ": "M (Y–Z)", "M_XZ": "M (X–Z)", "M_XY": "M (X–Y)"}
+EJES_FUERZA = {"N": "a lo largo de la barra; tracción +", "T": "alrededor del eje de la barra",
+               "V_YZ": "en el plano Y–Z global, perpendicular a la barra",
+               "V_XZ": "en el plano X–Z global, perpendicular a la barra",
+               "V_XY": "en el plano X–Y global, perpendicular a la barra",
+               "M_YZ": "alrededor de X global (flexión en el plano Y–Z; + mirando desde +X)",
+               "M_XZ": "alrededor de Y global (flexión en el plano X–Z; + mirando desde −Y)",
+               "M_XY": "alrededor de Z global (flexión en el plano X–Y; + mirando desde arriba)"}
 
 
 # ---------------------------------------------------------------- Nombres de materiales y secciones

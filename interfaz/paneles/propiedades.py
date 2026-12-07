@@ -9,7 +9,8 @@
   diagramas de una barra están en el panel Diagrama (abajo), no aquí.
 - En una barra, la sección se elige de la lista y sus medidas (b, h, barra, Nx, Ny) se pueden
   cambiar: eso crea (o reutiliza) otra sección solo para esa barra. La ventana hace el cambio.
-  Con editable=False (modo Combinaciones: solo se ven resultados) esos controles quedan en gris.
+  Con editable=False (modelo bloqueado por un análisis vigente, o un sistema de vigueta) esos
+  controles quedan en gris.
 - Editar un material o una sección (desde el Explorador o la ventana Definir) muestra aquí su
   formulario, con Guardar y Cancelar.
 - Sin nada seleccionado, el panel queda vacío.
@@ -1221,16 +1222,13 @@ class Propiedades(QDockWidget):
     aprecie: avisa con `interaccion_a_la_vista` y la ventana lo ensancha, y lo devuelve a su ancho al
     volver a Datos (o al dejar de tener una columna elegida)."""
     interaccion_a_la_vista = Signal(bool)      # True: se abrió la pestaña Interacción; False: se dejó
-    seccion_columna_editada = Signal(int, object)   # (ID de la columna, medidas nuevas) desde la pestaña
 
     def __init__(self, parent=None):
         super().__init__("Propiedades", parent)
         self.setObjectName("propiedades")
         self.panel = PanelPropiedades()
-        self.interaccion = DiagramaInteraccion(con_modo=True, con_barra=False, con_edicion=True)
-        self.interaccion.seccion_editada.connect(
-            lambda valores: self._barra is not None and self.seccion_columna_editada.emit(self._barra, valores))
-        self._activa, self._especial = None, True
+        self.interaccion = DiagramaInteraccion(con_modo=True, con_barra=False)   # solo muestra: no edita
+        self._activa = None
         # Que la pestaña no ensanche el panel al aparecer: toma el ancho que haya
         self.interaccion.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.comprobaciones = PestanaComprobaciones()
@@ -1297,7 +1295,7 @@ class Propiedades(QDockWidget):
     def _pestanas_de(self, modelo, item, editable, puntos, activa, losa, diseno, viga=None):
         """Las pestañas de item (lo elegido, o el principal de varios): Interacción con una columna,
         Comprobaciones con una losa y Diseño con una viga."""
-        self._puntos, self._activa, self._especial = puntos, activa, modelo.portico_especial
+        self._puntos, self._activa = puntos, activa
         self._losa = (losa[0], losa[1], diseno, editable) if losa is not None and diseno is not None else None
         self._viga = ((modelo, item[1], viga[0], viga[1]) if viga is not None and self._es_viga(modelo, item)
                       else None)
@@ -1442,7 +1440,6 @@ class Propiedades(QDockWidget):
             else:
                 puntos = self._puntos(self._barra)
                 pista = "" if puntos else "No hay puntos Pu–Mu para esta columna"
-            self.interaccion.mostrar(self._columna, puntos=puntos, pista=pista, activa=self._activa,
-                                     especial=self._especial)
+            self.interaccion.mostrar(self._columna, puntos=puntos, pista=pista, activa=self._activa)
         except ValueError as e:
             self.interaccion.mostrar_error(f"No se pudo calcular el diagrama: {e}")

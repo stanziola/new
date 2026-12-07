@@ -292,6 +292,32 @@ def _analizar(p, color):
     p.setBrush(Qt.NoBrush)
 
 
+def _cuerpo_candado(p):
+    """El cuerpo del candado (un rectángulo redondeado) con el ojo de la llave."""
+    p.drawRoundedRect(QRectF(5.5, 11, 13, 9.5), 1.5, 1.5)
+    p.drawLine(QPointF(12, 14.5), QPointF(12, 17))
+
+
+def _candado(p, color):
+    """Candado cerrado: el modelo está bloqueado (hay un análisis vigente). Clic: desbloquear."""
+    _cuerpo_candado(p)
+    camino = QPainterPath(QPointF(8.5, 11))
+    camino.lineTo(8.5, 8)
+    camino.arcTo(QRectF(8.5, 4.5, 7, 7), 180, -180)
+    camino.lineTo(15.5, 11)
+    p.drawPath(camino)
+
+
+def _candado_abierto(p, color):
+    """Candado abierto: el modelo se puede editar (no hay análisis vigente)."""
+    _cuerpo_candado(p)
+    camino = QPainterPath(QPointF(8.5, 11))
+    camino.lineTo(8.5, 6.5)
+    camino.arcTo(QRectF(8.5, 3, 7, 7), 180, -180)
+    camino.lineTo(15.5, 7.5)
+    p.drawPath(camino)
+
+
 def _deformada(p, color):
     """Deformada: la barra recta (punteada) y la curva deformada."""
     pluma = p.pen()
@@ -662,6 +688,8 @@ _DIBUJOS = {
     "carga_puntual": _carga_puntual,
     "carga_momento": _carga_momento,
     "analizar": _analizar,
+    "candado": _candado,
+    "candado_abierto": _candado_abierto,
     "deformada": _deformada,
     "axial": _axial,
     "cortante": _cortante,
