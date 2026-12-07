@@ -854,8 +854,9 @@ def verificar_viga_rectangular():
         archivo.guardar(m, ruta)
         guardado = json.loads(ruta.read_text(encoding="utf-8"))
         abierto, _vista = archivo.abrir(ruta)
-        comprobar("Archivo versión 11: la viga (ramas y corridas) y «Sostiene elementos que se dañan» vuelven iguales",
-                  guardado["version_formato"] == 11 and abierto.secciones[sid].concreto == c
+        comprobar(f"Archivo versión {archivo.VERSION_FORMATO}: la viga (ramas y corridas) y «Sostiene elementos que "
+                  "se dañan» vuelven iguales",
+                  guardado["version_formato"] == archivo.VERSION_FORMATO and abierto.secciones[sid].concreto == c
                   and abierto.vigas_fragiles is False)
         del guardado["vigas"]
         guardado["version_formato"] = 10
@@ -991,6 +992,107 @@ def verificar_diseno_viga():
     bandas = [colores.banda_dc(r) for r in (0.0, 0.4999, 0.5, 0.6999, 0.7, 0.8999, 0.9, 1.0, 1.0001, 3.0)]
     comprobar(f"Bandas de D/C como ETABS: < 0.5, 0.5–0.7, 0.7–0.9, 0.9–1.0 (1.0 cumple) y > 1.0: {bandas}",
               bandas == [0, 0, 1, 1, 2, 2, 3, 3, 4, 4])
+
+
+def verificar_estribos_en_zonas():
+    """Los estribos de una viga en zonas (modelo/concreto.zonas_viga y modelo/diseno_viga): s de los extremos
+    en un largo desde cada cara (2h por defecto, ACI 318-19 §18.6.4.1(a), PDF p. 304) y s del centro. A mano,
+    con una viga simple de 6 m (sin columnas: las caras son los nodos) y solo carga muerta: Vu(x) = 1.4w(3 − x),
+    φVn de cada zona = 0.75(Vc + Av·fyt·d/s) y el largo necesario x donde 1.4w(3 − x) = φVn del centro."""
+    import json
+    import tempfile
+    from pathlib import Path
+    from calculo.concreto import PSI
+    from calculo.diseno import viga as v
+    from interfaz.vista3d.dibujo import _posiciones_estribos
+    from modelo import archivo
+    from modelo import concreto as cc
+    from modelo.diseno_viga import FYT_MAXIMO_CORTANTE, dc_a_lo_largo, disenar_vigas
+    print("\n===== ESTRIBOS EN ZONAS (extremos y centro) =====")
+    tf = 9.80665
+    s = Modelo()
+    mat = cc.crear_material(s, "", fc=4000 * PSI, gamma=2.4 * tf)
+    datos = dict(b=0.30, h=0.50, n=3, barra=6, n_sup=2, barra_sup=5, rec=0.04, estribo=4, s_estribo=0.10,
+                 s_centro=0.20)
+    sid = cc.crear_seccion_viga(s, mat, **datos)
+    c = s.secciones[sid].concreto
+    otra = cc.crear_seccion_viga(s, mat, **{**datos, "zona_extremo": 1.20})
+    uniforme = cc.concreto_viga(c.fc, **{**datos, "s_centro": 0.10})
+    en_2h = cc.concreto_viga(c.fc, **{**datos, "zona_extremo": 1.00})
+    rechazos = 0
+    for cambio in ({"s_centro": 0.05}, {"zona_extremo": -0.5}):
+        try:
+            cc.crear_seccion_viga(s, mat, **{**datos, **cambio})
+        except ValueError:
+            rechazos += 1
+    comprobar(f"Nombres «{s.secciones[sid].nombre}» y «{s.secciones[otra].nombre}»; con s del centro = s de los "
+              "extremos, uniforme; una zona de 2h se guarda como la de por defecto; se rechaza un centro más denso "
+              "que los extremos y una zona negativa",
+              s.secciones[sid].nombre == "Viga 30x50 3#6 sup 2#5 E#4@10/20"
+              and s.secciones[otra].nombre == "Viga 30x50 3#6 sup 2#5 E#4@10/20 zona 120"
+              and uniforme.s_centro == 0 and not cc.tiene_zonas(uniforme) and en_2h.zona_extremo == 0
+              and cc.zona_extremo(c) == 1.00 and rechazos == 2)
+    n1, n2 = s.agregar_nodo(0, 0, 0), s.agregar_nodo(6, 0, 0)
+    s.restringir(n1, phiy=False, phiz=False)
+    s.restringir(n2, phix=False, phiy=False, phiz=False)
+    eid = s.agregar_elemento(n1, n2, mat, sid)
+    s.agregar_carga_barra(eid, "uniforme", -95.0, "Z", caso=s.caso_inicial())
+    resultados = analizar(s)
+    d = disenar_vigas(s, resultados)[eid]
+    w = 1.4 * (95.0 + s.secciones[sid].a * s.materiales[mat].gamma)            # 1.4D, kN/m
+    dv = cc.peralte_negativo(c)
+    fyt = min(c.fyt, FYT_MAXIMO_CORTANTE)
+    av = 2 * v.area_barra(4)
+    vc, _ec = v.vc(c.fc, c.b, dv, cc.area_superior(c), True)
+    phi_e, phi_c = (0.75 * (vc + av * fyt * dv / sep) for sep in (0.10, 0.20))
+    ext, cen = d.zonas
+    comprobar(f"Zonas: extremos de 0 a 1.00 y de 5.00 a 6.00 m, centro de 1.00 a 5.00 m; φVn = {ext.phi_vn:.2f} y "
+              f"{cen.phi_vn:.2f} kN (a mano {phi_e:.2f} y {phi_c:.2f})",
+              ext.tramos == [(0.0, 1.0), (5.0, 6.0)] and cen.tramos == [(1.0, 5.0)]
+              and abs(ext.phi_vn - phi_e) < 1e-9 and abs(cen.phi_vn - phi_c) < 1e-9)
+    comprobar(f"Vu: en la cara {ext.vu.valor:.2f} = 1.4w·3 = {3 * w:.2f} kN y en el borde de la zona "
+              f"{cen.vu.valor:.2f} = 1.4w·2 = {2 * w:.2f} kN ({cen.vu.lugar})",
+              abs(ext.vu.valor - 3 * w) < 1e-6 and abs(cen.vu.valor - 2 * w) < 1e-6 and "1.00 m" in cen.vu.lugar)
+    necesaria = 3 - phi_c / w
+    fallan = [(x.grupo, x.nombre) for x in d.comprobaciones if x.cumple is False]
+    comprobar(f"El centro no alcanza en el borde ({cen.phi_vn:.1f} < {cen.vu.valor:.1f} kN): la zona necesaria es "
+              f"{d.zona_necesaria:.4f} m (a mano 3 − φVn/1.4w = {necesaria:.4f}) > 1.00 m; fallan {fallan}",
+              abs(d.zona_necesaria - necesaria) < 1e-6 and necesaria > 1.0
+              and ("Cortante en el centro", "φ(Vc + Vs) ≥ Vu (en el borde de la zona)") in fallan
+              and ("Cortante en los extremos", "Largo de la zona de extremos ≥ el necesario") in fallan)
+    x, dc = dc_a_lo_largo(d, "Vz", [combinar(s, resultados, co) for co in comb.aplicables(s).values()])
+    comprobar(f"D/C de cortante = el mayor de las zonas ({d.dc_cortante:.4f}, en el borde: {2 * w / phi_c:.4f}) = el "
+              f"máximo a lo largo de la viga ({float(dc.max()):.4f})",
+              abs(d.dc_cortante - 2 * w / phi_c) < 1e-9 and abs(float(dc.max()) - d.dc_cortante) < 1e-9)
+    s.asignar_seccion(eid, otra)
+    d2 = disenar_vigas(s, resultados)[eid]
+    comprobar(f"Con zona de 1.20 m (> {necesaria:.3f}) cumple el cortante: Vu en el borde {d2.zonas[1].vu.valor:.2f} = "
+              f"1.4w·1.8 ≤ φVn {d2.zonas[1].phi_vn:.2f} kN, y s = 20 cm ≤ d/2 (Tabla 9.7.6.2.2)",
+              not [x for x in d2.comprobaciones if x.cumple is False and x.grupo.startswith("Cortante")]
+              and abs(d2.zonas[1].vu.valor - 1.8 * w) < 1e-6)
+    xs = _posiciones_estribos(cc.zonas_viga(c, 0.0, 6.0), 0.0, 6.0)
+    pasos = np.diff(xs)
+    comprobar(f"3D: {len(xs)} estribos, el primero a 5 cm de la cara, a no más de 10 cm en los extremos y de 20 cm "
+              f"en el centro, uno en cada borde de zona",
+              abs(xs[0] - 0.05) < 1e-12 and abs(xs[-1] - 5.95) < 1e-12 and len(xs) == 41
+              and pasos[:10].max() <= 0.10 + 1e-12 and pasos[10:30].max() <= 0.20 + 1e-12
+              and min(abs(np.array(xs) - 1.0)) < 1e-12 and min(abs(np.array(xs) - 5.0)) < 1e-12)
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "zonas.json"
+        archivo.guardar(s, ruta)
+        guardado = json.loads(ruta.read_text(encoding="utf-8"))
+        abierto, _vista = archivo.abrir(ruta)
+        for sec in guardado["secciones"].values():
+            for clave in ("s_centro", "zona_extremo"):
+                sec["concreto"].pop(clave, None)
+        guardado["version_formato"] = 11
+        ruta.write_text(json.dumps(guardado), encoding="utf-8")
+        viejo, _vista = archivo.abrir(ruta)
+        comprobar(f"Archivo versión {archivo.VERSION_FORMATO}: las zonas vuelven iguales; uno de la versión 11 abre con "
+                  "estribos uniformes",
+                  guardado["version_formato"] == 11 and archivo.VERSION_FORMATO == 12
+                  and abierto.secciones[sid].concreto == c and abierto.secciones[otra].concreto.zona_extremo == 1.20
+                  and not cc.tiene_zonas(viejo.secciones[sid].concreto))
 
 
 def verificar_losa_viguetas():
@@ -1965,6 +2067,7 @@ if __name__ == "__main__":
     verificar_diseno_vigueta()
     verificar_viga_rectangular()
     verificar_diseno_viga()
+    verificar_estribos_en_zonas()
     verificar_losa_viguetas()
     verificar_reparto_parcial()
     verificar_carga_trapezoidal()

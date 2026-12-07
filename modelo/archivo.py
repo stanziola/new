@@ -45,6 +45,9 @@
 - Versión 11 (diciembre de 2026): las secciones de viga ("forma": "viga", con "ramas" de sus estribos y
   "n_corridas", las barras de arriba corridas) y, en "vigas", si sostienen elementos que se dañan
   ("fragiles": el límite de deflexión ℓn/480 o ℓn/240). Los anteriores abren sin vigas y con ℓn/480.
+- Versión 12 (diciembre de 2026): los estribos de las vigas en zonas ("s_centro", la separación en el
+  centro, y "zona_extremo", el largo de la zona de extremos desde cada cara; 0 = uniforme y 2h). Las
+  vigas de los anteriores abren con estribos uniformes.
 - E y G de los materiales de concreto (los que tienen f'c) se recalculan al abrir con f'c y γ
   (calculo/concreto.modulos): el E guardado no se usa. Así, los archivos guardados cuando E era
   57 000·√f'c pasan a la Ec. 19.2.2.1.a como los nuevos (decisión del usuario, noviembre de 2026).
@@ -63,8 +66,8 @@ from modelo.ejes import Ejes, desde_nodos
 from modelo.estructura import (NOMBRE_CARGA_VIVA, NOMBRE_MUERTA_ADICIONAL, NOMBRE_PESO_PROPIO, CargaBarra,
                                CargaNodal, Caso, Combinacion, Concreto, Elemento, Material, Modelo, Nodo, Seccion)
 
-VERSION_FORMATO = 11
-VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
+VERSION_FORMATO = 12
+VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
 CONTADORES = {"nodo", "elem", "mat", "sec", "caso", "carga", "combo", "losa", "pano"}
 UNIDADES_INTERNAS = {"fuerza": "kN", "longitud": "m"}
 

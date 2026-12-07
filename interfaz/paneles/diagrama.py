@@ -313,8 +313,21 @@ class PanelDiagrama(QDockWidget):
             else:
                 capacidades = ((d.phi_vn, "φVn"), (-d.phi_vn, "−φVn"))
                 titulo = "D/C = Vu/φVn (entre las caras)"
+            escalon = local != "My" and len(d.zonas) > 1      # estribos en zonas: ±φVn de cada zona
             for valor, nombre in capacidades:
-                ax.axhline(valor / f, color=colores.DC_5, linewidth=1, linestyle="--")
+                if escalon:
+                    signo = 1 if valor > 0 else -1
+                    for zona in d.zonas:
+                        for x0, x1 in zona.tramos:        # dentro de la columna, el de la cara
+                            x0 = 0.0 if x0 <= d.xi + 1e-9 else x0
+                            x1 = d.largo if x1 >= d.xj - 1e-9 else x1
+                            ax.hlines(signo * zona.phi_vn / f, x0 / fl, x1 / fl, color=colores.DC_5, linewidth=1,
+                                      linestyle="--")
+                    for x_borde in sorted({x for zona in d.zonas for x0, x1 in zona.tramos for x in (x0, x1)})[1:-1]:
+                        ax.vlines(x_borde / fl, signo * d.zonas[1].phi_vn / f, signo * d.zonas[0].phi_vn / f,
+                                  color=colores.DC_5, linewidth=1, linestyle="--")
+                else:
+                    ax.axhline(valor / f, color=colores.DC_5, linewidth=1, linestyle="--")
                 ax.annotate(nombre, (0.99, valor / f), xycoords=("axes fraction", "data"), ha="right",
                             va="top" if (valor > 0) != ax.yaxis_inverted() else "bottom", fontsize=7,
                             color=colores.DC_5)
@@ -362,10 +375,10 @@ class PanelDiagrama(QDockWidget):
                 formato.cantidad(d.flexion_pos.phi_mn if valores[0] >= 0 else d.flexion_neg.phi_mn, "momento")
             filas = [("φMn+ / φMn−" if len(valores) > 1 else ("φMn+" if valores[0] >= 0 else "φMn−"), capacidad)]
         else:
-            filas = [("φVn", formato.cantidad(d.phi_vn, "fuerza"))]
+            filas = [("φVn", formato.cantidad(float(d.phi_vn_en(x)), "fuerza"))]
         if not d.xi - 1e-9 <= x <= d.xj + 1e-9:
             return filas + [("D/C", "—"), ("", "dentro de la columna: no se diseña")]
-        return filas + [("D/C", _texto_dc(float(max(curva_dc(d, local, valores)))))]
+        return filas + [("D/C", _texto_dc(float(max(curva_dc(d, local, valores, x)))))]
 
     def _leer(self, x):
         """El valor en el corte x (m) de lo que se está viendo, y la línea del corte."""

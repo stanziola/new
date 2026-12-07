@@ -353,14 +353,32 @@ def acero_longitudinal(modelo, barras, cortes=None):
     return tubos[0].merge(tubos[1:]) if len(tubos) > 1 else tubos[0]
 
 
+def _posiciones_estribos(tramos, xi, xj):
+    """x de los estribos (m desde el nodo i): el primero y el último a PRIMER_ESTRIBO de las caras y, en cada
+    tramo (x0, x1, s) de zonas_viga, repartidos parejos a no más de su s (un estribo en cada borde entre
+    zonas)."""
+    if xj - xi - 2 * PRIMER_ESTRIBO <= 0:
+        return [(xi + xj) / 2]
+    a, b = xi + PRIMER_ESTRIBO, xj - PRIMER_ESTRIBO
+    bordes = [a] + [min(max(x1, a), b) for _x0, x1, _s, _z in tramos[:-1]] + [b]
+    xs = [a]
+    for (x0, x1), (_x0, _x1, s, _z) in zip(zip(bordes, bordes[1:]), tramos):
+        if x1 - x0 <= 1e-9 or s <= 0:
+            continue
+        n = int(math.ceil((x1 - x0) / s - 1e-9))
+        xs += list(x0 + np.linspace(0, x1 - x0, n + 1)[1:])
+    return xs
+
+
 def estribos(modelo, barras):
     """Malla con los estribos de las barras que los tienen (vigas y viguetas T: estribo y separación s), o
     None. Cada estribo es un lazo cerrado en el eje de su barra, a rec + d_estribo/2 de las caras (el
     rectángulo de VistaSeccion), y en una viga lleva sus ganchos (ramas − 2) verticales sobre barras de
     abajo (modelo/concreto.ramas_viga). El primero va a PRIMER_ESTRIBO de la cara de cada apoyo
-    (modelo/diseno_viga.caras: media columna) y los demás repartidos parejos entre esos dos, a no más de s.
+    (modelo/diseno_viga.caras: media columna) y los demás repartidos parejos entre esos dos, a no más de s;
+    con los estribos en zonas (modelo/concreto.zonas_viga), cada zona repartida a no más de su s.
     Esquemático, como el acero longitudinal: sin los ganchos de 135° ni el armado de los nudos."""
-    from modelo.concreto import ramas_viga
+    from modelo.concreto import ramas_viga, zonas_viga
     from modelo.diseno_viga import caras
     por_radio = {}
     for eid, c in barras.items():
@@ -372,9 +390,7 @@ def estribos(modelo, barras):
             continue
         p0, _pj, r, _largo = _ejes_barra(modelo, modelo.elementos[eid])
         xi, xj = caras(modelo, eid)
-        libre = xj - xi - 2 * PRIMER_ESTRIBO
-        xs = (xi + PRIMER_ESTRIBO + np.linspace(0, libre, int(math.ceil(libre / c.s_estribo - 1e-9)) + 1)
-              if libre > 0 else [(xi + xj) / 2])
+        xs = _posiciones_estribos(zonas_viga(c, xi, xj), xi, xj)
         zc = centroide(c)
         esquinas = [(lado, lado), (c.b - lado, lado), (c.b - lado, c.h - lado), (lado, c.h - lado)]
         ganchos = ramas_viga(c)[1:-1] if c.forma == "viga" else []

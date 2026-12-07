@@ -5,8 +5,8 @@
   (modelo/diseno_viga.disenar_vigas, con las 13 combinaciones de resistencia).
 - Debajo, la lista de comprobaciones de la hoja de SMath del usuario y las que le faltaban, cada una con
   su cláusula del ACI 318-19 (verde cumple, rojo no, gris informativa; el detalle al pasar el mouse).
-- Abajo, el acero de esta viga editable (barras de abajo y de arriba, corridas, estribo, separación y
-  ramas): Aplicar pone otra sección de viga solo en esta barra (un paso de Deshacer). No borra el
+- Abajo, el acero de esta viga editable (barras de abajo y de arriba, corridas, estribo, separación en
+  los extremos y en el centro, largo de la zona de extremos y ramas): Aplicar pone otra sección de viga solo en esta barra (un paso de Deshacer). No borra el
   análisis: b y h no cambian y el acero no entra en la rigidez (0.35Ig fija), así que solo se vuelve a
   diseñar. Para cambiar todas las vigas de una sección: Definir → Secciones.
 """
@@ -53,15 +53,27 @@ class PestanaDisenoViga(QWidget):
         self.corridas.setToolTip("Barras de arriba que siguen en todo el claro: las de ρ' en λΔ = ξ/(1 + 50ρ')")
         self.estribo = lista_barras("Sin estribos")
         self.s_estribo = campo_seccion(0.01, 2.0)
+        self.s_estribo.setToolTip("Separación de los estribos en las zonas de los extremos (desde cada cara)")
+        self.s_centro = campo_seccion(0.01, 2.0)
+        self.s_centro.setToolTip("Separación de los estribos en el centro, donde el cortante es menor.\n"
+                                 "Igual a la de los extremos: estribos uniformes en toda la viga")
+        self.zona = campo_seccion(0.01, 20.0)
+        self.zona.setToolTip("Largo de la zona de los extremos, desde cada cara de columna.\n2h por defecto: la zona "
+                             "de aros de pórtico especial (ACI 318-19 §18.6.4.1(a)).\nLas comprobaciones dicen el "
+                             "largo que hace falta")
         self.ramas = CampoNumero(minimo=2, maximo=12, entero=True)
         self.ramas.setToolTip("Ramas (patas) de cada estribo: 2 = un estribo cerrado; con más, ganchos sobre barras "
                               "de adentro. Av = ramas × área del estribo")
         for nombre, control in (("Barra abajo", self.barra), ("Barras abajo", self.n),
                                 ("Barra arriba", self.barra_sup), ("Barras arriba", self.n_sup),
                                 ("Corridas arriba", self.corridas), ("Estribo", self.estribo),
-                                ("Separación de estribos", self.s_estribo), ("Ramas del estribo", self.ramas)):
+                                ("Separación en los extremos", self.s_estribo), ("Separación en el centro", self.s_centro),
+                                ("Zona de extremos", self.zona), ("Ramas del estribo", self.ramas)):
             forma.addRow(nombre, control)
         self.estribo.currentIndexChanged.connect(self._estribo_cambiado)
+        self._centro_igual = True             # estribos uniformes: el centro sigue a los extremos
+        self.s_estribo.cambiado.connect(self._s_cambiada)
+        self.s_centro.cambiado.connect(self._centro_cambiado)
         self.aplicar = QPushButton("Aplicar a esta viga")
         self.aplicar.setToolTip("Pone otra sección de viga, con este acero, solo en esta barra (un paso de Deshacer) "
                                 "y la vuelve a diseñar sin volver a analizar.\nTodas las vigas de una sección: "
@@ -131,8 +143,7 @@ class PestanaDisenoViga(QWidget):
             ("Vu máximo", cantidad(d.vu.valor, "fuerza"), d.vu.detalle()),
             ("φMn+ / φMn−", f"{cantidad(d.flexion_pos.phi_mn, 'momento')} / {cantidad(d.flexion_neg.phi_mn, 'momento')}",
              "Tabla 21.2.2: φ con εt en la capa de afuera"),
-            ("φVn = φ(Vc + Vs)", cantidad(d.phi_vn, "fuerza"),
-             f"Vc = {cantidad(d.vc, 'fuerza')} (Tabla 22.5.5.1 {d.ecuacion_vc}), Vs = {cantidad(d.vs, 'fuerza')}"),
+            *self._filas_cortante(d, cantidad),
             ("D/C flexión / cortante", f"{_dc(d.dc_flexion)} / {_dc(d.dc_cortante)}",
              "Mu/φMn (el mayor de + y −) y Vu/φVn"),
             ("Ma (carga muerta)", cantidad(d.ma.valor, "momento"), f"Ie = {d.ie / d.ig:.3f}·Ig"),
@@ -142,10 +153,24 @@ class PestanaDisenoViga(QWidget):
         self.resumen.setText(tabla_resumen(filas))
         self.arbol.llenar(d.comprobaciones)
 
+    @staticmethod
+    def _filas_cortante(d, cantidad):
+        """φVn de toda la viga o, con los estribos en zonas, de los extremos y del centro."""
+        if len(d.zonas) < 2:
+            return [("φVn = φ(Vc + Vs)", cantidad(d.phi_vn, "fuerza"),
+                     f"Vc = {cantidad(d.vc, 'fuerza')} (Tabla 22.5.5.1 {d.ecuacion_vc}), Vs = {cantidad(d.vs, 'fuerza')}")]
+        ext, cen = d.zonas[0], d.zonas[1]
+        return [("φVn extremos / centro", f"{cantidad(ext.phi_vn, 'fuerza')} / {cantidad(cen.phi_vn, 'fuerza')}",
+                 f"s = {cantidad(ext.s, 'seccion')} / {cantidad(cen.s, 'seccion')}; Vc = {cantidad(ext.vc, 'fuerza')}"),
+                ("Vu en el centro", cantidad(cen.vu.valor, "fuerza"),
+                 f"{cen.vu.detalle()}; zona de extremos necesaria = {cantidad(d.zona_necesaria, 'seccion')}")]
+
     def _poner_acero(self, c):
         for caja, valor in ((self.n, c.nx), (self.n_sup, c.n_sup), (self.corridas, cc.corridas(c)),
-                            (self.s_estribo, c.s_estribo or 0.15), (self.ramas, c.ramas or 2)):
+                            (self.s_estribo, c.s_estribo or 0.15), (self.s_centro, c.s_centro or c.s_estribo or 0.15),
+                            (self.zona, cc.zona_extremo(c)), (self.ramas, c.ramas or 2)):
             caja.poner(valor)
+        self._centro_igual = not cc.tiene_zonas(c)
         for lista, numero, defecto in ((self.barra, c.barra, 6), (self.barra_sup, c.barra_sup, 6),
                                        (self.estribo, c.estribo, 0)):
             lista.blockSignals(True)
@@ -154,10 +179,18 @@ class PestanaDisenoViga(QWidget):
             lista.blockSignals(False)
         self._estribo_cambiado()
 
+    def _s_cambiada(self, *_):
+        """Con estribos uniformes, cambiar la separación cambia también la del centro."""
+        if self._centro_igual:
+            self.s_centro.poner(self.s_estribo.valor())
+
+    def _centro_cambiado(self, *_):
+        self._centro_igual = abs(self.s_centro.valor() - self.s_estribo.valor()) < 1e-6
+
     def _estribo_cambiado(self, *_):
         hay = bool(self.estribo.currentData())
-        self.s_estribo.setEnabled(hay)
-        self.ramas.setEnabled(hay)
+        for campo_ in (self.s_estribo, self.s_centro, self.zona, self.ramas):
+            campo_.setEnabled(hay)
 
     def _aplicar(self):
         if self._eid is None or self._concreto is None:
@@ -168,6 +201,8 @@ class PestanaDisenoViga(QWidget):
         datos.update(n=self.n.valor(), barra=self.barra.currentData(), n_sup=n_sup,
                      barra_sup=self.barra_sup.currentData(), estribo=estribo,
                      s_estribo=self.s_estribo.valor() if estribo else 0.0, ramas=self.ramas.valor() if estribo else 2,
+                     s_centro=self.s_centro.valor() if estribo else 0.0,
+                     zona_extremo=self.zona.valor() if estribo else 0.0,
                      n_corridas=None if corridas >= n_sup else corridas)
         self.viga_editada.emit(self._eid, datos)
 

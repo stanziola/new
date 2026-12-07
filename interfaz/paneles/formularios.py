@@ -573,8 +573,8 @@ class FormularioSeccionT(QWidget):
 
 
 class FormularioSeccionViga(QWidget):
-    """Sección de viga rectangular: material, b, h, recubrimiento libre, estribo (número, separación y
-    ramas, o sin estribos), barras de abajo y de arriba (número y cuántas; en capas, las que quepan en el
+    """Sección de viga rectangular: material, b, h, recubrimiento libre, estribo (número, separación en los
+    extremos y en el centro, largo de la zona de extremos, 2h por defecto, y ramas, o sin estribos), barras de abajo y de arriba (número y cuántas; en capas, las que quepan en el
     ancho, §25.2), cuántas de arriba van corridas (las de ρ') y los aceros de las barras y de los
     estribos. Debajo, el nombre, las propiedades (con las capas y los peraltes dt y d de cada lado) y el
     dibujo. d sale del recubrimiento, como en el SMath. Sin diagrama de interacción: se diseña en la
@@ -590,7 +590,14 @@ class FormularioSeccionViga(QWidget):
                             "Vigas no expuestas a la intemperie: 1.5 in = 3.8 cm (ACI 318-19 Tabla 20.5.1.3.1)")
         self.estribo = lista_barras("Sin estribos")
         self.s_estribo = campo_seccion(0.01, 2.0)
-        self.s_estribo.setToolTip("Separación de los estribos a lo largo de la viga")
+        self.s_estribo.setToolTip("Separación de los estribos en las zonas de los extremos (desde cada cara)")
+        self.s_centro = campo_seccion(0.01, 2.0)
+        self.s_centro.setToolTip("Separación de los estribos en el centro, donde el cortante es menor.\n"
+                                 "Igual a la de los extremos: estribos uniformes en toda la viga")
+        self.zona = campo_seccion(0.01, 20.0)
+        self.zona.setToolTip("Largo de la zona de los extremos, desde cada cara de columna.\n2h por defecto (sigue a h): "
+                             "la zona de aros de pórtico especial (ACI 318-19 §18.6.4.1(a))")
+        self._zona_2h = True              # la zona sigue a h mientras no se escriba otra
         self.ramas = CampoNumero(minimo=2, maximo=12, entero=True)
         self.ramas.setToolTip("Ramas (patas) de cada estribo: 2 = un estribo cerrado; con más, ganchos que abrazan\n"
                               "barras de adentro. Av = ramas × área del estribo")
@@ -616,7 +623,9 @@ class FormularioSeccionViga(QWidget):
         forma.addRow("h (alto, eje local z)", self.h)
         forma.addRow("Recubrimiento libre", self.rec)
         forma.addRow("Estribo", self.estribo)
-        forma.addRow("Separación de estribos", self.s_estribo)
+        forma.addRow("Separación en los extremos", self.s_estribo)
+        forma.addRow("Separación en el centro", self.s_centro)
+        forma.addRow("Zona de extremos", self.zona)
         forma.addRow("Ramas del estribo", self.ramas)
         forma.addRow("Barra abajo", self.barra)
         forma.addRow("Barras abajo", self.n)
@@ -631,7 +640,13 @@ class FormularioSeccionViga(QWidget):
         diseno.setContentsMargins(0, 0, 0, 0)
         diseno.addLayout(forma)
         diseno.addWidget(self.vista, 1)
-        for caja in (self.b, self.h, self.rec, self.s_estribo, self.ramas, self.n, self.n_sup, self.corridas):
+        self._centro_igual = True             # estribos uniformes: el centro sigue a los extremos
+        self.h.cambiado.connect(self._h_cambiado)
+        self.zona.cambiado.connect(self._zona_cambiada)
+        self.s_estribo.cambiado.connect(self._s_cambiada)
+        self.s_centro.cambiado.connect(self._centro_cambiado)
+        for caja in (self.b, self.h, self.rec, self.s_estribo, self.s_centro, self.zona, self.ramas, self.n, self.n_sup,
+                     self.corridas):
             caja.cambiado.connect(self._actualizar)
         for combo in (self.material, self.barra, self.barra_sup, self.estribo, self.acero, self.acero_estribo):
             combo.currentIndexChanged.connect(self._actualizar)
@@ -652,9 +667,12 @@ class FormularioSeccionViga(QWidget):
         for combo in combos:
             combo.blockSignals(True)
         for caja, valor in ((self.b, c.b), (self.h, c.h), (self.rec, c.recubrimiento),
-                            (self.s_estribo, c.s_estribo or 0.15), (self.ramas, c.ramas or 2), (self.n, c.nx),
+                            (self.s_estribo, c.s_estribo or 0.15), (self.s_centro, c.s_centro or c.s_estribo or 0.15),
+                            (self.zona, cc.zona_extremo(c)), (self.ramas, c.ramas or 2), (self.n, c.nx),
                             (self.n_sup, c.n_sup), (self.corridas, cc.corridas(c))):
             caja.poner(valor)
+        self._zona_2h = not c.zona_extremo
+        self._centro_igual = not cc.tiene_zonas(c)
         self._elegir_acero(self.acero, c.acero)
         self._elegir_acero(self.acero_estribo, c.acero_estribo if c.acero_estribo is not None else c.acero)
         for combo, numero, defecto in ((self.barra, c.barra, 6), (self.barra_sup, c.barra_sup, 6),
@@ -677,6 +695,8 @@ class FormularioSeccionViga(QWidget):
                 "n": self.n.valor(), "barra": self.barra.currentData(), "n_sup": n_sup,
                 "barra_sup": self.barra_sup.currentData(), "rec": self.rec.valor(), "estribo": estribo,
                 "s_estribo": self.s_estribo.valor() if estribo else 0.0, "ramas": self.ramas.valor() if estribo else 2,
+                "s_centro": self.s_centro.valor() if estribo else 0.0,
+                "zona_extremo": self.zona.valor() if estribo else 0.0,
                 "n_corridas": None if corridas >= n_sup else corridas, "acero": acero, "acero_estribo": acero_estribo,
                 "fy": _fy_de(self.modelo, acero), "fyt": _fy_de(self.modelo, acero_estribo if acero_estribo else acero)}
 
@@ -705,9 +725,25 @@ class FormularioSeccionViga(QWidget):
         self.llenar_materiales()
         self._actualizar()
 
+    def _h_cambiado(self, *_):
+        """Con la zona de extremos en 2h (la de por defecto), sigue a h."""
+        if self._zona_2h:
+            self.zona.poner(2 * self.h.valor())
+
+    def _zona_cambiada(self, *_):
+        self._zona_2h = abs(self.zona.valor() - 2 * self.h.valor()) < 1e-6
+
+    def _s_cambiada(self, *_):
+        """Con estribos uniformes, cambiar la separación cambia también la del centro."""
+        if self._centro_igual:
+            self.s_centro.poner(self.s_estribo.valor())
+
+    def _centro_cambiado(self, *_):
+        self._centro_igual = abs(self.s_centro.valor() - self.s_estribo.valor()) < 1e-6
+
     def _actualizar(self, *_):
         v = self.valores()
-        for campo_ in (self.s_estribo, self.ramas):
+        for campo_ in (self.s_estribo, self.s_centro, self.zona, self.ramas):
             campo_.setEnabled(bool(v["estribo"]))
         self.nombre.setText(textos.nombre_viga(**{k: v[k] for k in cc.CAMPOS_VIGA}, fy=v["fy"]))
         error = self.error()

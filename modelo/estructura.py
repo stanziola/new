@@ -81,7 +81,8 @@ class Concreto:
     nx barras `barra` abajo y n_sup barras `barra_sup` arriba, cada grupo en capas (las que quepan en el
     ancho, §25.2), recubrimiento libre, estribo de `ramas` ramas a s_estribo y n_corridas barras de arriba
     corridas en todo el claro (las de ρ'; None = todas); su d también sale del recubrimiento, hasta la
-    capa de afuera. En todas: d (del borde al centro de las barras), f'c, el número de barra y fy del
+    capa de afuera. Los estribos de la viga pueden ir en zonas (diciembre de 2026): s_estribo en los
+    extremos, en un largo zona_extremo desde cada cara (0 = 2h), y s_centro en el centro (0 = la misma). En todas: d (del borde al centro de las barras), f'c, el número de barra y fy del
     refuerzo.
     """
     forma: str               # "rectangular", "circular", "T" o "viga"
@@ -107,6 +108,8 @@ class Concreto:
     fyt: float = FY_DEFECTO  # fluencia de los estribos, en kN/m² (la del acero de estribos)
     ramas: int = 2           # viga: ramas (patas) de cada estribo (2 = un estribo cerrado; más, con ganchos)
     n_corridas: int = None   # viga: barras de arriba corridas en todo el claro (None = todas)
+    s_centro: float = 0.0    # viga: separación de los estribos en el centro, en m (0 = la de los extremos)
+    zona_extremo: float = 0.0    # viga: largo de la zona de extremos desde cada cara, en m (0 = 2h)
 
 @dataclass
 class Seccion:

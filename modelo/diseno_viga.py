@@ -17,7 +17,11 @@ Qué se diseña: las barras que no son columnas (no verticales) con una sección
 3. Capacidad: φMn+ con las barras de abajo y φMn− con todas las de arriba (el acero de arriba se toma
    corrido), con dt (la capa de afuera) y d (el centroide), sin acero en compresión. Cortante con d−:
    Vc de la Tabla 22.5.5.1 (con Av ≥ Av,min, el mayor de (a) y (b); sin, la (c)), Vs = Av·fyt·d/s con
-   Av = ramas × área del estribo y fyt ≤ 60 ksi (Tabla 20.2.2.4(a)), φVn = 0.75·(Vc + Vs).
+   Av = ramas × área del estribo y fyt ≤ 60 ksi (Tabla 20.2.2.4(a)), φVn = 0.75·(Vc + Vs). Con los
+   estribos en zonas (modelo/concreto.zonas_viga: s de los extremos en zona_extremo desde cada cara, 2h
+   por defecto, y s del centro), cada zona con su Vs, su φVn y su Vu (el mayor |Vz| en sus puntos: en los
+   extremos, el de la cara; en el centro, el del borde de la zona), y el largo de la zona de extremos que
+   hace falta (hasta donde |Vu| baja a φVn del centro), informativo.
 4. Deflexión por carga muerta (como la hoja): Ma = el mayor momento positivo de la carga muerta (D)
    entre las caras, con las fuerzas del análisis de siempre; Ie de la Tabla 24.2.3.5 con Icr de las
    barras de abajo, a media luz (§24.2.3.7, p. 459). El modelo se vuelve a resolver con Ie/Ig en cada
@@ -25,7 +29,8 @@ Qué se diseña: las barras que no son columnas (no verticales) con una sección
    λΔ = ξ/(1 + 50ρ') (Ec. 24.2.4.1.1) con ξ = 2 y ρ' de las barras corridas de arriba (en b·d+).
    λΔ·Δ_D ≤ ℓn/480 si sostiene elementos que se dañan, o ℓn/240 (Modelo.vigas_fragiles; Tabla 24.2.2).
    Además, recomendada: la ΔL inmediata (D + L con su Ie, menos D) contra ℓn/360.
-5. D/C: flexión = el mayor de Mu+/φMn+ y Mu−/φMn−; cortante = Vu/φVn.
+5. D/C: flexión = el mayor de Mu+/φMn+ y Mu−/φMn−; cortante = Vu/φVn (con zonas, el mayor de las zonas;
+   a lo largo de la viga, con el φVn de cada punto: DisenoViga.phi_vn_en).
 """
 import math
 from dataclasses import dataclass, field
@@ -47,6 +52,26 @@ N_FINO = 201                           # puntos de la integración de la deflexi
 CAPAS_MAXIMAS = 2                      # la hoja del usuario pide a lo más 2 capas de barras
 MUERTA = Combinacion("Carga muerta (D)", {"D": 1.0})
 MUERTA_VIVA = Combinacion("D + L (servicio)", {"D": 1.0, "L": 1.0})
+
+
+@dataclass
+class ZonaCortante:
+    """Una zona de estribos de una viga: "extremos" (los dos tramos de la zona de extremos, uno desde cada
+    cara), "centro", o "" (toda la viga, con estribos uniformes o sin estribos), con su capacidad y su Vu."""
+    zona: str
+    tramos: list                       # [(x0, x1)], m desde el nodo i
+    s: float                           # separación de sus estribos (0 sin estribos)
+    vc: float = 0.0
+    ecuacion_vc: str = ""
+    vs: float = 0.0
+    phi_vn: float = 0.0
+    s_requerida: float = math.inf
+    vu: Valor = field(default_factory=Valor)
+
+    def contiene(self, x, tol=1e-9):
+        """Máscara de los puntos x que caen en la zona (los bordes, en las dos zonas que separan)."""
+        x = np.asarray(x, dtype=float)
+        return np.logical_or.reduce([(x >= a - tol) & (x <= b + tol) for a, b in self.tramos])
 
 
 @dataclass
@@ -81,6 +106,8 @@ class DisenoViga:
     delta_dl: float = 0.0              # Δ inmediata por D + L, con su Ie
     lambda_d: float = 0.0
     condicion: str = ""                # la de la Tabla 9.3.1.1: "simple", "un_extremo", "ambos" o "voladizo"
+    zonas: list = field(default_factory=list)            # [ZonaCortante]: una (uniforme) o extremos y centro
+    zona_necesaria: float = 0.0        # con zonas: el largo de la zona de extremos que hace falta (m)
     comprobaciones: list = field(default_factory=list)
     error: str = ""
     x: object = field(default=None, repr=False)          # los puntos entre las caras donde se evalúa
@@ -109,7 +136,22 @@ class DisenoViga:
 
     @property
     def dc_cortante(self):
-        return math.nan if self.error else _cociente(self.vu.valor, self.phi_vn)
+        if self.error:
+            return math.nan
+        if not self.zonas:
+            return _cociente(self.vu.valor, self.phi_vn)
+        return max(_cociente(z.vu.valor, z.phi_vn) for z in self.zonas)
+
+    def phi_vn_en(self, x):
+        """φVn en los puntos x (m desde el nodo i): el de su zona de estribos; en el borde entre dos zonas,
+        el menor, y fuera de las caras (dentro de la columna), el de la cara."""
+        x = np.clip(np.asarray(x, dtype=float), self.xi, self.xj)
+        if not self.zonas:
+            return np.full(x.shape, self.phi_vn)
+        phi = np.full(x.shape, np.inf)
+        for z in self.zonas:
+            phi = np.where(z.contiene(x), np.minimum(phi, z.phi_vn), phi)
+        return phi
 
 
 def _cociente(demanda, capacidad):
@@ -194,10 +236,13 @@ def condicion_apoyo(modelo, eid):
     return {0: "simple", 1: "un_extremo", 2: "ambos"}[(a == "continuo") + (b == "continuo")]
 
 
-def _puntos(largo, cargas, xi, xj):
+def _puntos(largo, cargas, xi, xj, bordes=()):
     """(x, lado) entre las caras: las caras y los puntos de los diagramas que caen entre ellas (con los dos
-    lados de cada carga puntual)."""
+    lados de cada carga puntual), más los bordes entre zonas de estribos."""
     base, lado = diagramas.secciones(largo, cargas)
+    todos = sorted(set(zip(base.tolist(), lado.tolist())) | {(float(b), 1) for b in bordes})
+    base = np.array([x for x, _ in todos])
+    lado = np.array([s for _, s in todos])
     dentro = (base > xi) & (base < xj)
     return (np.concatenate([[xi], base[dentro], [xj]]),
             np.concatenate([[1], lado[dentro], [1]]).astype(int))
@@ -205,6 +250,45 @@ def _puntos(largo, cargas, xi, xj):
 
 def _lugar(i, n):
     return "cara i" if i == 0 else ("cara j" if i == n - 1 else "en el tramo")
+
+
+def _lugar_en(d, i):
+    """Dónde está el punto i de la viga: en una cara o a cuánto de la cara más cercana."""
+    n = len(d.x)
+    if i in (0, n - 1):
+        return _lugar(i, n)
+    x = float(d.x[i])
+    return f"a {x - d.xi:.2f} m de la cara i" if x - d.xi <= d.xj - x else f"a {d.xj - x:.2f} m de la cara j"
+
+
+def _zonas(c, xi, xj):
+    """Las ZonaCortante de la viga (extremos y centro, o una sola) y los bordes entre ellas."""
+    tramos = cc.zonas_viga(c, xi, xj)
+    zonas = {}
+    for x0, x1, s, zona in tramos:
+        zonas.setdefault(zona, ZonaCortante(zona, [], s)).tramos.append((float(x0), float(x1)))
+    return list(zonas.values()), [float(x1) for _x0, x1, _s, _z in tramos[:-1]]
+
+
+def _zona_necesaria(x, cortantes, xi, xj, phi_centro):
+    """El largo de la zona de extremos que hace falta (m): desde cada cara hacia el centro, hasta donde
+    |Vu| baja a φVn del centro (interpolado entre puntos), el mayor de los dos lados y de las combinaciones."""
+    medio = (xi + xj) / 2
+    necesaria = 0.0
+    for v in cortantes:
+        for cara, sel in ((xi, x <= medio), (xj, x >= medio)):
+            xs, vs = x[sel], v[sel]
+            if cara == xj:
+                xs, vs = xs[::-1], vs[::-1]                     # desde la cara j hacia el centro
+            pasan = np.nonzero(vs > phi_centro)[0]
+            if not len(pasan):
+                continue
+            k = int(pasan[-1])
+            xc = xs[k]
+            if k + 1 < len(xs) and vs[k] > vs[k + 1]:
+                xc = xs[k] + (vs[k] - phi_centro) / (vs[k] - vs[k + 1]) * (xs[k + 1] - xs[k])
+            necesaria = max(necesaria, abs(float(xc) - cara))
+    return necesaria
 
 
 # ---------------------------------------------------------------- Diseño
@@ -241,9 +325,12 @@ def _disenar(modelo, eid, resultados, combinados, nombres, muerta, muerta_viva):
         d.xi, d.xj = caras(modelo, eid)
         d.condicion = condicion_apoyo(modelo, eid)
         todas = [carga for rc in resultados.values() for carga in rc.cargas_locales.get(eid, [])]
-        d.x, d.lado = _puntos(d.largo, todas, d.xi, d.xj)
+        d.zonas, bordes = _zonas(c, d.xi, d.xj)
+        d.x, d.lado = _puntos(d.largo, todas, d.xi, d.xj, bordes)
         # ---- Demanda: las 13 combinaciones
         n = len(d.x)
+        mascaras = [z.contiene(d.x) for z in d.zonas]
+        cortantes = []
         for clave, rc in combinados.items():
             f = diagramas.internas(d.largo, rc.res.fuerzas[eid], rc.cargas_locales.get(eid, []), d.x, d.lado)
             my, vz, mz, pu = (np.asarray(f[k], dtype=float) for k in ("My", "Vz", "Mz", "N"))
@@ -254,6 +341,12 @@ def _disenar(modelo, eid, resultados, combinados, nombres, muerta, muerta_viva):
                                       (np.abs(mz).max(), int(np.abs(mz).argmax()), "mz")):
                 if float(valor) > getattr(d, campo).valor:
                     setattr(d, campo, Valor(float(valor), lugar=_lugar(idx, n), combinacion=nombre))
+            absoluto = np.abs(vz)
+            cortantes.append(absoluto)
+            for z, mascara in zip(d.zonas, mascaras):
+                idx = int(np.argmax(np.where(mascara, absoluto, -1.0)))
+                if float(absoluto[idx]) > z.vu.valor:
+                    z.vu = Valor(float(absoluto[idx]), lugar=_lugar_en(d, idx), combinacion=nombre)
         # ---- Capacidad
         dt_p, d_p = cc.peraltes_viga(c)
         dt_n, d_n = cc.peraltes_viga(c, arriba=True)
@@ -262,11 +355,20 @@ def _disenar(modelo, eid, resultados, combinados, nombres, muerta, muerta_viva):
         d.d_cortante = d_n
         fyt = min(c.fyt, FYT_MAXIMO_CORTANTE)
         av = c.ramas * formulas.area_barra(c.estribo) if c.estribo else 0.0
-        con_min = bool(c.estribo) and av / c.s_estribo >= formulas.av_minimo_por_s(c.fc, fyt, c.b) - 1e-12
-        d.vc, d.ecuacion_vc = formulas.vc(c.fc, c.b, d_n, cc.area_superior(c), con_min)
-        d.vs = formulas.vs(av, fyt, d_n, c.s_estribo) if c.estribo else 0.0
-        d.phi_vn = formulas.PHI_CORTANTE * (d.vc + d.vs)
-        d.s_requerida = formulas.s_requerida(av, fyt, d_n, formulas.vs_requerido(d.vu.valor, d.vc)) if av else math.inf
+        for z in d.zonas:                    # cada zona con su s: Vc (Av,min depende de s), Vs y φVn
+            con_min = bool(c.estribo) and av / z.s >= formulas.av_minimo_por_s(c.fc, fyt, c.b) - 1e-12
+            z.vc, z.ecuacion_vc = formulas.vc(c.fc, c.b, d_n, cc.area_superior(c), con_min)
+            z.vs = formulas.vs(av, fyt, d_n, z.s) if c.estribo else 0.0
+            z.phi_vn = formulas.PHI_CORTANTE * (z.vc + z.vs)
+            z.s_requerida = (formulas.s_requerida(av, fyt, d_n, formulas.vs_requerido(z.vu.valor, z.vc))
+                             if av else math.inf)
+        primera = d.zonas[0]                 # los extremos (o toda la viga): los de la cara
+        d.vc, d.ecuacion_vc, d.vs, d.phi_vn = primera.vc, primera.ecuacion_vc, primera.vs, primera.phi_vn
+        d.s_requerida = (formulas.s_requerida(av, fyt, d_n, formulas.vs_requerido(d.vu.valor, d.vc))
+                         if av else math.inf)
+        if len(d.zonas) > 1:
+            d.zona_necesaria = _zona_necesaria(np.asarray(d.x, dtype=float), cortantes, d.xi, d.xj,
+                                               d.zonas[1].phi_vn)
         # ---- Servicio: Ma de D y de D + L, e Ie (a media luz, §24.2.3.7)
         for rc, campo in ((muerta, "ma"), (muerta_viva, "ma_l")):
             f = diagramas.internas(d.largo, rc.res.fuerzas[eid], rc.cargas_locales.get(eid, []), d.x, d.lado)
@@ -350,42 +452,69 @@ def comprobaciones(modelo, d):
                       f"{por_capa} barras por capa con separación libre ≥ el mayor de 1 in y db (§25.2.1); la hoja "
                       "pide a lo más 2 capas", tipo="recomendada", texto_cita="§25.2.1 y §25.2.2 (p. 469)")
 
-    # ---- Cortante (en la cara)
-    g = "Cortante"
+    # ---- Cortante: en la cara o, con los estribos en zonas, en cada zona (extremos y centro)
     dv = d.d_cortante
     fyt = min(c.fyt, FYT_MAXIMO_CORTANTE)
     tope = (f" fyt = {c.fyt / cc.KSI:.0f} ksi se toma como 60 ksi (Tabla 20.2.2.4(a))."
             if c.estribo and c.fyt > FYT_MAXIMO_CORTANTE * (1 + 1e-9) else "")
     texto_vc = {"a": "(a) 2λ√f'c·bw·d", "b": "(b) 8λρw^(1/3)√f'c·bw·d", "c": "(c) 8λsλρw^(1/3)√f'c·bw·d, sin Av,min"}
-    s_req = "no hace falta Vs" if math.isinf(d.s_requerida) else f"s requerida = {d.s_requerida * 100:.2f} cm"
-    lista.agregar(g, "φ(Vc + Vs) ≥ Vu (en la cara)", d.phi_vn, "≥", d.vu.valor, "fuerza", "22.5.5.1",
-                  f"Vc = {d.vc:.1f} kN con {texto_vc[d.ecuacion_vc]}, Vs = {d.vs:.1f} kN; φ = 0.75; {s_req}.{tope} "
-                  + d.vu.detalle(), texto_cita="§22.5.5.1, Tabla 22.5.5.1 y §22.5.8.5.3 (p. 406 y 412)")
-    vs_req = formulas.vs_requerido(d.vu.valor, d.vc)
-    lista.agregar(g, "Vs requerido ≤ 8√f'c·bw·d", vs_req, "≤", formulas.vn_maximo(fc, c.b, dv, 0.0), "fuerza",
-                  "22.5.1.2", "si no, la sección es chica para el cortante")
     av = c.ramas * formulas.area_barra(c.estribo) if c.estribo else 0.0
-    av_min = formulas.av_minimo_por_s(fc, fyt, c.b) * (c.s_estribo if c.estribo else 0.0)
-    if formulas.necesita_av_min(d.vu.valor, fc, c.b, dv):
-        lista.agregar(g, "Av ≥ Av,min", av, "≥", av_min, "area", "9.6.3.1",
-                      "hace falta: Vu > φλ√f'c·bw·d. Av,min = el mayor de 0.75√f'c·bw·s/fyt y 50·bw·s/fyt "
-                      "(Tabla 9.6.3.4)" + ("" if c.estribo else "; la sección no tiene estribos"),
-                      texto_cita="§9.6.3.1 y Tabla 9.6.3.4 (p. 138 y 140)")
-    else:
-        lista.agregar(g, "Av ≥ Av,min", av, "≥", av_min, "area", "9.6.3.1",
-                      "no hace falta: Vu ≤ φλ√f'c·bw·d", tipo="informativa", cumple=True,
-                      texto_cita="§9.6.3.1 y Tabla 9.6.3.4 (p. 138 y 140)")
-    if c.estribo:
-        largo, ancho = formulas.s_maxima(vs_req, fc, c.b, dv)
-        alto = vs_req > 4 * math.sqrt(fc / cc.PSI) * cc.PSI * c.b * dv
-        fila = "Vs > 4√f'c·bw·d: d/4 y 12 in" if alto else "Vs ≤ 4√f'c·bw·d: d/2 y 24 in"
-        lista.agregar(g, "Separación s a lo largo ≤ s máx", c.s_estribo, "≤", largo, "seccion", "9.7.6.2.2",
-                      fila, texto_cita="Tabla 9.7.6.2.2 (p. 149)")
-        ramas = cc.ramas_viga(c)
-        separacion = max(b - a for a, b in zip(ramas, ramas[1:]))
-        fila = "Vs > 4√f'c·bw·d: el menor de d/2 y 12 in" if alto else "Vs ≤ 4√f'c·bw·d: el menor de d y 24 in"
-        lista.agregar(g, "Separación de las ramas a lo ancho ≤ s máx", separacion, "≤", ancho, "seccion",
-                      "9.7.6.2.2", f"{c.ramas} ramas, de centro a centro; {fila}", texto_cita="Tabla 9.7.6.2.2 (p. 149)")
+    zonas = d.zonas or [ZonaCortante("", [(d.xi, d.xj)], c.s_estribo if c.estribo else 0.0, d.vc, d.ecuacion_vc,
+                                     d.vs, d.phi_vn, d.s_requerida, d.vu)]
+    z_ext = cc.zona_extremo(c)
+    texto_zona = {"extremos": f"en los extremos ({z_ext:.2f} m desde cada cara, s = {c.s_estribo * 100:.1f} cm)",
+                  "centro": f"en el centro (s = {c.s_centro * 100:.1f} cm)"}
+    especial = (" En pórtico especial, 2h es la zona de aros (§18.6.4.1(a)); ahí también mandan el cortante por "
+                "capacidad Ve, con Mpr (§18.6.5.1), los aros a d/4, 6 in y 6db (§18.6.4.4) y, afuera, s ≤ d/2 "
+                "(§18.6.4.6), que el programa todavía no revisa (etapa 5).") if getattr(modelo, "portico_especial",
+                                                                                     False) else ""
+    for zona in zonas:
+        g = {"extremos": "Cortante en los extremos", "centro": "Cortante en el centro"}.get(zona.zona, "Cortante")
+        donde = "(en el borde de la zona)" if zona.zona == "centro" else "(en la cara)"
+        previo = f"Zona {texto_zona[zona.zona]}. " if zona.zona else ""
+        s_req = ("no hace falta Vs" if math.isinf(zona.s_requerida)
+                 else f"s requerida = {zona.s_requerida * 100:.2f} cm")
+        lista.agregar(g, f"φ(Vc + Vs) ≥ Vu {donde}", zona.phi_vn, "≥", zona.vu.valor, "fuerza", "22.5.5.1",
+                      f"{previo}Vc = {zona.vc:.1f} kN con {texto_vc[zona.ecuacion_vc]}, Vs = {zona.vs:.1f} kN; "
+                      f"φ = 0.75; {s_req}.{tope} " + zona.vu.detalle(),
+                      texto_cita="§22.5.5.1, Tabla 22.5.5.1 y §22.5.8.5.3 (p. 406 y 412)")
+        vs_req = formulas.vs_requerido(zona.vu.valor, zona.vc)
+        if zona is zonas[0]:
+            lista.agregar(g, "Vs requerido ≤ 8√f'c·bw·d", vs_req, "≤", formulas.vn_maximo(fc, c.b, dv, 0.0), "fuerza",
+                          "22.5.1.2", "si no, la sección es chica para el cortante")
+        av_min = formulas.av_minimo_por_s(fc, fyt, c.b) * zona.s
+        if formulas.necesita_av_min(zona.vu.valor, fc, c.b, dv):
+            lista.agregar(g, "Av ≥ Av,min", av, "≥", av_min, "area", "9.6.3.1",
+                          "hace falta: Vu > φλ√f'c·bw·d. Av,min = el mayor de 0.75√f'c·bw·s/fyt y 50·bw·s/fyt "
+                          "(Tabla 9.6.3.4)" + ("" if c.estribo else "; la sección no tiene estribos"),
+                          texto_cita="§9.6.3.1 y Tabla 9.6.3.4 (p. 138 y 140)")
+        else:
+            lista.agregar(g, "Av ≥ Av,min", av, "≥", av_min, "area", "9.6.3.1",
+                          "no hace falta: Vu ≤ φλ√f'c·bw·d", tipo="informativa", cumple=True,
+                          texto_cita="§9.6.3.1 y Tabla 9.6.3.4 (p. 138 y 140)")
+        if c.estribo:
+            largo, ancho = formulas.s_maxima(vs_req, fc, c.b, dv)
+            alto = vs_req > 4 * math.sqrt(fc / cc.PSI) * cc.PSI * c.b * dv
+            fila = "Vs > 4√f'c·bw·d: d/4 y 12 in" if alto else "Vs ≤ 4√f'c·bw·d: d/2 y 24 in"
+            lista.agregar(g, "Separación s a lo largo ≤ s máx", zona.s, "≤", largo, "seccion", "9.7.6.2.2",
+                          fila, texto_cita="Tabla 9.7.6.2.2 (p. 149)")
+            ramas = cc.ramas_viga(c)
+            separacion = max(b - a for a, b in zip(ramas, ramas[1:]))
+            fila = "Vs > 4√f'c·bw·d: el menor de d/2 y 12 in" if alto else "Vs ≤ 4√f'c·bw·d: el menor de d y 24 in"
+            lista.agregar(g, "Separación de las ramas a lo ancho ≤ s máx", separacion, "≤", ancho, "seccion",
+                          "9.7.6.2.2", f"{c.ramas} ramas, de centro a centro; {fila}",
+                          texto_cita="Tabla 9.7.6.2.2 (p. 149)")
+        if zona.zona == "extremos":
+            lista.agregar(g, "Largo de la zona de extremos ≥ el necesario", z_ext, "≥", d.zona_necesaria, "seccion",
+                          "18.6.4.1", f"desde cada cara, hasta donde |Vu| baja a φVn del centro = "
+                          f"{zonas[1].phi_vn:.1f} kN (con las 13 combinaciones); "
+                          f"{'2h, por defecto' if not c.zona_extremo else 'el dado'}." + especial,
+                          tipo="informativa", cumple=z_ext >= d.zona_necesaria - 1e-9,
+                          texto_cita="§18.6.4.1(a), §18.6.4.4, §18.6.4.6 y §18.6.5.1 (p. 304 y 305)")
+    if len(zonas) == 1 and cc.tiene_zonas(c):
+        lista.agregar("Cortante", "Zonas de estribos: no caben", 2 * z_ext, "≤", d.ln, "seccion", "18.6.4.1",
+                      "las dos zonas de extremos ocupan todo ℓn: toda la viga va con la separación de los extremos",
+                      tipo="informativa", cumple=None, texto_cita="§18.6.4.1(a) (p. 304)")
 
     # ---- Deflexión
     g = "Deflexión"
@@ -413,19 +542,20 @@ def relacion_viga(modelo, d, rc):
     f = diagramas.internas(d.largo, rc.res.fuerzas[d.eid], rc.cargas_locales.get(d.eid, []), d.x, d.lado)
     my, vz = np.asarray(f["My"], dtype=float), np.asarray(f["Vz"], dtype=float)
     return (max(_cociente(float(my.max()), d.flexion_pos.phi_mn), _cociente(float(-my.min()), d.flexion_neg.phi_mn)),
-            _cociente(float(np.abs(vz).max()), d.phi_vn))
+            float((np.abs(vz) / d.phi_vn_en(d.x)).max()))
 
 
-def curva_dc(d, componente, valores):
+def curva_dc(d, componente, valores, x=None):
     """D/C a lo largo de la viga para los valores de un diagrama: "My" (Mu/φMn+ donde My > 0 y
-    −Mu/φMn− donde no) o "Vz" (|Vu|/φVn). None con otro componente o si la viga no se diseñó."""
+    −Mu/φMn− donde no) o "Vz" (|Vu|/φVn, con el φVn de la zona de estribos de cada x; sin x, el de la
+    cara). None con otro componente o si la viga no se diseñó."""
     if d.error:
         return None
     v = np.asarray(valores, dtype=float)
     if componente == "My":
         return np.where(v >= 0, v / d.flexion_pos.phi_mn, -v / d.flexion_neg.phi_mn)
     if componente == "Vz":
-        return np.abs(v) / d.phi_vn
+        return np.abs(v) / (d.phi_vn if x is None else d.phi_vn_en(x))
     return None
 
 
@@ -439,7 +569,7 @@ def dc_a_lo_largo(d, componente, resultados):
     dc = None
     for rc in resultados:
         f = diagramas.internas(d.largo, rc.res.fuerzas[d.eid], rc.cargas_locales.get(d.eid, []), d.x, d.lado)
-        valores = curva_dc(d, componente, f[componente])
+        valores = curva_dc(d, componente, f[componente], d.x)
         dc = valores if dc is None else np.maximum(dc, valores)
     return np.asarray(d.x, dtype=float), dc
 

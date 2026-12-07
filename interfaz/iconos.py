@@ -8,8 +8,7 @@ Deshabilitados se dibujan en gris. El color se lee al dibujar, así que sigue a 
 import math
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt
-from PySide6.QtGui import (QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap, QPolygonF,
-                           QTransform)
+from PySide6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 
 from configuracion import colores
 from configuracion import interfaz as ui
@@ -79,20 +78,53 @@ def _seleccionar(p, color):
     p.drawPolygon(_flecha((6.5, 3.5)))
 
 
+def _arco(camino, cx, cy, r, inicio, barrido):
+    """Sigue el camino con un arco de circunferencia de centro (cx, cy): grados, 0 a las 3 y positivos
+    en sentido antihorario en la pantalla."""
+    camino.arcTo(QRectF(cx - r, cy - r, 2 * r, 2 * r), inicio, barrido)
+
+
 def _mano(p, color):
-    """Mano: la mano abierta (girar y desplazar la vista con el botón izquierdo). Una sola silueta: los dedos,
-    la palma y el pulgar unidos (QPainterPath.united), sin las líneas de adentro."""
-    silueta = QPainterPath()
-    silueta.addRoundedRect(QRectF(6.6, 10.5, 11.6, 10.8), 3.6, 3.6)              # la palma
-    for x, arriba in ((6.6, 6.2), (9.5, 3.2), (12.4, 3.6), (15.3, 5.6)):          # los cuatro dedos
-        dedo = QPainterPath()
-        dedo.addRoundedRect(QRectF(x, arriba, 2.9, 12.0 - arriba + 1.0), 1.45, 1.45)
-        silueta = silueta.united(dedo)
-    pulgar = QPainterPath()
-    pulgar.addRoundedRect(QRectF(-1.45, -5.6, 2.9, 7.2), 1.45, 1.45)
-    giro = QTransform().translate(18.6, 15.4).rotate(38).map(pulgar)
-    silueta = silueta.united(giro)
-    p.drawPath(silueta.simplified())
+    """Mano: la mano abierta (girar y desplazar la vista con el botón izquierdo). Cuatro dedos separados,
+    de punta redonda (el del medio, el más alto), el pulgar abierto hacia abajo a la izquierda y la palma
+    redonda abajo. Cada dedo es un trazo que empieza en la línea que lo separa del de la derecha, así las
+    líneas entre dedos se dibujan una sola vez (decisión del usuario, 2026-12-06: la silueta de antes,
+    con los dedos unidos, parecía una manopla)."""
+    r = 1.45                                         # medio ancho de los dedos
+    x = (7.9, 10.8, 13.7, 16.6, 19.5)                # bordes: índice, medio, anular y meñique
+    puntas = (5.4, 3.4, 4.4, 6.9)                    # y de la punta de cada dedo
+    nudillo = (11.2, 10.6, 11.4)                     # hasta dónde baja la línea entre dos dedos
+    pulgar = (4.75, 14.45)                           # centro de la punta del pulgar
+    u = (-math.sqrt(0.5), -math.sqrt(0.5))           # hacia donde apunta el pulgar
+    n = (math.sqrt(0.5), -math.sqrt(0.5))            # su lado de adentro
+    adentro = (pulgar[0] + r * n[0], pulgar[1] + r * n[1])
+    afuera = (pulgar[0] - r * n[0], pulgar[1] - r * n[1])
+    union = (x[0], adentro[1] + u[1] * (x[0] - adentro[0]) / u[0])     # el pulgar llega al lado del índice
+    camino = QPainterPath()
+    camino.moveTo(x[1], nudillo[0])                                   # índice, hasta el pulgar
+    camino.lineTo(x[1], puntas[0] + r)
+    _arco(camino, (x[0] + x[1]) / 2, puntas[0] + r, r, 0, 180)
+    camino.lineTo(*union)
+    camino.moveTo(x[2], nudillo[1])                                   # medio, hasta la punta del índice
+    camino.lineTo(x[2], puntas[1] + r)
+    _arco(camino, (x[1] + x[2]) / 2, puntas[1] + r, r, 0, 180)
+    camino.lineTo(x[1], puntas[0] + r)
+    camino.moveTo(x[3], nudillo[2])                                   # anular, hasta el medio
+    camino.lineTo(x[3], puntas[2] + r)
+    _arco(camino, (x[2] + x[3]) / 2, puntas[2] + r, r, 0, 180)
+    camino.moveTo(x[3], puntas[3] + r)                                # meñique, la palma y el pulgar
+    _arco(camino, (x[3] + x[4]) / 2, puntas[3] + r, r, 180, -180)
+    abajo, radio = 20.9, 6.0
+    camino.lineTo(x[4], abajo - radio)
+    _arco(camino, x[4] - radio, abajo - radio, radio, 0, -90)
+    camino.lineTo(12.1, abajo)
+    base = (afuera[0] - u[0] * 3.6, afuera[1] - u[1] * 3.6)            # el pulgar sale de la palma
+    camino.cubicTo(QPointF(9.9, abajo), QPointF(base[0] - 1.3 * u[0], base[1] - 1.3 * u[1]), QPointF(*base))
+    camino.lineTo(*afuera)
+    inicio = math.degrees(math.atan2(pulgar[1] - afuera[1], afuera[0] - pulgar[0]))
+    _arco(camino, pulgar[0], pulgar[1], r, inicio, -180)
+    camino.lineTo(*union)
+    p.drawPath(camino)
 
 
 def _nodo(p, color):

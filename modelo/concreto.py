@@ -351,46 +351,83 @@ def refuerzo_T(c):
 # arriba, cada grupo en capas de las que caben en el ancho (§25.2: barras_por_capa y peraltes, de
 # calculo/diseno/viga.py), con su recubrimiento libre (al estribo), el estribo #estribo de `ramas` ramas
 # a s_estribo (0 = sin estribos) y n_corridas barras de arriba corridas en todo el claro (las de ρ' en
-# λΔ; None = todas). d (de abajo al centro de la capa de afuera de abajo) sale del recubrimiento, como en
+# λΔ; None = todas). Los estribos pueden ir en zonas (diciembre de 2026, pedido del usuario: el centro
+# pide menos cortante): s_estribo en los extremos, en zona_extremo desde cada cara (0 = 2h, la zona de
+# aros de pórtico especial, ACI 318-19 §18.6.4.1(a), PDF p. 304), y s_centro en el centro (0 = uniforme). d (de abajo al centro de la capa de afuera de abajo) sale del recubrimiento, como en
 # la T. Sin diagrama de interacción: se diseña a flexión y cortante (modelo/diseno_viga.py). Los datos van
 # por nombre (CAMPOS_VIGA y datos_viga): el formulario, Definir y la pestaña Diseño usan los mismos.
-CAMPOS_VIGA = ("b", "h", "n", "barra", "n_sup", "barra_sup", "rec", "estribo", "s_estribo", "ramas", "n_corridas")
+CAMPOS_VIGA = ("b", "h", "n", "barra", "n_sup", "barra_sup", "rec", "estribo", "s_estribo", "ramas", "n_corridas",
+               "s_centro", "zona_extremo")
 
 
 def nombre_seccion_viga(b, h, n, barra, n_sup, barra_sup, estribo=0, s_estribo=0.0, ramas=2, n_corridas=None,
-                        fy=FY_DEFECTO, **_otros):
+                        s_centro=0.0, zona_extremo=0.0, fy=FY_DEFECTO, **_otros):
     """Nombre automático, siempre en cm y MPa: "Viga 40x70 5#8 sup 8#8 E#4@13". Con barras de arriba que
-    no son todas corridas, otras ramas u otro acero: "Viga 40x70 5#8 sup 8#8 (6 corridas) E#4@13 3 ramas
-    fy 276 MPa"."""
+    no son todas corridas, estribos en zonas (extremos/centro, y el largo de la zona si no es 2h), otras
+    ramas u otro acero: "Viga 40x70 5#8 sup 8#8 (6 corridas) E#4@10/20 zona 150 3 ramas fy 276 MPa"."""
     nombre = f"Viga {_cm(b)}x{_cm(h)} {n}#{barra} sup {n_sup}#{barra_sup}"
     if n_corridas is not None and n_corridas < n_sup:
         nombre += f" ({n_corridas} corridas)"
     if estribo:
         nombre += f" E#{estribo}@{_cm(s_estribo)}"
+        if s_centro and abs(s_centro - s_estribo) > TOL:
+            nombre += f"/{_cm(s_centro)}"
+            if zona_extremo and abs(zona_extremo - 2 * h) > TOL:
+                nombre += f" zona {_cm(zona_extremo)}"
         if ramas != 2:
             nombre += f" {ramas} ramas"
     return nombre if abs(fy - FY_DEFECTO) < 1e-6 * FY_DEFECTO else f"{nombre} fy {round(fy / 1000):g} MPa"
 
 
 def concreto_viga(fc, b, h, n, barra, n_sup, barra_sup, rec, estribo=0, s_estribo=0.0, ramas=2, n_corridas=None,
-                  fy=FY_DEFECTO, acero=None, acero_estribo=None, fyt=None):
+                  s_centro=0.0, zona_extremo=0.0, fy=FY_DEFECTO, acero=None, acero_estribo=None, fyt=None):
     """El Concreto de una viga (sin validar). d = rec + d_estribo + db/2 (de abajo a la capa de afuera).
-    Sin estribos no hay separación ni ramas; n_corridas igual a n_sup (o más) es None: todas corridas."""
+    Sin estribos no hay separación ni ramas; n_corridas igual a n_sup (o más) es None: todas corridas.
+    s_centro igual a s_estribo (o 0) es uniforme: s_centro = zona_extremo = 0; una zona de 2h se guarda
+    como 0 (el valor por defecto), así sigue a h si la viga cambia de alto."""
     if not estribo:
-        estribo, s_estribo, ramas = 0, 0.0, 2
+        estribo, s_estribo, ramas, s_centro, zona_extremo = 0, 0.0, 2, 0.0, 0.0
+    if s_centro <= 0 or abs(s_centro - s_estribo) < TOL:
+        s_centro, zona_extremo = 0.0, 0.0
+    elif abs(zona_extremo - 2 * h) < TOL:
+        zona_extremo = 0.0
     if n_corridas is not None and n_corridas >= n_sup:
         n_corridas = None
     return Concreto(forma="viga", fc=fc, d=rec + _d_estribo(estribo) + diametro_barra(barra) / 2, barra=barra,
                     b=b, h=h, nx=n, ny=1, fy=fy, barra_sup=barra_sup, n_sup=n_sup, recubrimiento=rec,
                     estribo=estribo, s_estribo=s_estribo, acero=acero, acero_estribo=acero_estribo,
-                    fyt=fy if fyt is None else fyt, ramas=int(ramas), n_corridas=n_corridas)
+                    fyt=fy if fyt is None else fyt, ramas=int(ramas), n_corridas=n_corridas, s_centro=s_centro,
+                    zona_extremo=zona_extremo)
 
 
 def datos_viga(c):
     """Los datos de una viga por nombre (CAMPOS_VIGA y sus aceros), para crear otra igual o cambiarla."""
     return {"b": c.b, "h": c.h, "n": c.nx, "barra": c.barra, "n_sup": c.n_sup, "barra_sup": c.barra_sup,
             "rec": c.recubrimiento, "estribo": c.estribo, "s_estribo": c.s_estribo, "ramas": c.ramas,
-            "n_corridas": c.n_corridas, "acero": c.acero, "acero_estribo": c.acero_estribo}
+            "n_corridas": c.n_corridas, "s_centro": c.s_centro, "zona_extremo": c.zona_extremo,
+            "acero": c.acero, "acero_estribo": c.acero_estribo}
+
+
+def zona_extremo(c):
+    """Largo de la zona de los extremos de una viga, desde cada cara (m): el dado o, con 0, 2h (la zona de
+    aros de pórtico especial, ACI 318-19 §18.6.4.1(a), PDF p. 304)."""
+    return c.zona_extremo if c.zona_extremo > 0 else 2 * c.h
+
+
+def tiene_zonas(c):
+    """True si los estribos de la viga van en zonas (otra separación en el centro)."""
+    return c is not None and c.forma == "viga" and bool(c.estribo) and c.s_centro > 0
+
+
+def zonas_viga(c, xi, xj):
+    """[(x0, x1, s, zona)]: los tramos de estribos de una viga entre sus caras xi y xj (m desde el nodo i),
+    con zona "extremos" o "centro"; uniforme (o sin estribos, s = 0), un solo tramo con zona "". Si las dos
+    zonas de extremos no dejan centro (2·zona ≥ ℓn), toda la viga va con la s de los extremos."""
+    s = c.s_estribo if c.estribo else 0.0
+    z = zona_extremo(c)
+    if not tiene_zonas(c) or 2 * z >= xj - xi - TOL:
+        return [(xi, xj, s, "")]
+    return [(xi, xi + z, s, "extremos"), (xi + z, xj - z, c.s_centro, "centro"), (xj - z, xj, s, "extremos")]
 
 
 def corridas(c):
@@ -495,6 +532,11 @@ def _validar_viga(modelo, material, c):
         if c.ramas > afuera:
             raise ValueError(f"Cada rama abraza una barra: con {c.ramas} ramas hacen falta {c.ramas} barras en la "
                              f"capa de afuera, abajo y arriba (hay {afuera})")
+        if c.s_centro and c.s_centro < c.s_estribo - TOL:
+            raise ValueError("La separación del centro no puede ser menor que la de los extremos (ahí el cortante "
+                             "es mayor)")
+        if c.zona_extremo < 0:
+            raise ValueError("El largo de la zona de extremos debe ser positivo")
     if c.n_corridas is not None and not 0 <= c.n_corridas <= c.n_sup:
         raise ValueError("Las barras corridas de arriba van de 0 a las que hay arriba")
     return mat
@@ -504,7 +546,8 @@ def _igual_viga(c, otra):
     return (c is not None and c.forma == "viga"
             and all(getattr(c, k) == getattr(otra, k) for k in ("barra", "nx", "barra_sup", "n_sup", "estribo",
                                                                   "ramas", "n_corridas"))
-            and all(abs(getattr(c, k) - getattr(otra, k)) < TOL for k in ("b", "h", "recubrimiento", "s_estribo"))
+            and all(abs(getattr(c, k) - getattr(otra, k)) < TOL
+                    for k in ("b", "h", "recubrimiento", "s_estribo", "s_centro", "zona_extremo"))
             and abs(c.fy - otra.fy) < 1e-6 * otra.fy and abs(c.fyt - otra.fyt) < 1e-6 * otra.fyt
             and _mismo_acero(c, otra.acero)
             and (otra.acero_estribo is None or c.acero_estribo is None or c.acero_estribo == otra.acero_estribo))
@@ -512,7 +555,7 @@ def _igual_viga(c, otra):
 
 def _nombre_de_viga(c):
     return nombre_seccion_viga(c.b, c.h, c.nx, c.barra, c.n_sup, c.barra_sup, c.estribo, c.s_estribo, c.ramas,
-                               c.n_corridas, c.fy)
+                               c.n_corridas, c.s_centro, c.zona_extremo, c.fy)
 
 
 def _viga(modelo, material, datos, crear=True):
