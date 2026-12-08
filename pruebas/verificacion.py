@@ -892,34 +892,37 @@ def verificar_diseno_viga():
                     and abs(m.nodos[m.elementos[eid].ni].y - y) < 1e-9)
 
     salon, pasillo = viga(3.5, 0.0), viga(3.5, 7.7)
-    comprobar(f"Caras a media columna (50 × 50): ℓn = {salon.ln:.2f} y {pasillo.ln:.2f} m, con un extremo continuo "
-              "(ℓn/18.5)", abs(salon.ln - 7.20) < 1e-9 and abs(pasillo.ln - 2.50) < 1e-9
+    comprobar(f"Caras a media columna (70 × 70): ℓn = {salon.ln:.2f} y {pasillo.ln:.2f} m, con un extremo continuo "
+              "(ℓn/18.5)", abs(salon.ln - 7.00) < 1e-9 and abs(pasillo.ln - 2.30) < 1e-9
               and salon.condicion == pasillo.condicion == "un_extremo")
+    # Demandas con las columnas de 70 × 70 (2026-12-07; con las de 50 × 50 eran las de la hoja: 698.30, 507.08,
+    # 456.25 y 582.62)
     comprobar(f"Salón del piso 000: Mu− = {salon.mu_neg.valor:.2f} kN·m y Vu = {salon.vu.valor:.2f} kN en la cara "
-              f"(hoja 698.30 y 507.08)",
-              abs(salon.mu_neg.valor - 698.30) < 0.01 and abs(salon.vu.valor - 507.08) < 0.01)
+              f"(625.58 y 475.25)",
+              abs(salon.mu_neg.valor - 625.58) < 0.01 and abs(salon.vu.valor - 475.25) < 0.01)
     comprobar(f"Pasillo: Mu+ = {pasillo.mu_pos.valor:.2f} kN·m (en la cara, con el sismo) y Vu = {pasillo.vu.valor:.2f} kN "
-              f"(hoja 456.25 y 582.62)", abs(pasillo.mu_pos.valor - 456.25) < 0.01 and abs(pasillo.vu.valor - 582.62) < 0.01)
+              f"(394.29 y 529.32)", abs(pasillo.mu_pos.valor - 394.29) < 0.01 and abs(pasillo.vu.valor - 529.32) < 0.01)
     comprobar(f"φMn+ = {salon.flexion_pos.phi_mn / tf:.4f} y φMn− = {salon.flexion_neg.phi_mn / tf:.4f} tonf·m (hoja "
               f"55.8478 y 82.2414); s req = {salon.s_requerida * 100:.2f} cm con Vc (b) = {salon.vc:.2f} kN",
               abs(salon.flexion_pos.phi_mn / tf - 55.8478) < 5e-4
               and abs(salon.flexion_neg.phi_mn / tf - 82.2414) < 5e-4 and salon.ecuacion_vc == "b"
-              and 0.1434 < salon.s_requerida < 0.1436)
-    comprobar(f"Ma(D) = {salon.ma.valor:.2f} kN·m (226.06) e Ie = {salon.ie / salon.ig:.4f}·Ig; λΔ = "
+              and 0.1581 < salon.s_requerida < 0.1583)
+    comprobar(f"Ma(D) = {salon.ma.valor:.2f} kN·m (204.24) e Ie = {salon.ie / salon.ig:.4f}·Ig; λΔ = "
               f"{salon.lambda_d:.4f} (hoja 1.2523); λΔ·ΔD = {salon.delta_largo * 1000:.2f} mm ≤ ℓn/480 = "
-              f"{salon.ln / 480 * 1000:.2f} mm", abs(salon.ma.valor - 226.06) < 0.01
+              f"{salon.ln / 480 * 1000:.2f} mm", abs(salon.ma.valor - 204.24) < 0.01
               and abs(salon.lambda_d - 1.2523) < 5e-5 and salon.delta_largo < salon.ln / 480)
-    fallan = [x.nombre for x in salon.comprobaciones if x.cumple is False]
-    comprobar(f"La viga del salón cumple todo menos la distancia entre ramas a lo ancho (31.11 > 30.48 cm: con "
+    fallan = [(eid, x.nombre) for eid, dv in disenos.items() for x in dv.comprobaciones if x.cumple is False]
+    comprobar(f"Todas las vigas del marco cumplen (el pasillo con 3 ramas): {fallan}", not fallan)
+    con_dos = copy.deepcopy(m)
+    sid = con_dos.elementos[pasillo.eid].seccion
+    c = con_dos.secciones[sid].concreto
+    cc.cambiar_seccion_viga(con_dos, sid, con_dos.secciones[sid].material,
+                            **{**cc.datos_viga(c), "ramas": 2})
+    dos = disenar_vigas(con_dos, analizar(con_dos))[pasillo.eid]
+    fallan = [x.nombre for x in dos.comprobaciones if x.cumple is False]
+    comprobar(f"Con 2 ramas, el pasillo no cumple la distancia entre ramas a lo ancho (31.11 > 30.48 cm: con "
               f"Vs > 4√f'c·bw·d la Tabla 9.7.6.2.2 pide 12 in): {fallan}",
               fallan == ["Distancia entre ramas a lo ancho ≤ máx"])
-    con_tres = copy.deepcopy(m)
-    sid = con_tres.elementos[salon.eid].seccion
-    c = con_tres.secciones[sid].concreto
-    cc.cambiar_seccion_viga(con_tres, sid, con_tres.secciones[sid].material,
-                            **{**cc.datos_viga(c), "ramas": 3})
-    tres = disenar_vigas(con_tres, analizar(con_tres))[salon.eid]
-    comprobar("Con 3 ramas, cumple todo", not [x for x in tres.comprobaciones if x.cumple is False])
 
     # Viga simple a mano: 30 × 50, 6 m, articulada en los dos extremos, carga muerta uniforme
     s = Modelo()
@@ -1090,9 +1093,82 @@ def verificar_estribos_en_zonas():
         viejo, _vista = archivo.abrir(ruta)
         comprobar(f"Archivo versión {archivo.VERSION_FORMATO}: las zonas vuelven iguales; uno de la versión 11 abre con "
                   "estribos uniformes",
-                  guardado["version_formato"] == 11 and archivo.VERSION_FORMATO == 12
+                  guardado["version_formato"] == 11 and archivo.VERSION_FORMATO >= 12
                   and abierto.secciones[sid].concreto == c and abierto.secciones[otra].concreto.zona_extremo == 1.20
                   and not cc.tiene_zonas(viejo.secciones[sid].concreto))
+
+
+def verificar_deriva():
+    """La deriva de piso por sismo (modelo/deriva.py, ASCE 7-05 §12.8.6 y Tabla 12.12-1). A mano: una columna
+    de concreto en voladizo de 3 m, 40 × 40, con 50 kN laterales en un caso E: δxe = P·L³/(3·E·0.70·Ig) (el
+    análisis agrietado, §12.7.3(a)), Δ = Cd·δxe/Ie y Δa/ρ. El marco del ejemplo (Cd 5.5, Ie 1.25, 0.015·hsx,
+    ρ 1.3): los dos pisos de abajo no cumplen. Los datos en el archivo (versión 13) y sus validaciones."""
+    import json
+    import tempfile
+    from pathlib import Path
+    from calculo.concreto import PSI
+    from modelo import archivo
+    from modelo import concreto as cc
+    from modelo.deriva import derivas
+    from modelo.ejes import desde_nodos
+    print("\n===== DERIVA DE PISO POR SISMO (ASCE 7-05 §12.8.6) =====")
+    s = Modelo()
+    mat = cc.crear_material(s, "", fc=4000 * PSI, gamma=0.0)
+    sec = cc.crear_seccion(s, mat, 0.40, 0.40, 0.06, 6, 3, 3)
+    n1, n2 = s.agregar_nodo(0, 0, 0), s.agregar_nodo(0, 0, 3)
+    s.restringir(n1)
+    s.agregar_elemento(n1, n2, mat, sec)
+    e = s.agregar_caso("Sismo X", "E")
+    s.cargar(n2, fx=50.0, caso=e)
+    s.poner_sismo(0.6, 1.3, r=5, cd=5.5, importancia=1.25, coef_deriva=0.015)
+    s.ejes = desde_nodos(s)
+    filas = derivas(s, analizar(s))
+    ig = 0.40 ** 4 / 12
+    dxe = 50.0 * 3 ** 3 / (3 * s.materiales[mat].e * 0.70 * ig)
+    d = filas[0] if len(filas) == 1 else None
+    comprobar(f"Voladizo: δxe = PL³/(3E·0.70Ig) = {dxe * 1000:.3f} mm (programa {d.delta_xe * 1000 if d else 0:.3f}); "
+              f"Δ = 5.5·δxe/1.25 = {5.5 * dxe / 1.25 * 1000:.3f} mm; Δa/ρ = 0.015·3000/1.3 = "
+              f"{0.015 * 3 / 1.3 * 1000:.2f} mm; solo en X",
+              d is not None and d.direccion == "X" and abs(d.delta_xe / dxe - 1) < 1e-9
+              and abs(d.deriva - 5.5 * dxe / 1.25) < 1e-12 and abs(d.limite - 0.015 * 3 / 1.3) < 1e-12
+              and d.cumple == (d.deriva <= d.limite))
+
+    m, _vista = archivo.abrir(Path(__file__).resolve().parent.parent / "ejemplos" / "marco viguetas.json")
+    res = analizar(m)
+    filas = derivas(m, res)
+    valores = [round(f.deriva * 1000, 1) for f in filas]
+    comprobar(f"Marco (Cd {m.cd:g}, Ie {m.importancia:g}, R {m.r_sismo:g}, {m.coef_deriva:g}·hsx, ρ {m.rho:g}): Δ = "
+              f"{valores} mm contra {filas[0].limite * 1000:.1f} mm; con las columnas de 70 × 70 cumplen todos (con 50 × 50 "
+              f"eran 58.4, 53.1, 34.6 y 10.1)",
+              (m.cd, m.importancia, m.r_sismo, m.coef_deriva) == (5.5, 1.25, 5.0, 0.015)
+              and valores == [37.9, 34.1, 23.3, 10.3] and all(f.cumple for f in filas)
+              and all(f.direccion == "Y" for f in filas))
+    e = next(c for c, caso in m.casos.items() if caso.tipo == "E")
+    con_ig = max(abs(res[e].deformacion.U[6 * i + 1]) for i, nid in enumerate(m.nodos) if abs(m.nodos[nid].z - 3.5) < 1e-6)
+    comprobar(f"Usa el análisis agrietado: δxe del piso 000 = {filas[0].delta_xe * 1000:.2f} mm (con Ig sería "
+              f"{con_ig * 1000:.2f})", abs(filas[0].delta_xe - con_ig) > 1e-3)
+
+    with tempfile.TemporaryDirectory() as carpeta:
+        ruta = Path(carpeta) / "deriva.json"
+        archivo.guardar(m, ruta)
+        abierto, _vista = archivo.abrir(ruta)
+        guardado = json.loads(ruta.read_text(encoding="utf-8"))
+        for clave in ("r", "cd", "importancia", "coef_deriva"):
+            del guardado["sismo"][clave]
+        guardado["version_formato"] = 12
+        ruta.write_text(json.dumps(guardado), encoding="utf-8")
+        viejo, _vista = archivo.abrir(ruta)
+    comprobar("Archivo versión 13: R, Cd, Ie y Δa vuelven iguales; uno de la 12 abre con R 8, Cd 5.5, Ie 1 y 0.020",
+              (abierto.r_sismo, abierto.cd, abierto.importancia, abierto.coef_deriva) == (5.0, 5.5, 1.25, 0.015)
+              and (viejo.r_sismo, viejo.cd, viejo.importancia, viejo.coef_deriva) == (8.0, 5.5, 1.0, 0.020))
+    rechazos = 0
+    for datos in ({"cd": 0}, {"importancia": -1}, {"r": float("nan")}, {"coef_deriva": 0.012}):
+        try:
+            Modelo().poner_sismo(0.5, 1.3, **datos)
+        except ValueError:
+            rechazos += 1
+    comprobar("poner_sismo rechaza Cd = 0, Ie < 0, R no numérico y un Δa/hsx que no está en la Tabla 12.12-1",
+              rechazos == 4)
 
 
 def verificar_losa_viguetas():
@@ -2068,6 +2144,7 @@ if __name__ == "__main__":
     verificar_viga_rectangular()
     verificar_diseno_viga()
     verificar_estribos_en_zonas()
+    verificar_deriva()
     verificar_losa_viguetas()
     verificar_reparto_parcial()
     verificar_carga_trapezoidal()

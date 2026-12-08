@@ -1,6 +1,6 @@
 {
   "programa": "Análisis estructural 3D",
-  "version_formato": 11,
+  "version_formato": 13,
   "unidades": {
     "fuerza": "kN",
     "longitud": "m"
@@ -224,20 +224,20 @@
   },
   "secciones": {
     "1": {
-      "nombre": "Concreto 50x50 Nx4 Ny4 #10",
-      "a": 0.25,
-      "iy": 0.005208333333333333,
-      "iz": 0.005208333333333333,
-      "j": 0.008802083333333334,
+      "nombre": "Concreto 70x70 Nx5 Ny5 #8",
+      "a": 0.48999999999999994,
+      "iy": 0.020008333333333326,
+      "iz": 0.020008333333333326,
+      "j": 0.03381408333333332,
       "concreto": {
         "forma": "rectangular",
         "fc": 27579.029172673443,
-        "d": 0.06692899999999999,
-        "barra": 10,
-        "b": 0.5,
-        "h": 0.5,
-        "nx": 4,
-        "ny": 4,
+        "d": 0.0635,
+        "barra": 8,
+        "b": 0.7,
+        "h": 0.7,
+        "nx": 5,
+        "ny": 5,
         "D": 0.0,
         "nbarras": 0,
         "fy": 413685.4375901016,
@@ -252,7 +252,9 @@
         "acero_estribo": 2,
         "fyt": 413685.4375901016,
         "ramas": 2,
-        "n_corridas": null
+        "n_corridas": null,
+        "s_centro": 0.0,
+        "zona_extremo": 0.0
       },
       "material": 1
     },
@@ -285,12 +287,14 @@
         "acero_estribo": 2,
         "fyt": 413685.4375901016,
         "ramas": 2,
-        "n_corridas": 6
+        "n_corridas": 6,
+        "s_centro": 0.0,
+        "zona_extremo": 0.0
       },
       "material": 1
     },
     "3": {
-      "nombre": "Viga 40x70 5#8 sup 8#8 (6 corridas) E#4@11",
+      "nombre": "Viga 40x70 5#8 sup 8#8 (6 corridas) E#4@11 3 ramas",
       "a": 0.27999999999999997,
       "iy": 0.01143333333333333,
       "iz": 0.0037333333333333337,
@@ -317,8 +321,10 @@
         "acero": 2,
         "acero_estribo": 2,
         "fyt": 413685.4375901016,
-        "ramas": 2,
-        "n_corridas": 6
+        "ramas": 3,
+        "n_corridas": 6,
+        "s_centro": 0.0,
+        "zona_extremo": 0.0
       },
       "material": 1
     },
@@ -351,7 +357,9 @@
         "acero_estribo": 2,
         "fyt": 413685.4375901016,
         "ramas": 2,
-        "n_corridas": null
+        "n_corridas": null,
+        "s_centro": 0.0,
+        "zona_extremo": 0.0
       },
       "material": 1
     }
@@ -778,7 +786,11 @@
   "sismo": {
     "sds": 0.6022848000000001,
     "rho": 1.3,
-    "portico_especial": true
+    "portico_especial": true,
+    "r": 5.0,
+    "cd": 5.5,
+    "importancia": 1.25,
+    "coef_deriva": 0.015
   },
   "vigas": {
     "fragiles": true

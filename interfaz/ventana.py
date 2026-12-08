@@ -78,6 +78,7 @@ from interfaz.vista3d.rejilla import (Candidato, candidato, ejes_por_defecto, ge
                                       texto_coordenadas)
 from interfaz.paneles.propiedades import Propiedades
 from interfaz.vista3d.seleccion import elemento_en, en_rectangulo
+from interfaz.ventanas.derivas import VentanaDerivas
 from interfaz.ventanas.matriz import VentanaMatriz
 from interfaz.tema import aplicar_tema
 from modelo import Modelo, archivo
@@ -208,6 +209,7 @@ class Ventana(QMainWindow):
         capa.addWidget(self._filas)
         self.setCentralWidget(centro)
         self.ventana_matriz = VentanaMatriz(self)
+        self.ventana_derivas = VentanaDerivas(self)
 
         self._crear_paneles()
         self._crear_menus()
@@ -684,6 +686,8 @@ class Ventana(QMainWindow):
         elif tipo == "matriz":
             self.seleccionar(("barra", ident))
             self.ventana_matriz.mostrar(self.modelo, ident)
+        elif tipo == "derivas":
+            self.ventana_derivas.mostrar(self.modelo, self.resultados)
         elif tipo in ("seccion", "material"):
             self.seleccionar(None)
             self._marcar_uso(item)
@@ -1490,6 +1494,7 @@ class Ventana(QMainWindow):
                 self._actualizar_modo()            # ▶ vuelve a quedar sin marcar
                 return
             self._combinados = {}
+            self._refrescar_derivas()
         if not self.modo_resultados:
             # Los resultados se leen mejor sobre las barras como líneas: la sección real se apaga
             # sola (se puede volver a prender a mano) y al volver a Editar queda como estaba
@@ -3002,8 +3007,14 @@ class Ventana(QMainWindow):
         self.modelo_actualizado.emit()
         if self.ventana_matriz.isVisible():
             self.ventana_matriz.refrescar(self.modelo)
+        self._refrescar_derivas()
         for ventana in self.diagramas:
             ventana.refrescar()
+
+    def _refrescar_derivas(self):
+        """La tabla de derivas, si está abierta, con el análisis y los datos del sismo de ahora."""
+        if self.ventana_derivas.isVisible():
+            self.ventana_derivas.refrescar(self.modelo, self.resultados)
 
     # ---------- Mouse ----------
     def _actualizar_puntero(self):
@@ -3357,6 +3368,7 @@ class Ventana(QMainWindow):
             herramienta.reiniciar()
         self.seleccion = self.resaltado = self._en_propiedades = None
         self.ventana_matriz.close()
+        self.ventana_derivas.close()
         for ventana in list(self.diagramas):
             ventana.close()
         self._actualizar_modo()
@@ -3425,6 +3437,7 @@ class Ventana(QMainWindow):
         for ventana in list(self.diagramas):
             ventana.close()
         self.ventana_matriz.close()
+        self.ventana_derivas.close()
         self.propiedades.interaccion.cerrar()      # la vista 3D de la pestaña Interacción, si se creó
         for vista in [v for v in self._ranuras if v is not None]:   # el giro se detiene, el cubo se apaga
             vista.cerrar()                                             # y se libera el 3D

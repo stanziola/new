@@ -10,7 +10,8 @@
   sus casos de viva. Clic en una losa o un paño los selecciona (con la pestaña Comprobaciones); doble
   clic en una franja la abre (lista Sistema); clic derecho: Nuevo caso de viva… en una franja y
   Eliminar en un caso de viva propio, un paño o una losa.
-- Pestaña Tablas: la matriz de rigidez global de cada elemento y los diagramas de interacción de
+- Pestaña Tablas: las derivas de piso por sismo (Sismo → Derivas de piso, ventanas/derivas.py), la matriz
+  de rigidez global de cada elemento y los diagramas de interacción de
   las secciones de concreto (agrupados por sección: todas las columnas con la misma sección tienen
   el mismo diagrama).
 Arriba quedan solo los grupos principales, cerrados: se abren con el "+". Empiezan SIEMPRE cerrados
@@ -177,6 +178,8 @@ class Explorador(QDockWidget):
             if sec.concreto is not None and sec.concreto.forma not in ("T", "viga"):   # vigas: sin diagrama
                 self._hoja(diagramas, f"{textos.nombre(sec, modelo)} ({sec.concreto.forma})", ("seccion", sid),
                            "interaccion")
+        sismo = self._grupo(self.arbol_tablas, "Sismo", "sismo", "elevacion")
+        self._hoja(sismo, "Derivas de piso", ("derivas", None), "deformada")
 
     def _losas(self, modelo, resumenes):
         """El grupo Losas: cada losa con sus paños y sus franjas (y los casos de viva de cada una)."""

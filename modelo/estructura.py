@@ -146,6 +146,8 @@ class Combinacion:
 
 # Tipos de caso que se pueden crear por ahora: la letra de ASCE 7-05 §2.3.2 y su nombre
 TIPOS_CASO = {"D": "Muerta", "L": "Viva", "Lr": "Viva de techo", "W": "Viento", "E": "Sismo"}
+# Δa/hsx de la Tabla 12.12-1 de ASCE 7-05 (PDF p. 163): las filas que hay (según la estructura y la ocupación)
+COEFICIENTES_DERIVA = (0.025, 0.020, 0.015, 0.010, 0.007)
 NOMBRE_PESO_PROPIO = "Peso propio"
 NOMBRE_MUERTA_ADICIONAL = "Carga muerta adicional"
 NOMBRE_CARGA_VIVA = "Carga viva"
@@ -219,6 +221,9 @@ class Modelo:
         self.sds, self.rho = 0.5, 1.3
         # Pórticos especiales (SMF), lo usual en Panamá (CDS D): cuantía de columnas ≤ 6 % (ACI §18.7.4.1)
         self.portico_especial = True
+        # Sismo para la deriva (ASCE 7-05 §12.8.6 y Tabla 12.12-1): R, Cd e Ie de la Tabla 12.2-1 y la 11.5-1, y
+        # Δa/hsx. R es informativo hasta la etapa 7 (la fuerza sísmica la pone el usuario)
+        self.r_sismo, self.cd, self.importancia, self.coef_deriva = 8.0, 5.5, 1.0, 0.020
         self.vigas_fragiles = True   # las vigas sostienen elementos que se dañan: Δ ≤ ℓn/480 (si no, ℓn/240)
         self.losas = {}        # id -> Losa (modelo/losas.py): losas de viguetas, con sus paños
         self.ejes = Ejes()     # ejes en X e Y y niveles (modelo/ejes.py), como los de ETABS
@@ -521,18 +526,37 @@ class Modelo:
             raise KeyError(f"La combinación {coid} no existe")
         del self.combinaciones[coid]
 
-    def poner_sismo(self, sds, rho, portico_especial=None):
+    def poner_sismo(self, sds, rho, portico_especial=None, r=None, cd=None, importancia=None, coef_deriva=None):
         """Datos del sismo para las combinaciones 5 y 7 (ASCE 7-05 §12.4.2.3): SDS y la redundancia ρ,
         que solo puede ser 1.0 o 1.3 (§12.3.4). portico_especial (None: no se cambia): si los pórticos
-        son especiales (cambia, por ejemplo, la cuantía máxima de las columnas, ACI 318-19 §18.7.4.1)."""
+        son especiales (cambia, por ejemplo, la cuantía máxima de las columnas, ACI 318-19 §18.7.4.1).
+        Para la deriva (None: no se cambian): r y cd (Tabla 12.2-1), importancia (Ie, Tabla 11.5-1) y
+        coef_deriva (Δa/hsx, uno de la Tabla 12.12-1)."""
         sds, rho = float(sds), float(rho)
         if not math.isfinite(sds) or sds < 0:
             raise ValueError("SDS debe ser 0 o positivo")
         if min(abs(rho - 1.0), abs(rho - 1.3)) > 1e-9:
             raise ValueError("ρ solo puede ser 1.0 o 1.3 (ASCE 7-05 §12.3.4)")
+        nuevos = {}
+        for nombre, valor in (("R", r), ("Cd", cd), ("Ie", importancia)):
+            if valor is not None:
+                valor = float(valor)
+                if not math.isfinite(valor) or valor <= 0:
+                    raise ValueError(f"{nombre} debe ser positivo")
+                nuevos[nombre] = valor
+        if coef_deriva is not None:
+            coef_deriva = float(coef_deriva)
+            if min(abs(coef_deriva - c) for c in COEFICIENTES_DERIVA) > 1e-9:
+                raise ValueError("Δa/hsx debe ser uno de la Tabla 12.12-1: "
+                                 + ", ".join(f"{c:g}" for c in COEFICIENTES_DERIVA))
         self.sds, self.rho = sds, rho
         if portico_especial is not None:
             self.portico_especial = bool(portico_especial)
+        self.r_sismo = nuevos.get("R", self.r_sismo)
+        self.cd = nuevos.get("Cd", self.cd)
+        self.importancia = nuevos.get("Ie", self.importancia)
+        if coef_deriva is not None:
+            self.coef_deriva = coef_deriva
 
     # ---------- LOSAS ----------
     def agregar_losa(self, nombre, seccion, n_viguetas=1):

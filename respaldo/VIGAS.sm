@@ -4,7 +4,7 @@
   <settings ppi="96">
     <identity>
       <id>db0ed407-89e6-43a8-ba18-5979fd61a1da</id>
-      <revision>149</revision>
+      <revision>153</revision>
     </identity>
     <calculation>
       <precision>4</precision>
@@ -224,7 +224,7 @@
       </region>
     </region>
     <region top="468" color="#000000">
-      <area collapsed="false">
+      <area collapsed="true">
         <title lang="spa">
           <content>
             <p>Datos</p>
@@ -2263,7 +2263,7 @@
               <e type="operator" args="2">*</e>
             </contract>
             <result action="numeric">
-              <e type="operand">49.0698</e>
+              <e type="operand">46.5246</e>
             </result>
           </math>
         </region>
@@ -2272,7 +2272,7 @@
         </region>
       </region>
       <region top="5121" color="#000000">
-        <area collapsed="false">
+        <area collapsed="true">
           <title lang="spa">
             <content>
               <p>Acero negativo</p>
@@ -2575,7 +2575,7 @@
               <e type="operator" args="2">*</e>
             </contract>
             <result action="numeric">
-              <e type="operand">75.6864</e>
+              <e type="operand">71.2068</e>
             </result>
           </math>
         </region>
@@ -2584,7 +2584,7 @@
         </region>
       </region>
       <region top="5922" color="#000000">
-        <area collapsed="false">
+        <area collapsed="true">
           <title lang="spa">
             <content>
               <p>Estribos</p>
@@ -2639,7 +2639,7 @@
               <e type="operand" style="unit">kN</e>
             </contract>
             <result action="numeric">
-              <e type="operand">535.56</e>
+              <e type="operand">507.08</e>
             </result>
           </math>
         </region>
@@ -2699,7 +2699,7 @@
               <e type="operand" style="unit">kN</e>
             </contract>
             <result action="numeric">
-              <e type="operand">496.4673</e>
+              <e type="operand">458.4939</e>
             </result>
           </math>
         </region>
@@ -2728,7 +2728,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6273" width="231" height="51" color="#000000" fontSize="10">
+        <region left="0" top="6273" width="239" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">s.req</e>
@@ -2745,11 +2745,11 @@
               <e type="operand" style="unit">cm</e>
             </contract>
             <result action="numeric">
-              <e type="operand">13.169</e>
+              <e type="operand">14.2597</e>
             </result>
           </math>
         </region>
-        <region left="0" top="6336" width="436" height="137" color="#000000" fontSize="10">
+        <region left="0" top="6336" width="444" height="137" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2802,7 +2802,7 @@
               <e type="operand" style="unit">cm</e>
             </contract>
             <result action="numeric">
-              <e type="operand">13.169</e>
+              <e type="operand">14.2597</e>
             </result>
           </math>
         </region>
@@ -2926,7 +2926,7 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">0.1103</e>
+              <e type="operand">0.1169</e>
               <e type="operand" style="unit">m</e>
               <e type="operator" args="2">*</e>
             </result>
@@ -3021,7 +3021,7 @@
         </region>
       </region>
       <region top="7137" color="#000000">
-        <area collapsed="false">
+        <area collapsed="true">
           <title lang="spa">
             <content>
               <p>Deflexion Positiva</p>
@@ -3182,7 +3182,7 @@
               <e type="operator" args="2">^</e>
             </contract>
             <result action="numeric">
-              <e type="operand">11886.5802</e>
+              <e type="operand">12049.6725</e>
             </result>
           </math>
         </region>
@@ -3277,7 +3277,24 @@
               <e type="operand" style="unit">mm</e>
             </contract>
             <result action="numeric">
-              <e type="operand">13.8909</e>
+              <e type="operand">10.6768</e>
+            </result>
+          </math>
+        </region>
+        <region left="351" top="7821" width="184" height="51" color="#000000" fontSize="10">
+          <math>
+            <input>
+              <e type="operand">I.g</e>
+              <e type="operand">I.e_pos</e>
+              <e type="operator" args="2">/</e>
+              <e type="operand">Δ.D_Ig</e>
+              <e type="operator" args="2">*</e>
+            </input>
+            <contract>
+              <e type="operand" style="unit">mm</e>
+            </contract>
+            <result action="numeric">
+              <e type="operand">8.5258</e>
             </result>
           </math>
         </region>
@@ -3290,7 +3307,7 @@
       </region>
     </region>
     <region top="7911" color="#000000">
-      <area collapsed="false">
+      <area collapsed="true">
         <title lang="spa">
           <content>
             <p>Verificaciones</p>

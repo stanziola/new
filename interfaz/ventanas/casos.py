@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (QCheckBox, QDialog, QHBoxLayout, QHeaderView, QLa
 from configuracion import colores
 from interfaz.paneles.comunes import CampoNumero, Lista
 from modelo import combinaciones as comb
-from modelo.estructura import TIPOS_CASO
+from modelo.estructura import COEFICIENTES_DERIVA, TIPOS_CASO
 
 ID = Qt.UserRole                      # el ID del caso o la combinación de cada fila (None = nueva)
 
@@ -263,6 +263,36 @@ class DialogoCombinaciones(_DialogoTabla):
         arriba.addStretch(1)
         self.diseno.insertLayout(0, arriba)
 
+        # Datos de la deriva (ASCE 7-05 §12.8.6 y §12.12): no cambian el análisis
+        self.r = CampoNumero(minimo=0.5, maximo=10.0, decimales=2)
+        self.r.poner(modelo.r_sismo)
+        self.r.setToolTip("R, coeficiente de modificación de respuesta (ASCE 7-05 Tabla 12.2-1).\n"
+                          "Informativo por ahora: la fuerza sísmica de los casos E la pone el usuario (etapa 7).")
+        self.cd = CampoNumero(minimo=0.5, maximo=10.0, decimales=2)
+        self.cd.poner(modelo.cd)
+        self.cd.setToolTip("Cd, factor de amplificación de la deflexión (ASCE 7-05 Tabla 12.2-1):\n"
+                           "δx = Cd·δxe/Ie (Ec. 12.8-15). Pórtico especial de concreto 5.5; intermedio 4.5.")
+        self.ie = CampoNumero(minimo=0.5, maximo=2.0, decimales=2)
+        self.ie.poner(modelo.importancia)
+        self.ie.setToolTip("Ie, factor de importancia (ASCE 7-05 Tabla 11.5-1): 1.0 en las ocupaciones I y II,\n"
+                           "1.25 en la III (escuelas) y 1.5 en la IV.")
+        self.coef = Lista()
+        for c in COEFICIENTES_DERIVA:
+            self.coef.addItem(f"{c:.3f}·hsx", c)
+        self.coef.setCurrentIndex(max(0, self.coef.findData(modelo.coef_deriva)))
+        self.coef.setToolTip("Δa, deriva admisible (ASCE 7-05 Tabla 12.12-1, «todas las demás»: 0.020 en las\n"
+                             "ocupaciones I y II, 0.015 en la III y 0.010 en la IV; 0.025 / 0.020 / 0.015 para 4 pisos\n"
+                             "o menos con tabiques diseñados para la deriva; 0.010 y 0.007 en muros de mampostería).\n"
+                             "Con ρ = 1.3 se compara con Δa/ρ (§12.12.1.1).")
+        deriva = QHBoxLayout()
+        for texto, w in (("R", self.r), ("Cd", self.cd), ("Ie", self.ie), ("Δa", self.coef)):
+            etiqueta = QLabel(texto)
+            etiqueta.setToolTip(w.toolTip())
+            deriva.addWidget(etiqueta)
+            deriva.addWidget(w)
+        deriva.addStretch(1)
+        self.diseno.insertLayout(1, deriva)
+
         self.tabla.setColumnCount(1 + len(self.tipos))
         self.tabla.setHorizontalHeaderLabels(["Nombre"] + self.tipos)
         cabecera = self.tabla.horizontalHeader()
@@ -314,7 +344,8 @@ class DialogoCombinaciones(_DialogoTabla):
         return "Las predeterminadas no se eliminan" if fila < len(self.claves) else None
 
     def _aplicar(self, modelo):
-        modelo.poner_sismo(self.sds.valor(), self.rho.currentData(), self.especial.isChecked())
+        modelo.poner_sismo(self.sds.valor(), self.rho.currentData(), self.especial.isChecked(), r=self.r.valor(),
+                           cd=self.cd.valor(), importancia=self.ie.valor(), coef_deriva=self.coef.currentData())
         for coid in self._borradas:
             modelo.eliminar_combinacion(coid)
         for fila in range(len(self.claves), self.tabla.rowCount()):
@@ -333,8 +364,10 @@ class DialogoCombinaciones(_DialogoTabla):
 
     @staticmethod
     def _igual(a, b):
-        return ((a.combinaciones, a.sds, a.rho, a.portico_especial)
-                == (b.combinaciones, b.sds, b.rho, b.portico_especial))
+        def datos(m):
+            return (m.combinaciones, m.sds, m.rho, m.portico_especial, m.r_sismo, m.cd, m.importancia,
+                    m.coef_deriva)
+        return datos(a) == datos(b)
 
     def _terminar(self, texto):
         self.ventana.modelo_cambiado(texto, invalida=False)  # superposición: no hay que reanalizar

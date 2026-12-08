@@ -48,6 +48,8 @@
 - Versión 12 (diciembre de 2026): los estribos de las vigas en zonas ("s_centro", la separación en el
   centro, y "zona_extremo", el largo de la zona de extremos desde cada cara; 0 = uniforme y 2h). Las
   vigas de los anteriores abren con estribos uniformes.
+- Versión 13 (diciembre de 2026): en "sismo", los datos de la deriva: "r", "cd", "importancia" (Ie) y
+  "coef_deriva" (Δa/hsx de la Tabla 12.12-1). Los anteriores abren con R 8, Cd 5.5, Ie 1.0 y 0.020.
 - E y G de los materiales de concreto (los que tienen f'c) se recalculan al abrir con f'c y γ
   (calculo/concreto.modulos): el E guardado no se usa. Así, los archivos guardados cuando E era
   57 000·√f'c pasan a la Ec. 19.2.2.1.a como los nuevos (decisión del usuario, noviembre de 2026).
@@ -66,8 +68,8 @@ from modelo.ejes import Ejes, desde_nodos
 from modelo.estructura import (NOMBRE_CARGA_VIVA, NOMBRE_MUERTA_ADICIONAL, NOMBRE_PESO_PROPIO, CargaBarra,
                                CargaNodal, Caso, Combinacion, Concreto, Elemento, Material, Modelo, Nodo, Seccion)
 
-VERSION_FORMATO = 12
-VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+VERSION_FORMATO = 13
+VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
 CONTADORES = {"nodo", "elem", "mat", "sec", "caso", "carga", "combo", "losa", "pano"}
 UNIDADES_INTERNAS = {"fuerza": "kN", "longitud": "m"}
 
@@ -88,7 +90,9 @@ def a_diccionario(modelo, vista=None):
                    for i, c in modelo.cargas.items()},
         "combinaciones": {str(i): {"nombre": co.nombre, "factores": dict(co.factores)}
                           for i, co in modelo.combinaciones.items()},
-        "sismo": {"sds": modelo.sds, "rho": modelo.rho, "portico_especial": modelo.portico_especial},
+        "sismo": {"sds": modelo.sds, "rho": modelo.rho, "portico_especial": modelo.portico_especial,
+                  "r": modelo.r_sismo, "cd": modelo.cd, "importancia": modelo.importancia,
+                  "coef_deriva": modelo.coef_deriva},
         "vigas": {"fragiles": modelo.vigas_fragiles},
         "losas": {str(i): {**{k: v for k, v in asdict(losa).items() if k != "panos"},
                            "panos": {str(p): asdict(pano) for p, pano in losa.panos.items()}}
@@ -250,7 +254,9 @@ def desde_diccionario(datos):
         if version >= 4:
             m.combinaciones = {int(i): Combinacion(d["nombre"], {str(t): float(f) for t, f in d["factores"].items()})
                                for i, d in datos["combinaciones"].items()}
-            m.poner_sismo(datos["sismo"]["sds"], datos["sismo"]["rho"], datos["sismo"].get("portico_especial", True))
+            s = datos["sismo"]
+            m.poner_sismo(s["sds"], s["rho"], s.get("portico_especial", True), r=s.get("r"), cd=s.get("cd"),
+                          importancia=s.get("importancia"), coef_deriva=s.get("coef_deriva"))
             m.vigas_fragiles = bool(datos.get("vigas", {}).get("fragiles", True))
         elif version == 3:
             m.combinaciones = {int(i): _combinacion_v3(m, d) for i, d in datos["combinaciones"].items()}

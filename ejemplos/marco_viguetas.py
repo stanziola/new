@@ -9,11 +9,19 @@ viguetas (el eje D de la planta, entre los claros de 7.55 y 7.43 m): salón de 7
 tributario 7.15/2 + 0.25 + 7.05/2 + 0.25 = 7.60 m (el de respaldo/VIGAS.sm). Vigas de 40 × 70 (la de
 respaldo/VIGAS.sm, 2026-12-03; antes 45 × 70, 50 × 65 y 40 × 60).
 
-Columnas (2026-12-06, a pedido del usuario: una sección para todas): 50 × 50 con 12 #10 (ρ = 3.92 %), la cuadrada
-más chica que cumple P–M con las 13 combinaciones (D/C máx 0.99, la del primer piso interior), con 1 % ≤ ρ ≤ 6 %
-(ACI 318-19 §18.7.4.1, PDF p. 308) y la separación libre de §25.2.3 (p. 469). Antes eran de 40 × 40 y no
-cumplían. Sin revisar columna fuerte–viga débil (§18.7.3.2: no cumple en los nudos interiores; 60 × 60 con 12 #10
-sí), la deriva (los dos pisos de abajo pasan de Δa/ρ), el cortante ni la esbeltez (etapa 4).
+Columnas (2026-12-07, pedido del usuario: "busca la mejor configuración y haz que cumpla", con barras #8 como
+máximo, una sección para todas y la base articulada que él decidió): **70 × 70 con 16 #8** (5 por cara, ρ = 1.65 %),
+la más chica que cumple a la vez:
+- la deriva con Cd = 5.5, Ie = 1.25 y Δa = 0.015·hsx/ρ = 40.4 mm (modelo/deriva.py): Δ/(Δa/ρ) máx 0.94, en el
+  primer piso; 65 × 65 da 1.008 y 60 × 60, 1.10;
+- P–M con las 13 combinaciones (D/C máx 0.53) y 1 % ≤ ρ ≤ 6 % (ACI 318-19 §18.7.4.1, PDF p. 308);
+- columna fuerte–viga débil (§18.7.3.2, p. 308) en los nudos con columna arriba y abajo, con la Pu de las
+  combinaciones con sismo que da el menor Mnc: ΣMnc ≥ 1.12·(6/5)ΣMnb (con 12 #8, 0.87: no);
+- la separación libre de §25.2.3 (p. 469: 11.8 cm ≥ 1.5 in) y hx ≤ 14 in (§18.7.5.2(e)); como Pu < 0.3·Ag·f'c,
+  no hace falta apoyar cada barra (§18.7.5.2(f), p. 310).
+Con la base empotrada bastaría 60 × 60 con 20 #8, pero la base es articulada (sin zapatas que tomen el momento).
+Antes: 50 × 50 con 20 #8 y con 12 #10 (cumplían P–M, pero no la deriva ni §18.7.3.2) y 40 × 40. Sin revisar el
+cortante, los aros ni la esbeltez (etapa 4).
 
 Apoyos (2026-12-02, antes empotrados): articulados en −100, sin modelar las zapatas. Dejan girar la base en el
 plano del marco. Como los tres están en una línea, el primero restringe también φy: si no, el marco se vuelca
@@ -72,6 +80,10 @@ CU = ((0.1, 1.7), (0.15, 1.6), (0.2, 1.5), (0.3, 1.4), (0.4, 1.4))         # Tab
 # SDS = 0.60 y SD1 = 0.67 la escuela queda en categoría D (Tablas 11.6-1 y 11.6-2) y ahí el ASCE 7-05 no permite
 # el pórtico intermedio; el modelo sigue como pórtico especial (decisión del usuario: solo cambia R)
 R, IE = 5.0, 1.25                        # escuela: ocupación III, Ie = 1.25 (Tabla 11.5-1)
+# Cd = 5.5 (decisión del usuario, 2026-12-07, para todo el proyecto): el del pórtico especial; la Tabla 12.2-1
+# da 4.5 para R = 5 (pórtico intermedio). Del lado seguro y coherente con el detallado de pórtico especial
+CD = 5.5
+COEF_DERIVA = 0.015                      # Tabla 12.12-1: ocupación III, "todas las demás" (Δa = 0.015·hsx)
 CT, X = 0.016, 0.9                       # Tabla 12.8-2, pórtico de concreto (hn en ft)
 TL = 10.0                                # REP 2021 §5.13
 TORSION = 1.15                           # el factor de la hoja (torsión accidental, simplificado)
@@ -132,14 +144,15 @@ def datos_sismo():
 def crear_marco():
     m = Modelo()
     concreto = cc.crear_material(m, "", fc=4000 * PSI, gamma=2.4 * 9.80665)
-    # Columnas de 50 × 50 con 12 #10 (Nx = Ny = 4); d = rec 1.5 in + aro #4 + #10/2 = 6.69 cm (Tabla 20.5.1.3.1)
-    columna = cc.crear_seccion(m, concreto, 0.50, 0.50, (1.5 + 0.5 + 1.27 / 2) * 0.0254, 10, 4, 4)
+    # Columnas de 70 × 70 con 16 #8 (Nx = Ny = 5); d = rec 1.5 in + aro #4 + #8/2 = 6.35 cm (Tabla 20.5.1.3.1)
+    columna = cc.crear_seccion(m, concreto, 0.70, 0.70, (1.5 + 0.5 + 1.0 / 2) * 0.0254, 8, 5, 5)
     # Las vigas de respaldo/VIGAS.sm: 40 × 70, rec 1.5 in, 5 #8 abajo, 8 #8 arriba en dos capas (6 corridas) y
-    # estribos #4 de 2 ramas, a 13 cm en el salón y a 11 cm en el pasillo
-    acero_viga = dict(b=0.40, h=0.70, n=5, barra=8, n_sup=8, barra_sup=8, rec=1.5 * 0.0254, estribo=4, ramas=2,
-                 n_corridas=6)
-    viga = {Y_EJES[0]: cc.crear_seccion_viga(m, concreto, **acero_viga, s_estribo=0.13),
-            Y_EJES[1]: cc.crear_seccion_viga(m, concreto, **acero_viga, s_estribo=0.11)}
+    # estribos #4, a 13 cm en el salón (2 ramas) y a 11 cm en el pasillo (3 ramas, 2026-12-07: con 2, la del piso
+    # 000 no cumple la distancia entre ramas a lo ancho de la Tabla 9.7.6.2.2)
+    acero_viga = dict(b=0.40, h=0.70, n=5, barra=8, n_sup=8, barra_sup=8, rec=1.5 * 0.0254, estribo=4,
+                      n_corridas=6)
+    viga = {Y_EJES[0]: cc.crear_seccion_viga(m, concreto, **acero_viga, ramas=2, s_estribo=0.13),
+            Y_EJES[1]: cc.crear_seccion_viga(m, concreto, **acero_viga, ramas=3, s_estribo=0.11)}
     # Viga sísmica: 40 × 60, 4 #8 arriba y 4 abajo, estribos #4 a 10 cm
     sismica = cc.crear_seccion_viga(m, concreto, b=0.40, h=0.60, n=4, barra=8, n_sup=4, barra_sup=8,
                                     rec=1.5 * 0.0254, estribo=4, s_estribo=0.10)
@@ -172,7 +185,7 @@ def crear_marco():
     datos = datos_sismo()
     for z, f in zip(COTAS[1:], datos["F marco"]):                       # completa, en el primer nodo (la del
         m.cargar(nodo[(Y_EJES[0], z)], fy=f, caso=sis)                  # techo, arriba de la columna)
-    m.poner_sismo(datos["SDS"], RHO, portico_especial=True)
+    m.poner_sismo(datos["SDS"], RHO, portico_especial=True, r=R, cd=CD, importancia=IE, coef_deriva=COEF_DERIVA)
 
     m.ejes = desde_nodos(m)
     m.ejes.x[0].nombre = "D"

@@ -108,6 +108,8 @@
 | **Todas las demás** | **0.020·hsx** | **0.015·hsx** | **0.010·hsx** |
 
 - **12.12.1.1:** en pórticos de momento con CDS D a F, **Δ ≤ Δa/ρ**.
+- **Para calcular δxe** (confirmado en el PDF, p. 155 y 159–160): con las fuerzas sísmicas de diseño de §12.8 (§12.8.6.1), el caso E solo y con **ρ = 1.0** (§12.3.4.1, item 2); se permite el T calculado sin el tope Cu·Ta (§12.8.6.2). Solo es para sismo: el viento tiene su propio criterio de servicio (etapa 8).
+- **Decisión del usuario (2026-12-07):** en el proyecto de la escuela, **R = 5, Cd = 5.5 e Ie = 1.25**. Se le avisó que la Tabla 12.2-1 da Cd = 4.5 para R = 5 (pórtico intermedio) y 5.5 para el especial (R = 8); lo dejó así: es del lado seguro y va con el detallado de pórtico especial.
 - **12.12.3:** separación entre edificios suficiente para el desplazamiento total δx.
 - **12.12.4:** compatibilidad de deformaciones en CDS D a F (ver ACI 18.14).
 
