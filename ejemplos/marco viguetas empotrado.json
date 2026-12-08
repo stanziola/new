@@ -1,0 +1,1191 @@
+{
+  "programa": "Análisis estructural 3D",
+  "version_formato": 13,
+  "unidades": {
+    "fuerza": "kN",
+    "longitud": "m"
+  },
+  "nodos": {
+    "1": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0,
+      "apoyo": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "2": {
+      "x": 0.0,
+      "y": 7.7,
+      "z": 0.0,
+      "apoyo": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "3": {
+      "x": 0.0,
+      "y": 10.7,
+      "z": 0.0,
+      "apoyo": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "4": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 3.5,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "5": {
+      "x": 0.0,
+      "y": 7.7,
+      "z": 3.5,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "6": {
+      "x": 0.0,
+      "y": 10.7,
+      "z": 3.5,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "7": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 7.0,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "8": {
+      "x": 0.0,
+      "y": 7.7,
+      "z": 7.0,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "9": {
+      "x": 0.0,
+      "y": 10.7,
+      "z": 7.0,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "10": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 10.5,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "11": {
+      "x": 0.0,
+      "y": 7.7,
+      "z": 10.5,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "12": {
+      "x": 0.0,
+      "y": 10.7,
+      "z": 10.5,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "13": {
+      "x": 0.0,
+      "y": -1.1,
+      "z": 13.769719626168225,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "14": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 14.0,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "15": {
+      "x": 0.0,
+      "y": 5.35,
+      "z": 15.120000000000001,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "16": {
+      "x": 0.0,
+      "y": 7.7,
+      "z": 14.62803738317757,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "17": {
+      "x": 0.0,
+      "y": 10.7,
+      "z": 14.0,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    },
+    "18": {
+      "x": 0.0,
+      "y": 11.799999999999999,
+      "z": 13.769719626168225,
+      "apoyo": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ]
+    }
+  },
+  "materiales": {
+    "1": {
+      "nombre": "Concreto f'c 27.6 MPa",
+      "e": 26390553.696026973,
+      "g": 10996064.04001124,
+      "fc": 27579.029172673443,
+      "gamma": 23.53596,
+      "fy": null,
+      "norma": ""
+    },
+    "2": {
+      "nombre": "Acero Grado 60",
+      "e": 199947961.50188246,
+      "g": 76903062.11610864,
+      "fc": null,
+      "gamma": 0.0,
+      "fy": 413685.4375901016,
+      "norma": "A615"
+    }
+  },
+  "secciones": {
+    "1": {
+      "nombre": "Concreto 70x70 Nx5 Ny5 #8",
+      "a": 0.48999999999999994,
+      "iy": 0.020008333333333326,
+      "iz": 0.020008333333333326,
+      "j": 0.03381408333333332,
+      "concreto": {
+        "forma": "rectangular",
+        "fc": 27579.029172673443,
+        "d": 0.0635,
+        "barra": 8,
+        "b": 0.7,
+        "h": 0.7,
+        "nx": 5,
+        "ny": 5,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 0,
+        "n_sup": 0,
+        "recubrimiento": 0.0,
+        "estribo": 0,
+        "s_estribo": 0.0,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 2,
+        "n_corridas": null,
+        "s_centro": 0.0,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "2": {
+      "nombre": "Viga 35x40 2#6 sup 3#5 E#3@8/17",
+      "a": 0.13999999999999999,
+      "iy": 0.0018666666666666669,
+      "iz": 0.0014291666666666663,
+      "j": 0.002719290960947672,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.05714999999999999,
+        "barra": 6,
+        "b": 0.35,
+        "h": 0.4,
+        "nx": 2,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 5,
+        "n_sup": 3,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.08,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 2,
+        "n_corridas": null,
+        "s_centro": 0.17,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "3": {
+      "nombre": "Viga 35x35 3#4 sup 3#5 (2 corridas) E#3@7/14",
+      "a": 0.12249999999999998,
+      "iy": 0.0012505208333333329,
+      "iz": 0.0012505208333333329,
+      "j": 0.0021133802083333326,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.053974999999999995,
+        "barra": 4,
+        "b": 0.35,
+        "h": 0.35,
+        "nx": 3,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 5,
+        "n_sup": 3,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.07,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 2,
+        "n_corridas": 2,
+        "s_centro": 0.14,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "4": {
+      "nombre": "Viga 30x75 5#6 sup 10#6 (3 corridas) E#3@11/27 3 ramas",
+      "a": 0.22499999999999998,
+      "iy": 0.010546874999999999,
+      "iz": 0.0016874999999999998,
+      "j": 0.005052628799999999,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.05714999999999999,
+        "barra": 6,
+        "b": 0.3,
+        "h": 0.75,
+        "nx": 5,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 6,
+        "n_sup": 10,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.11,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 3,
+        "n_corridas": 3,
+        "s_centro": 0.27,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "5": {
+      "nombre": "Viga 30x65 10#5 sup 10#6 (3 corridas) E#3@9 3 ramas",
+      "a": 0.195,
+      "iy": 0.006865625,
+      "iz": 0.0014625,
+      "j": 0.00415543212772662,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.055562499999999994,
+        "barra": 5,
+        "b": 0.3,
+        "h": 0.65,
+        "nx": 10,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 6,
+        "n_sup": 10,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.09,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 3,
+        "n_corridas": 3,
+        "s_centro": 0.0,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "6": {
+      "nombre": "Viga 60x75 6#6 sup 7#8 (3 corridas) E#3@11/34 4 ramas",
+      "a": 0.44999999999999996,
+      "iy": 0.021093749999999998,
+      "iz": 0.013499999999999998,
+      "j": 0.027712972799999996,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.05714999999999999,
+        "barra": 6,
+        "b": 0.6,
+        "h": 0.75,
+        "nx": 6,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 8,
+        "n_sup": 7,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.11,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 4,
+        "n_corridas": 3,
+        "s_centro": 0.34,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "7": {
+      "nombre": "Viga 60x60 5#7 sup 7#8 (3 corridas) E#3@13 4 ramas",
+      "a": 0.36,
+      "iy": 0.010799999999999997,
+      "iz": 0.010799999999999997,
+      "j": 0.018251999999999997,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.05873749999999999,
+        "barra": 7,
+        "b": 0.6,
+        "h": 0.6,
+        "nx": 5,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 8,
+        "n_sup": 7,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.13,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 4,
+        "n_corridas": 3,
+        "s_centro": 0.0,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "8": {
+      "nombre": "Viga 30x70 6#6 sup 10#6 (3 corridas) E#3@11/25 3 ramas",
+      "a": 0.21,
+      "iy": 0.008574999999999998,
+      "iz": 0.0015749999999999998,
+      "j": 0.004603782069970844,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.05714999999999999,
+        "barra": 6,
+        "b": 0.3,
+        "h": 0.7,
+        "nx": 6,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 6,
+        "n_sup": 10,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.11,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 3,
+        "n_corridas": 3,
+        "s_centro": 0.25,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "9": {
+      "nombre": "Viga 30x60 5#6 sup 10#6 (3 corridas) E#3@11 3 ramas",
+      "a": 0.18,
+      "iy": 0.0053999999999999986,
+      "iz": 0.0013499999999999996,
+      "j": 0.003707859374999999,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.05714999999999999,
+        "barra": 6,
+        "b": 0.3,
+        "h": 0.6,
+        "nx": 5,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 6,
+        "n_sup": 10,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.11,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 3,
+        "n_corridas": 3,
+        "s_centro": 0.0,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    },
+    "10": {
+      "nombre": "Viga 25x55 2#6 sup 2#6 E#3@11/24",
+      "a": 0.1375,
+      "iy": 0.0034661458333333345,
+      "iz": 0.0007161458333333334,
+      "j": 0.0020471889816411674,
+      "concreto": {
+        "forma": "viga",
+        "fc": 27579.029172673443,
+        "d": 0.05714999999999999,
+        "barra": 6,
+        "b": 0.25,
+        "h": 0.55,
+        "nx": 2,
+        "ny": 1,
+        "D": 0.0,
+        "nbarras": 0,
+        "fy": 413685.4375901016,
+        "bf": 0.0,
+        "hf": 0.0,
+        "barra_sup": 6,
+        "n_sup": 2,
+        "recubrimiento": 0.038099999999999995,
+        "estribo": 3,
+        "s_estribo": 0.11,
+        "acero": 2,
+        "acero_estribo": 2,
+        "fyt": 413685.4375901016,
+        "ramas": 2,
+        "n_corridas": null,
+        "s_centro": 0.24,
+        "zona_extremo": 0.0
+      },
+      "material": 1
+    }
+  },
+  "elementos": {
+    "1": {
+      "ni": 1,
+      "nj": 4,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "2": {
+      "ni": 4,
+      "nj": 7,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "3": {
+      "ni": 7,
+      "nj": 10,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "4": {
+      "ni": 10,
+      "nj": 14,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "5": {
+      "ni": 2,
+      "nj": 5,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "6": {
+      "ni": 5,
+      "nj": 8,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "7": {
+      "ni": 8,
+      "nj": 11,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "8": {
+      "ni": 11,
+      "nj": 16,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "9": {
+      "ni": 3,
+      "nj": 6,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "10": {
+      "ni": 6,
+      "nj": 9,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "11": {
+      "ni": 9,
+      "nj": 12,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "12": {
+      "ni": 12,
+      "nj": 17,
+      "material": 1,
+      "seccion": 1,
+      "alfa": 0.0
+    },
+    "13": {
+      "ni": 1,
+      "nj": 2,
+      "material": 1,
+      "seccion": 2,
+      "alfa": 0.0
+    },
+    "14": {
+      "ni": 2,
+      "nj": 3,
+      "material": 1,
+      "seccion": 3,
+      "alfa": 0.0
+    },
+    "15": {
+      "ni": 4,
+      "nj": 5,
+      "material": 1,
+      "seccion": 4,
+      "alfa": 0.0
+    },
+    "16": {
+      "ni": 5,
+      "nj": 6,
+      "material": 1,
+      "seccion": 5,
+      "alfa": 0.0
+    },
+    "17": {
+      "ni": 7,
+      "nj": 8,
+      "material": 1,
+      "seccion": 6,
+      "alfa": 0.0
+    },
+    "18": {
+      "ni": 8,
+      "nj": 9,
+      "material": 1,
+      "seccion": 7,
+      "alfa": 0.0
+    },
+    "19": {
+      "ni": 10,
+      "nj": 11,
+      "material": 1,
+      "seccion": 8,
+      "alfa": 0.0
+    },
+    "20": {
+      "ni": 11,
+      "nj": 12,
+      "material": 1,
+      "seccion": 9,
+      "alfa": 0.0
+    },
+    "21": {
+      "ni": 13,
+      "nj": 14,
+      "material": 1,
+      "seccion": 10,
+      "alfa": 0.0
+    },
+    "22": {
+      "ni": 14,
+      "nj": 15,
+      "material": 1,
+      "seccion": 10,
+      "alfa": 0.0
+    },
+    "23": {
+      "ni": 16,
+      "nj": 15,
+      "material": 1,
+      "seccion": 10,
+      "alfa": 0.0
+    },
+    "24": {
+      "ni": 17,
+      "nj": 16,
+      "material": 1,
+      "seccion": 10,
+      "alfa": 0.0
+    },
+    "25": {
+      "ni": 18,
+      "nj": 17,
+      "material": 1,
+      "seccion": 10,
+      "alfa": 0.0
+    }
+  },
+  "casos": {
+    "2": {
+      "nombre": "Peso propio",
+      "tipo": "D",
+      "peso_propio": 1.0,
+      "viva_losas": false
+    },
+    "1": {
+      "nombre": "Carga muerta adicional",
+      "tipo": "D",
+      "peso_propio": 0.0,
+      "viva_losas": false
+    },
+    "3": {
+      "nombre": "Carga viva",
+      "tipo": "L",
+      "peso_propio": 0.0,
+      "viva_losas": true
+    },
+    "4": {
+      "nombre": "Viva de techo",
+      "tipo": "Lr",
+      "peso_propio": 0.0,
+      "viva_losas": false
+    },
+    "5": {
+      "nombre": "Sismo en Y",
+      "tipo": "E",
+      "peso_propio": 0.0,
+      "viva_losas": false
+    }
+  },
+  "cargas": {
+    "1": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 15,
+      "tipo": "uniforme",
+      "valor": -72.019024769188,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "2": {
+      "clase": "barra",
+      "caso": 3,
+      "barra": 15,
+      "tipo": "uniforme",
+      "valor": -14.555598730022096,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "3": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 16,
+      "tipo": "uniforme",
+      "valor": -72.019024769188,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "4": {
+      "clase": "barra",
+      "caso": 3,
+      "barra": 16,
+      "tipo": "uniforme",
+      "valor": -36.388996825055244,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "5": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 17,
+      "tipo": "uniforme",
+      "valor": -72.019024769188,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "6": {
+      "clase": "barra",
+      "caso": 3,
+      "barra": 17,
+      "tipo": "uniforme",
+      "valor": -14.555598730022096,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "7": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 18,
+      "tipo": "uniforme",
+      "valor": -72.019024769188,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "8": {
+      "clase": "barra",
+      "caso": 3,
+      "barra": 18,
+      "tipo": "uniforme",
+      "valor": -29.111197460044192,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "9": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 19,
+      "tipo": "uniforme",
+      "valor": -72.019024769188,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "10": {
+      "clase": "barra",
+      "caso": 3,
+      "barra": 19,
+      "tipo": "uniforme",
+      "valor": -14.555598730022096,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "11": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 20,
+      "tipo": "uniforme",
+      "valor": -72.019024769188,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "12": {
+      "clase": "barra",
+      "caso": 3,
+      "barra": 20,
+      "tipo": "uniforme",
+      "valor": -29.111197460044192,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "13": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 21,
+      "tipo": "uniforme",
+      "valor": -2.6599999999999997,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "14": {
+      "clase": "barra",
+      "caso": 4,
+      "barra": 21,
+      "tipo": "uniforme",
+      "valor": -7.123379695360186,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "15": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 22,
+      "tipo": "uniforme",
+      "valor": -2.6599999999999997,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "16": {
+      "clase": "barra",
+      "caso": 4,
+      "barra": 22,
+      "tipo": "uniforme",
+      "valor": -7.123379695360186,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "17": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 23,
+      "tipo": "uniforme",
+      "valor": -2.6599999999999997,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "18": {
+      "clase": "barra",
+      "caso": 4,
+      "barra": 23,
+      "tipo": "uniforme",
+      "valor": -7.123379695360186,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "19": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 24,
+      "tipo": "uniforme",
+      "valor": -2.6599999999999997,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "20": {
+      "clase": "barra",
+      "caso": 4,
+      "barra": 24,
+      "tipo": "uniforme",
+      "valor": -7.123379695360186,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "21": {
+      "clase": "barra",
+      "caso": 1,
+      "barra": 25,
+      "tipo": "uniforme",
+      "valor": -2.6599999999999997,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "22": {
+      "clase": "barra",
+      "caso": 4,
+      "barra": 25,
+      "tipo": "uniforme",
+      "valor": -7.123379695360186,
+      "direccion": "Z",
+      "a": 0.0,
+      "valor2": 0.0,
+      "b": 0.0
+    },
+    "23": {
+      "clase": "nodal",
+      "caso": 5,
+      "nodo": 4,
+      "fuerzas": [
+        0.0,
+        69.76841024303114,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "24": {
+      "clase": "nodal",
+      "caso": 5,
+      "nodo": 7,
+      "fuerzas": [
+        0.0,
+        160.70936045362,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "25": {
+      "clase": "nodal",
+      "caso": 5,
+      "nodo": 10,
+      "fuerzas": [
+        0.0,
+        240.3428626945346,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "26": {
+      "clase": "nodal",
+      "caso": 5,
+      "nodo": 14,
+      "fuerzas": [
+        0.0,
+        54.341629962294625,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "combinaciones": {},
+  "sismo": {
+    "sds": 0.6022848000000001,
+    "rho": 1.3,
+    "portico_especial": true,
+    "r": 5.0,
+    "cd": 5.5,
+    "importancia": 1.25,
+    "coef_deriva": 0.015
+  },
+  "vigas": {
+    "fragiles": true
+  },
+  "losas": {},
+  "ejes": {
+    "x": [
+      [
+        "D",
+        0.0
+      ]
+    ],
+    "y": [
+      [
+        "1",
+        0.0
+      ],
+      [
+        "2",
+        7.7
+      ],
+      [
+        "3",
+        10.7
+      ]
+    ],
+    "niveles": [
+      [
+        "N.P.A. -100",
+        0.0
+      ],
+      [
+        "N.P.A. 000",
+        3.5
+      ],
+      [
+        "N.P.A. 100",
+        7.0
+      ],
+      [
+        "N.P.A. 200",
+        10.5
+      ],
+      [
+        "Techo",
+        14.0
+      ]
+    ]
+  },
+  "siguiente_id": {
+    "nodo": 19,
+    "elem": 26,
+    "mat": 3,
+    "sec": 11,
+    "caso": 6,
+    "carga": 27,
+    "combo": 1,
+    "losa": 1,
+    "pano": 1
+  },
+  "vista": {}
+}

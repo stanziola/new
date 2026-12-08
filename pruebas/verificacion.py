@@ -867,11 +867,10 @@ def verificar_viga_rectangular():
 
 
 def verificar_diseno_viga():
-    """El diseño de las vigas (modelo/diseno_viga.py) en el marco de ejemplo: sus capacidades contra
-    respaldo/VIGAS.sm (φMn± y λΔ no dependen de las columnas) y sus demandas, las de la hoja (pasadas el
-    2026-12-06, con las columnas de 50 × 50; su deflexión sale de la barra 19, que la manda por poco); una viga simple
-    a mano (Mu = 1.4wL²/8, Vu = 1.4wL/2 y Δ = 5wL⁴/384EcIe); y el D/C de las columnas (relacion_pm): todas
-    cumplen, coherente con el aviso de puntos fuera."""
+    """El diseño de las vigas (modelo/diseno_viga.py): en el marco de ejemplo, sus caras, demandas y deflexión, y que
+    todas cumplen; la viga de respaldo/VIGAS.sm suelta (40 × 70: φMn± y λΔ dependen solo de la sección) y la
+    distancia entre ramas a lo ancho; una viga simple a mano (Mu = 1.4wL²/8, Vu = 1.4wL/2 y Δ = 5wL⁴/384EcIe); y el
+    D/C de las columnas (relacion_pm): todas cumplen, coherente con el aviso de puntos fuera."""
     import math
     from pathlib import Path
     from calculo.concreto import PSI
@@ -880,7 +879,7 @@ def verificar_diseno_viga():
     from modelo import concreto as cc
     from modelo import interaccion as mi
     from modelo.diseno_viga import disenar_vigas, relaciones
-    print("\n===== DISEÑO DE VIGAS Y D/C (marco del ejemplo; capacidades contra respaldo/VIGAS.sm) =====")
+    print("\n===== DISEÑO DE VIGAS Y D/C (marco del ejemplo y la viga de respaldo/VIGAS.sm) =====")
     tf = 9.80665
     m, _vista = archivo.abrir(Path(__file__).resolve().parent.parent / "ejemplos" / "marco viguetas.json")
     res = analizar(m)
@@ -895,34 +894,49 @@ def verificar_diseno_viga():
     comprobar(f"Caras a media columna (70 × 70): ℓn = {salon.ln:.2f} y {pasillo.ln:.2f} m, con un extremo continuo "
               "(ℓn/18.5)", abs(salon.ln - 7.00) < 1e-9 and abs(pasillo.ln - 2.30) < 1e-9
               and salon.condicion == pasillo.condicion == "un_extremo")
-    # Demandas con las columnas de 70 × 70 (2026-12-07; con las de 50 × 50 eran las de la hoja: 698.30, 507.08,
-    # 456.25 y 582.62)
+    # Demandas con las secciones del 2026-12-08 (techo a dos aguas, W con el peso propio, vigas de 75 cm como
+    # máximo: el salón del 000 es de 55 × 75 y su pasillo de 55 × 60). Con las del 2026-12-07 (40 × 70 y el techo
+    # horizontal) eran 625.58, 475.25, 394.29 y 529.32; con las columnas de 50 × 50, las de la hoja
     comprobar(f"Salón del piso 000: Mu− = {salon.mu_neg.valor:.2f} kN·m y Vu = {salon.vu.valor:.2f} kN en la cara "
-              f"(625.58 y 475.25)",
-              abs(salon.mu_neg.valor - 625.58) < 0.01 and abs(salon.vu.valor - 475.25) < 0.01)
-    comprobar(f"Pasillo: Mu+ = {pasillo.mu_pos.valor:.2f} kN·m (en la cara, con el sismo) y Vu = {pasillo.vu.valor:.2f} kN "
-              f"(394.29 y 529.32)", abs(pasillo.mu_pos.valor - 394.29) < 0.01 and abs(pasillo.vu.valor - 529.32) < 0.01)
-    comprobar(f"φMn+ = {salon.flexion_pos.phi_mn / tf:.4f} y φMn− = {salon.flexion_neg.phi_mn / tf:.4f} tonf·m (hoja "
-              f"55.8478 y 82.2414); s req = {salon.s_requerida * 100:.2f} cm con Vc (b) = {salon.vc:.2f} kN",
-              abs(salon.flexion_pos.phi_mn / tf - 55.8478) < 5e-4
-              and abs(salon.flexion_neg.phi_mn / tf - 82.2414) < 5e-4 and salon.ecuacion_vc == "b"
-              and 0.1581 < salon.s_requerida < 0.1583)
-    comprobar(f"Ma(D) = {salon.ma.valor:.2f} kN·m (204.24) e Ie = {salon.ie / salon.ig:.4f}·Ig; λΔ = "
-              f"{salon.lambda_d:.4f} (hoja 1.2523); λΔ·ΔD = {salon.delta_largo * 1000:.2f} mm ≤ ℓn/480 = "
-              f"{salon.ln / 480 * 1000:.2f} mm", abs(salon.ma.valor - 204.24) < 0.01
-              and abs(salon.lambda_d - 1.2523) < 5e-5 and salon.delta_largo < salon.ln / 480)
+              f"(805.44 y 540.20, con {salon.mu_neg.combinacion})",
+              abs(salon.mu_neg.valor - 805.44) < 0.01 and abs(salon.vu.valor - 540.20) < 0.01)
+    comprobar(f"Pasillo: Mu+ = {pasillo.mu_pos.valor:.2f} kN·m (en la cara, con {pasillo.mu_pos.combinacion}) y "
+              f"Vu = {pasillo.vu.valor:.2f} kN (388.50 y 522.47)",
+              abs(pasillo.mu_pos.valor - 388.50) < 0.01 and abs(pasillo.vu.valor - 522.47) < 0.01)
+    comprobar(f"Salón: s req = {salon.s_requerida * 100:.2f} cm con Vc (a) = {salon.vc:.2f} kN (el mayor de (a) y (b) "
+              "de la Tabla 22.5.5.1)", salon.ecuacion_vc == "a" and 0.2087 < salon.s_requerida < 0.2089)
+    comprobar(f"Ma(D) = {salon.ma.valor:.2f} kN·m (218.57) e Ie = {salon.ie / salon.ig:.4f}·Ig; λΔ = "
+              f"{salon.lambda_d:.4f} (1.6674, con ρ' de las 3 corridas); λΔ·ΔD = {salon.delta_largo * 1000:.2f} mm ≤ "
+              f"ℓn/480 = {salon.ln / 480 * 1000:.2f} mm", abs(salon.ma.valor - 218.57) < 0.01
+              and abs(salon.lambda_d - 1.6674) < 5e-5 and salon.delta_largo < salon.ln / 480)
     fallan = [(eid, x.nombre) for eid, dv in disenos.items() for x in dv.comprobaciones if x.cumple is False]
-    comprobar(f"Todas las vigas del marco cumplen (el pasillo con 3 ramas): {fallan}", not fallan)
-    con_dos = copy.deepcopy(m)
-    sid = con_dos.elementos[pasillo.eid].seccion
-    c = con_dos.secciones[sid].concreto
-    cc.cambiar_seccion_viga(con_dos, sid, con_dos.secciones[sid].material,
-                            **{**cc.datos_viga(c), "ramas": 2})
-    dos = disenar_vigas(con_dos, analizar(con_dos))[pasillo.eid]
+    comprobar(f"Todas las vigas del marco cumplen (las {len(disenos)}, con el techo): {fallan}", not fallan)
+
+    # La viga de respaldo/VIGAS.sm suelta (40 × 70, 5 #8 abajo, 8 #8 arriba con 6 corridas, estribos #4 a 11 cm) en
+    # un tramo simple de 3 m con 230 kN/m de muerta: φMn± y λΔ dependen solo de la sección (los de la hoja); con
+    # Vs > 4√f'c·bw·d, la Tabla 9.7.6.2.2 pide ramas a no más de 12 in a lo ancho: 2 no cumplen y 3 sí
+    def suelta(ramas):
+        s = Modelo()
+        mat = cc.crear_material(s, "", fc=4000 * PSI, gamma=2.4 * tf)
+        sec = cc.crear_seccion_viga(s, mat, b=0.40, h=0.70, n=5, barra=8, n_sup=8, barra_sup=8, rec=1.5 * v.PULGADA,
+                                    estribo=4, s_estribo=0.11, ramas=ramas, n_corridas=6)
+        n1, n2 = s.agregar_nodo(0, 0, 0), s.agregar_nodo(3, 0, 0)
+        s.restringir(n1, phiy=False, phiz=False)
+        s.restringir(n2, phix=False, phiy=False, phiz=False)
+        eid = s.agregar_elemento(n1, n2, mat, sec)
+        s.agregar_carga_barra(eid, "uniforme", -230.0, "Z", caso=s.caso_inicial())
+        return disenar_vigas(s, analizar(s))[eid]
+
+    dos, tres = suelta(2), suelta(3)
+    comprobar(f"Viga de la hoja: φMn+ = {dos.flexion_pos.phi_mn / tf:.4f} y φMn− = {dos.flexion_neg.phi_mn / tf:.4f} "
+              f"tonf·m y λΔ = {dos.lambda_d:.4f} (hoja 55.8478, 82.2414 y 1.2523)",
+              abs(dos.flexion_pos.phi_mn / tf - 55.8478) < 5e-4 and abs(dos.flexion_neg.phi_mn / tf - 82.2414) < 5e-4
+              and abs(dos.lambda_d - 1.2523) < 5e-5)
     fallan = [x.nombre for x in dos.comprobaciones if x.cumple is False]
-    comprobar(f"Con 2 ramas, el pasillo no cumple la distancia entre ramas a lo ancho (31.11 > 30.48 cm: con "
-              f"Vs > 4√f'c·bw·d la Tabla 9.7.6.2.2 pide 12 in): {fallan}",
-              fallan == ["Distancia entre ramas a lo ancho ≤ máx"])
+    comprobar(f"Con Vu = {dos.vu.valor:.1f} kN y 2 ramas no cumple la distancia entre ramas a lo ancho (31.11 > "
+              f"30.48 cm); con 3 cumple todo: {fallan}",
+              fallan == ["Distancia entre ramas a lo ancho ≤ máx"]
+              and not [x for x in tres.comprobaciones if x.cumple is False])
 
     # Viga simple a mano: 30 × 50, 6 m, articulada en los dos extremos, carga muerta uniforme
     s = Modelo()
@@ -1102,7 +1116,7 @@ def verificar_deriva():
     """La deriva de piso por sismo (modelo/deriva.py, ASCE 7-05 §12.8.6 y Tabla 12.12-1). A mano: una columna
     de concreto en voladizo de 3 m, 40 × 40, con 50 kN laterales en un caso E: δxe = P·L³/(3·E·0.70·Ig) (el
     análisis agrietado, §12.7.3(a)), Δ = Cd·δxe/Ie y Δa/ρ. El marco del ejemplo (Cd 5.5, Ie 1.25, 0.015·hsx,
-    ρ 1.3): los dos pisos de abajo no cumplen. Los datos en el archivo (versión 13) y sus validaciones."""
+    ρ 1.3): cumplen todos los pisos. Los datos en el archivo (versión 13) y sus validaciones."""
     import json
     import tempfile
     from pathlib import Path
@@ -1138,10 +1152,10 @@ def verificar_deriva():
     filas = derivas(m, res)
     valores = [round(f.deriva * 1000, 1) for f in filas]
     comprobar(f"Marco (Cd {m.cd:g}, Ie {m.importancia:g}, R {m.r_sismo:g}, {m.coef_deriva:g}·hsx, ρ {m.rho:g}): Δ = "
-              f"{valores} mm contra {filas[0].limite * 1000:.1f} mm; con las columnas de 70 × 70 cumplen todos (con 50 × 50 "
-              f"eran 58.4, 53.1, 34.6 y 10.1)",
+              f"{valores} mm contra {filas[0].limite * 1000:.1f} mm: cumplen todos (con el techo a dos aguas, W con el "
+              f"peso propio y las secciones del 2026-12-08; antes, 37.9, 34.1, 23.3 y 10.3)",
               (m.cd, m.importancia, m.r_sismo, m.coef_deriva) == (5.5, 1.25, 5.0, 0.015)
-              and valores == [37.9, 34.1, 23.3, 10.3] and all(f.cumple for f in filas)
+              and valores == [38.7, 40.1, 33.9, 29.3] and all(f.cumple for f in filas)
               and all(f.direccion == "Y" for f in filas))
     e = next(c for c, caso in m.casos.items() if caso.tipo == "E")
     con_ig = max(abs(res[e].deformacion.U[6 * i + 1]) for i, nid in enumerate(m.nodos) if abs(m.nodos[nid].z - 3.5) < 1e-6)
@@ -1169,6 +1183,149 @@ def verificar_deriva():
             rechazos += 1
     comprobar("poner_sismo rechaza Cd = 0, Ie < 0, R no numérico y un Δa/hsx que no está en la Tabla 12.12-1",
               rechazos == 4)
+
+
+def verificar_marco_techo():
+    """El marco del ejemplo con su techo a dos aguas (2026-12-08, el corte de la tarea): la cumbrera 1.12 m sobre
+    el alero, a media luz (y = 5.35 m); los aleros de 1.10 m en horizontal con la misma pendiente; la columna del
+    medio hasta la viga inclinada; los niveles sin las cotas del techo; Lr por proyección horizontal (× cos θ por
+    metro de viga, ASCE 7-05 Ec. 4-2) y el peso sísmico W = cargas de área + peso propio de vigas y columnas
+    (§12.7.2, PDF p. 157), con V = Cs·W en la meseta (Cs = SDS·Ie/R)."""
+    import math
+    from ejemplos import marco_viguetas as mv
+    print("\n===== MARCO CON TECHO A DOS AGUAS (ejemplo) =====")
+    m = mv.crear_marco()
+    punta = 14.0 + 1.12 * (1 - 6.45 / 5.35)          # el alero sigue la pendiente 1.10 m más allá de la columna
+    medio = 14.0 + 1.12 * (1 - 2.35 / 5.35)          # la columna del medio, a 2.35 m de la cumbrera
+    esperado = [(-1.10, punta), (0.0, 14.0), (5.35, 15.12), (7.70, medio), (10.70, 14.0), (11.80, punta)]
+    techo = sorted((n.y, n.z) for n in m.nodos.values() if n.z > 13.0)
+    comprobar(f"Techo: aleros a {punta:.3f} m, cumbrera en (5.35, 15.12), columna del medio hasta {medio:.3f} m; "
+              f"pendiente {1.12 / 5.35 * 100:.2f} % (θ = {math.degrees(math.atan(1.12 / 5.35)):.2f}°)",
+              len(techo) == 6 and all(abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9
+                                      for a, b in zip(techo, esperado)))
+    niveles = [(n.nombre, n.cota) for n in m.ejes.niveles]
+    comprobar(f"Niveles: {[n for n, _c in niveles]} en {[c for _n, c in niveles]} m (sin las cotas del techo "
+              "inclinado)", niveles == list(zip(mv.NOMBRES_NIVELES, mv.COTAS)))
+    lr = next(c for c, caso in m.casos.items() if caso.tipo == "Lr")
+    inclinadas = [eid for eid, el in m.elementos.items() if not m.es_columna(eid)
+                  and abs(m.nodos[el.ni].z - m.nodos[el.nj].z) > 1e-6]
+    valores = {round(c.valor, 9) for c in m.cargas.values() if c.caso == lr}
+    esperada = -mv.Q_LR * mv.ANCHO_TRIB / math.hypot(1.0, 1.12 / 5.35)
+    comprobar(f"Lr en las {len(inclinadas)} vigas inclinadas: {esperada:.4f} kN/m por metro de viga (20 psf × 7.60 m × "
+              "cos θ, Z global)", len(inclinadas) == 5 and valores == {round(esperada, 9)}
+              and all(c.direccion == "Z" and c.barra in inclinadas for c in m.cargas.values() if c.caso == lr))
+    propio = area = 0.0
+    for eid, el in m.elementos.items():
+        ni, nj = m.nodos[el.ni], m.nodos[el.nj]
+        largo = math.dist(ni.coords, nj.coords)
+        peso = m.secciones[el.seccion].a * m.materiales[el.material].gamma * largo
+        if m.es_columna(eid):
+            propio += peso / 2 if min(ni.z, nj.z) < 1e-9 else peso    # la mitad de abajo del sótano va a la base
+        elif max(ni.z, nj.z) > 1e-9:                                    # sin la viga sísmica (en la base)
+            propio += peso
+            area += (mv.Q_D_TECHO if max(ni.z, nj.z) > 13.0 else mv.Q_D) * mv.ANCHO_TRIB * largo
+    d = mv.datos_sismo(m)
+    comprobar(f"W = {d['W']:.2f} kN = cargas de área {area:.2f} + peso propio de vigas y columnas {propio:.2f} "
+              f"(sin la viga sísmica ni la mitad de abajo de las columnas del sótano)",
+              abs(d["W"] - (area + propio)) < 1e-6 and len(d["pesos"]) == 4)
+    comprobar(f"V = Cs·W = {d['Cs']:.4f} × {d['W']:.2f} = {d['V']:.2f} kN, con Cs = SDS·Ie/R (la meseta: "
+              f"tope {d['Cs tope']:.4f} y mínimo {d['Cs min']:.4f})",
+              abs(d["Cs"] - d["SDS"] * mv.IE / mv.R) < 1e-12 and abs(d["V"] - d["Cs"] * d["W"]) < 1e-9
+              and d["Cs min"] < d["Cs"] < d["Cs tope"])
+
+
+def verificar_marco_empotrado():
+    """El marco con la base empotrada (ejemplos/marco viguetas empotrado.json), con sus propias secciones: los
+    apoyos, que todas sus vigas cumplen con las 13 combinaciones, el D/C P–M de las columnas y la deriva."""
+    from pathlib import Path
+    from modelo import archivo
+    from modelo import interaccion as mi
+    from modelo.deriva import derivas
+    from modelo.diseno_viga import disenar_vigas
+    print("\n===== MARCO CON LA BASE EMPOTRADA (sus secciones, revisadas con el programa) =====")
+    m, _vista = archivo.abrir(Path(__file__).resolve().parent.parent / "ejemplos" / "marco viguetas empotrado.json")
+    apoyos = [n for n in m.nodos.values() if any(n.apoyo)]
+    comprobar(f"Empotrado: {len(apoyos)} apoyos con los 6 GDL restringidos",
+              len(apoyos) == 3 and all(all(n.apoyo) for n in apoyos))
+    res = analizar(m)
+    combinados = {k: combinar(m, res, co) for k, co in comb.aplicables(m).items()}
+    disenos = disenar_vigas(m, res, combinados)
+    fallan = [eid for eid, d in disenos.items() if d.error or any(c.cumple is False for c in d.comprobaciones)]
+    comprobar(f"Empotrado: las {len(disenos)} vigas cumplen todas sus comprobaciones", len(disenos) == 13 and not fallan)
+    dc = max(r.dc for r in mi.relaciones_columnas(m, combinados).values())
+    comprobar(f"Empotrado: D/C P–M máximo de las columnas = {dc:.3f} ≤ 1", dc <= 1.0)
+    razon = max(f.deriva / f.limite for f in derivas(m, res))
+    comprobar(f"Empotrado: deriva máxima = {razon:.3f} de Δa/ρ", razon <= 1.0)
+
+
+def verificar_columna_fuerte(empotrado=False):
+    """Columna fuerte–viga débil (ACI 318-19 §18.7.3.2, PDF p. 308) en el marco del ejemplo, revisada aquí: el
+    programa todavía no la revisa (etapa 4). En cada nudo y en las dos direcciones del sismo, ΣMnc ≥ (6/5)·ΣMnb:
+    - Mnb nominal en la cara, con las barras de la sección de viga y, en los pisos, la malla de la loseta
+      (ρ = 0.0018, hf = 10 cm) dentro del ancho efectivo de la Tabla 6.3.2.1 cuando está en tracción (R18.7.3.2);
+      qué extremo va con Mn+ y cuál con Mn− lo dice el signo de My del caso de sismo;
+    - Mnc nominal, de la curva de interacción de la columna, con la Pu de cada combinación sísmica de esa
+      dirección en el nudo; la que da el menor ΣMnc.
+    En la base articulada (−100) solo llega la columna de arriba: se exige igual. Con la base empotrada, el nudo
+    de la base es el apoyo: ahí la columna puede formar su rótula (es parte del mecanismo que busca la regla) y
+    no se revisa. El techo queda exento por §18.7.3.1 (la columna no sigue arriba y Pu < Ag·f'c/10)."""
+    from calculo.diseno import viga as v
+    from ejemplos import marco_viguetas as mv
+    from modelo import concreto as cc
+    from modelo.interaccion import curva_en
+    base_texto = "empotrado" if empotrado else "articulado"
+    print(f"\n===== COLUMNA FUERTE–VIGA DÉBIL (marco del ejemplo {base_texto}, ACI 318-19 §18.7.3.2) =====")
+    m = mv.crear_marco(empotrado=empotrado)
+    res = analizar(m)
+    e = next(k for k, caso in m.casos.items() if caso.tipo == "E")
+    sismicas = {k: co for k, co in comb.aplicables(m).items() if co.factores.get("E")}
+    rc = {k: combinar(m, res, co) for k, co in sismicas.items()}
+    columnas = [k for k in m.elementos if m.es_columna(k)]
+    col = m.secciones[m.elementos[columnas[0]].seccion].concreto
+    pn, mn, _fp, _fm = curva_en(col, 90)
+    orden = np.argsort(pn)
+    pn, mn = np.asarray(pn)[orden], np.asarray(mn)[orden]
+
+    def mn_viga(eid, positivo, losa):
+        c = m.secciones[m.elementos[eid].seccion].concreto
+        if positivo:
+            return v.flexion(cc.area_inferior(c), cc.peralte_positivo(c), c.fc, c.fy, c.b).mn
+        area, d = cc.area_superior(c), cc.peralte_negativo(c)
+        if losa:
+            ala = min(8 * 0.10, (geometria(m, eid)[2] - col.b) / 8)       # Tabla 6.3.2.1, a cada lado
+            a_losa = 0.0018 * 0.10 * 2 * ala
+            d = (area * d + a_losa * (c.h - 0.05)) / (area + a_losa)
+            area += a_losa
+        return v.flexion(area, d, c.fc, c.fy, c.b).mn
+
+    def pu(rcomb, eid, x):
+        return -fuerzas_en_x(m, rcomb, eid, x)["N"]
+
+    razones, exentos, pisos, base = [], [], 0, 0
+    for nid, nodo in m.nodos.items():
+        abajo = [k for k in columnas if m.elementos[k].nj == nid]
+        arriba = [k for k in columnas if m.elementos[k].ni == nid]
+        vigas = [k for k, el in m.elementos.items() if k not in columnas and nid in (el.ni, el.nj)]
+        if not vigas or not (abajo or arriba) or all(nodo.apoyo):
+            continue                                                     # sin columnas, o el empotramiento
+        extremos = [(k, geometria(m, k)[2]) for k in abajo] + [(k, 0.0) for k in arriba]
+        if not arriba:
+            exentos.append(max(pu(r, k, x) for r in rc.values() for k, x in extremos) < 0.1 * col.fc * col.b * col.h)
+            continue
+        pisos += bool(abajo)
+        base += not abajo
+        for signo in (1, -1):
+            suma_b = sum(mn_viga(k, signo * fuerzas_en_x(m, res[e], k, 0.0 if m.elementos[k].ni == nid
+                                                         else geometria(m, k)[2])["My"] > 0, bool(abajo))
+                         for k in vigas)
+            suma_c = min(sum(np.interp(pu(rc[clave], k, x), pn, mn, left=0.0, right=0.0) for k, x in extremos)
+                         for clave, co in sismicas.items() if co.factores["E"] * signo > 0)
+            razones.append(suma_c / suma_b)
+    comprobar(f"Columnas {col.b * 100:.0f} × {col.h * 100:.0f} ({base_texto}): ΣMnc/ΣMnb ≥ 6/5 en los {pisos} nudos de "
+              f"los pisos y los {base} de la base, en las dos direcciones (mínimo {min(razones):.3f})",
+              pisos == 9 and base == (0 if empotrado else 3) and min(razones) >= 1.2)
+    comprobar(f"Techo exento (§18.7.3.1): la columna no sigue y Pu < Ag·f'c/10 = {0.1 * col.fc * col.b * col.h:.0f} kN "
+              f"en sus {len(exentos)} nudos", len(exentos) == 3 and all(exentos))
 
 
 def verificar_losa_viguetas():
@@ -2145,6 +2302,10 @@ if __name__ == "__main__":
     verificar_diseno_viga()
     verificar_estribos_en_zonas()
     verificar_deriva()
+    verificar_marco_techo()
+    verificar_columna_fuerte()
+    verificar_marco_empotrado()
+    verificar_columna_fuerte(empotrado=True)
     verificar_losa_viguetas()
     verificar_reparto_parcial()
     verificar_carga_trapezoidal()
