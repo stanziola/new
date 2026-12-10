@@ -4,8 +4,9 @@ Todo va en secciones que se despliegan (comunes.Desplegable; recuerdan cuáles q
 - **Resumen**: lo que manda (Mu+, Mu− en cada cara y Vu, cada uno con su combinación), las capacidades con las
   corridas y con los bastones, el D/C y la deflexión por carga muerta (modelo/diseno_viga.disenar_vigas).
 - **Comprobaciones**: la lista con su cláusula (verde cumple, rojo no, gris informativa).
-- **Despiece**: la elevación de la viga, o de toda su viga continua (despiece.VistaDespiece), con lo que se
-  está escribiendo (vista previa) y los largos necesarios en trazos.
+- **Despiece**: la elevación de la viga elegida (despiece.VistaDespiece; desde el 2026-12-10, solo esa viga, no
+  toda su viga continua: pedido del usuario), con lo que se está escribiendo (vista previa) y los largos
+  necesarios en trazos, y **Guardar PDF…**: el detalle para el plano (interfaz/plano_viga.py).
 - **Acero corrido**, **Bastones** y **Estribos**: el acero de esta viga, editable. Junto a cada bastón, cuántos
   y qué largo hacen falta (modelo/diseno_viga.largos_necesarios: hasta donde alcanzan las corridas + d o 12db,
   y al menos ℓd) y, junto a cada separación de estribos, la mayor que se permite y qué la manda; se
@@ -91,9 +92,18 @@ class PestanaDisenoViga(QWidget):
         self.despiece = VistaDespiece()
         self.despiece.elegida.connect(self.viga_elegida)
         self.nota_despiece = _etiqueta()
+        self.pdf = QPushButton("Guardar PDF…")
+        self.pdf.setToolTip("El detalle de esta viga para el plano: despiece, secciones en los apoyos y al centro "
+                            "y la lista del acero (A4 horizontal), con el acero aplicado o el que se está escribiendo")
+        self.pdf.clicked.connect(self._guardar_pdf)
+        self._tramo = None
         capa = QVBoxLayout(self.sec_despiece.cuerpo)
         capa.addWidget(self.despiece)
         capa.addWidget(self.nota_despiece)
+        fila_pdf = QHBoxLayout()
+        fila_pdf.addStretch(1)
+        fila_pdf.addWidget(self.pdf)
+        capa.addLayout(fila_pdf)
 
         # ---- Acero corrido
         self.sec_corrido = Desplegable("Acero corrido", "viga.corrido", abierto=True)
@@ -496,8 +506,9 @@ class PestanaDisenoViga(QWidget):
             self.sec_estribos.poner_resumen("sin estribos")
 
     def _dibujar(self, datos):
-        """El despiece de la viga continua (o de la viga sola) con los datos que se escriben: las corridas a todos
-        los claros y los bastones del apoyo compartido al vecino, como al aplicar."""
+        """El despiece de la viga elegida con los datos que se escriben (pedido del usuario, 2026-12-10: solo
+        ella, no toda su viga continua). Su sección sale de la viga continua (lo que pide la continuidad), como
+        al aplicar."""
         from modelo.diseno_viga import caras
         from modelo.analisis import geometria
         modelo, eid = self._modelo, self._eid
@@ -508,7 +519,7 @@ class PestanaDisenoViga(QWidget):
         barras = vc.barras_de(modelo, eid)
         tramos = []
         for k, e in enumerate(barras):
-            if e not in modelo.elementos:
+            if e not in modelo.elementos or e != eid:
                 continue
             base = vc.seccion(modelo, e)
             try:
@@ -535,10 +546,37 @@ class PestanaDisenoViga(QWidget):
                     necesarios = d.necesarios
             tramos.append(Tramo(e, largo, xi, xj, al_reves, c, necesarios))
         self.despiece.poner(tramos, eid)
+        self._tramo = tramos[0] if tramos else None
+        self.pdf.setEnabled(self._tramo is not None)
         self.nota_despiece.setText(_gris("Acero corrido en marrón y bastones en naranja; en trazos, el largo que hace "
-                                         "falta (rojo si el bastón no llega o faltan barras). "
-                                         + ("Clic en otro claro para verlo." if len(tramos) > 1 else "")))
-        self.sec_despiece.poner_resumen(f"{len(tramos)} claros" if len(tramos) > 1 else "")
+                                         "falta (rojo si el bastón no llega o faltan barras)."))
+        self.sec_despiece.poner_resumen(f"de {len(barras)} claros" if len(barras) > 1 else "")
+
+    def _guardar_pdf(self):
+        """Guarda el detalle de la viga para el plano (interfaz/plano_viga.exportar) y lo abre."""
+        from pathlib import Path
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        from interfaz import plano_viga
+        if self._tramo is None:
+            return
+        ventana = self.window()
+        ruta_modelo = getattr(ventana, "ruta", None)
+        carpeta = Path(ruta_modelo).parent if ruta_modelo else Path.home()
+        nombre = (f"{Path(ruta_modelo).stem} - " if ruta_modelo else "") + f"Viga {self._eid}.pdf"
+        ruta, _ = QFileDialog.getSaveFileName(self, "Guardar el detalle de la viga", str(carpeta / nombre),
+                                              "PDF (*.pdf)")
+        if not ruta:
+            return
+        try:
+            plano_viga.exportar(ruta, self._modelo, self._eid, self._tramo,
+                                archivo=Path(ruta_modelo).name if ruta_modelo else None)
+        except OSError as error:
+            QMessageBox.warning(self, "Guardar PDF", f"No se pudo guardar el PDF:\n{error}\n\n"
+                                "Si está abierto en otro programa, ciérrelo y vuelva a intentarlo.")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(ruta))
 
     def _s_cambiada(self, *_):
         """Con estribos uniformes, cambiar la separación cambia también la del centro."""

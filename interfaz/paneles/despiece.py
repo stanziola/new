@@ -1,5 +1,6 @@
-"""El despiece de una viga (o de toda su viga continua) en la pestaña Diseño: una elevación esquemática dibujada
-con QPainter, en grises, con el acero en color (colores.ACERO y ACERO_BASTON).
+"""El despiece de una viga en la pestaña Diseño (desde el 2026-12-10, solo la viga elegida: pedido del usuario) y
+en el plano en PDF (interfaz/plano_viga.py): una elevación esquemática dibujada con QPainter, en grises, con el
+acero en color (colores.ACERO y ACERO_BASTON). `dibujar` pinta en cualquier QPainter (la pantalla o el PDF).
 
 - Las columnas, en gris, con sus caras (modelo/diseno_viga.caras); la viga, de nodo a nodo, en el orden de la
   viga continua (una quebrada se dibuja estirada).
@@ -67,15 +68,18 @@ class VistaDespiece(QWidget):
     def paintEvent(self, _evento):             # noqa: N802 (nombre de Qt)
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(colores.INTERFAZ_FONDO))
+        self.dibujar(p, self.width(), self.height(), QFont(self.font()))
+        p.end()
+
+    def dibujar(self, p, ancho_px, alto_px, letra):
+        """Pinta el despiece en p, en un rectángulo de ancho_px × alto_px desde (0, 0), con la letra dada."""
+        p.fillRect(QRectF(0, 0, ancho_px, alto_px), QColor(colores.INTERFAZ_FONDO))
         if not self.tramos:
-            p.end()
             return
         total = sum(t.largo for t in self.tramos)
-        escala = (self.width() - 2 * MARGEN) / total
+        escala = (ancho_px - 2 * MARGEN) / total
         y_arriba = 46
         y_abajo = y_arriba + ALTO_VIGA
-        letra = QFont(self.font())
         letra.setPointSizeF(max(7.0, letra.pointSizeF() - 1.5))
         p.setFont(letra)
         self._cajas = []
@@ -84,7 +88,7 @@ class VistaDespiece(QWidget):
         for t in self.tramos:
             x0, x1 = inicio, inicio + t.largo * escala
             if t.eid == self.actual and len(self.tramos) > 1:
-                p.fillRect(QRectF(x0, 4, x1 - x0, self.height() - 8), QColor(colores.INTERFAZ_HOVER))
+                p.fillRect(QRectF(x0, 4, x1 - x0, alto_px - 8), QColor(colores.INTERFAZ_HOVER))
             self._cajas.append((x0, x1, t.eid))
             inicio = x1
         inicio = MARGEN
@@ -120,7 +124,6 @@ class VistaDespiece(QWidget):
             p.setPen(QColor(colores.INTERFAZ_TEXTO if t.eid == self.actual else colores.INTERFAZ_TEXTO_SECUNDARIO))
             p.drawText(QRectF(inicio, y_abajo + 30, ancho, 16), Qt.AlignHCenter, texto)
             inicio += t.largo * escala
-        p.end()
 
     def _corrida(self, p, x0, x1, y, n, barra, arriba):
         p.setPen(QPen(QColor(colores.ACERO), 2.2))

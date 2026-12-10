@@ -56,61 +56,65 @@ class VistaSeccion(QWidget):
     def paintEvent(self, _evento):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(colores.INTERFAZ_FONDO))
-        c = self.concreto
-        es_t = c is not None and c.forma == "T"
-        es_viga = c is not None and c.forma == "viga"
-        if (c is None or c.forma not in ("rectangular", "T", "viga") or c.b <= 0 or c.h <= 0
-                or (es_t and not (c.bf >= c.b and 0 < c.hf < c.h))):
-            p.end()
-            return
-        margen = 34
-        total = c.bf if es_t else c.b                     # ancho total (el ala, en la T)
-        escala = min((self.width() - 2 * margen) / total, (self.height() - 2 * margen) / c.h)
-        ancho, alto = total * escala, c.h * escala
-        x0, y0 = (self.width() - ancho) / 2, (self.height() - alto) / 2
-        centro_x, abajo = x0 + ancho / 2, y0 + alto        # eje de simetría y borde inferior, en pantalla
-        zc = cc.centroide(c)
-        p.setPen(QPen(QColor(colores.INTERFAZ_TEXTO), 1.5))
-        p.setBrush(QColor(colores.INTERFAZ_HOVER))
-        p.drawPolygon(QPolygonF([QPointF(centro_x + y * escala, abajo - (z + zc) * escala)
-                                 for y, z in cc.contorno(c)]))
-        if es_viga:
-            con_barras = c.nx >= 1 and c.recubrimiento > 0 and 2 * c.recubrimiento < min(c.b, c.h)
-        elif es_t:
-            con_barras = c.nx >= 1 and 0 < c.d < min(c.b / 2, c.h - c.hf)
-        else:
-            con_barras = c.nx >= 1 and c.ny >= 1 and 0 < c.d < min(c.b, c.h) / 2
-        if con_barras:
-            p.setBrush(QColor(colores.INTERFAZ_TEXTO))
-            p.setPen(Qt.NoPen)
-            for x, y, numero in posiciones_barras(c, con_numero=True):    # T y viga: abajo y arriba
-                radio = max(diametro_barra(numero) * escala / 2, 2.0)
-                p.drawEllipse(QPointF(centro_x + (x - c.b / 2) * escala, abajo - y * escala), radio, radio)
-            if (es_t or es_viga) and c.estribo and c.recubrimiento > 0:     # el estribo (esquemático)
-                de = diametro_barra(c.estribo)
-                r = c.recubrimiento + de / 2                         # el eje del estribo
-                p.setBrush(Qt.NoBrush)
-                p.setPen(QPen(QColor(colores.INTERFAZ_TEXTO), max(de * escala, 1.0)))
-                p.drawRect(QRectF(centro_x + (r - c.b / 2) * escala, abajo - (c.h - r) * escala,
-                                  (c.b - 2 * r) * escala, (c.h - 2 * r) * escala))
-                if es_viga:                                          # los ganchos: las ramas de adentro
-                    for x in cc.ramas_viga(c)[1:-1]:
-                        xp = centro_x + (x - c.b / 2) * escala
-                        p.drawLine(QPointF(xp, abajo - r * escala), QPointF(xp, abajo - (c.h - r) * escala))
-        p.setPen(QPen(QColor(colores.INTERFAZ_DESHABILITADO), 1))
-        p.drawText(QRectF(x0, y0 + alto + 4, ancho, margen - 8), Qt.AlignHCenter | Qt.AlignTop,
-                   f"{'bw' if es_t else 'b'} = {formato.cantidad(c.b, 'seccion')}")
-        if es_t:
-            p.drawText(QRectF(x0, y0 - margen + 4, ancho, margen - 8), Qt.AlignHCenter | Qt.AlignBottom,
-                       f"bf = {formato.cantidad(c.bf, 'seccion')}  ·  hf = {formato.cantidad(c.hf, 'seccion')}")
-        p.save()
-        p.translate(x0 - 6, y0 + alto / 2)
-        p.rotate(-90)
-        p.drawText(QRectF(-alto / 2, -margen + 8, alto, margen - 8), Qt.AlignHCenter | Qt.AlignBottom,
-                   f"h = {formato.cantidad(c.h, 'seccion')}")
-        p.restore()
+        dibujar_seccion(p, self.concreto, self.width(), self.height())
         p.end()
+
+
+def dibujar_seccion(p, c, ancho_px, alto_px):
+    """Pinta la sección c a escala en p, en un rectángulo de ancho_px × alto_px desde (0, 0): la pantalla
+    (VistaSeccion) o el plano en PDF (interfaz/plano_viga.py)."""
+    p.fillRect(QRectF(0, 0, ancho_px, alto_px), QColor(colores.INTERFAZ_FONDO))
+    es_t = c is not None and c.forma == "T"
+    es_viga = c is not None and c.forma == "viga"
+    if (c is None or c.forma not in ("rectangular", "T", "viga") or c.b <= 0 or c.h <= 0
+            or (es_t and not (c.bf >= c.b and 0 < c.hf < c.h))):
+        return
+    margen = 34
+    total = c.bf if es_t else c.b                     # ancho total (el ala, en la T)
+    escala = min((ancho_px - 2 * margen) / total, (alto_px - 2 * margen) / c.h)
+    ancho, alto = total * escala, c.h * escala
+    x0, y0 = (ancho_px - ancho) / 2, (alto_px - alto) / 2
+    centro_x, abajo = x0 + ancho / 2, y0 + alto        # eje de simetría y borde inferior, en pantalla
+    zc = cc.centroide(c)
+    p.setPen(QPen(QColor(colores.INTERFAZ_TEXTO), 1.5))
+    p.setBrush(QColor(colores.INTERFAZ_HOVER))
+    p.drawPolygon(QPolygonF([QPointF(centro_x + y * escala, abajo - (z + zc) * escala)
+                             for y, z in cc.contorno(c)]))
+    if es_viga:
+        con_barras = c.nx >= 1 and c.recubrimiento > 0 and 2 * c.recubrimiento < min(c.b, c.h)
+    elif es_t:
+        con_barras = c.nx >= 1 and 0 < c.d < min(c.b / 2, c.h - c.hf)
+    else:
+        con_barras = c.nx >= 1 and c.ny >= 1 and 0 < c.d < min(c.b, c.h) / 2
+    if con_barras:
+        p.setBrush(QColor(colores.INTERFAZ_TEXTO))
+        p.setPen(Qt.NoPen)
+        for x, y, numero in posiciones_barras(c, con_numero=True):    # T y viga: abajo y arriba
+            radio = max(diametro_barra(numero) * escala / 2, 2.0)
+            p.drawEllipse(QPointF(centro_x + (x - c.b / 2) * escala, abajo - y * escala), radio, radio)
+        if (es_t or es_viga) and c.estribo and c.recubrimiento > 0:     # el estribo (esquemático)
+            de = diametro_barra(c.estribo)
+            r = c.recubrimiento + de / 2                         # el eje del estribo
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(colores.INTERFAZ_TEXTO), max(de * escala, 1.0)))
+            p.drawRect(QRectF(centro_x + (r - c.b / 2) * escala, abajo - (c.h - r) * escala,
+                              (c.b - 2 * r) * escala, (c.h - 2 * r) * escala))
+            if es_viga:                                          # los ganchos: las ramas de adentro
+                for x in cc.ramas_viga(c)[1:-1]:
+                    xp = centro_x + (x - c.b / 2) * escala
+                    p.drawLine(QPointF(xp, abajo - r * escala), QPointF(xp, abajo - (c.h - r) * escala))
+    p.setPen(QPen(QColor(colores.INTERFAZ_DESHABILITADO), 1))
+    p.drawText(QRectF(x0, y0 + alto + 4, ancho, margen - 8), Qt.AlignHCenter | Qt.AlignTop,
+               f"{'bw' if es_t else 'b'} = {formato.cantidad(c.b, 'seccion')}")
+    if es_t:
+        p.drawText(QRectF(x0, y0 - margen + 4, ancho, margen - 8), Qt.AlignHCenter | Qt.AlignBottom,
+                   f"bf = {formato.cantidad(c.bf, 'seccion')}  ·  hf = {formato.cantidad(c.hf, 'seccion')}")
+    p.save()
+    p.translate(x0 - 6, y0 + alto / 2)
+    p.rotate(-90)
+    p.drawText(QRectF(-alto / 2, -margen + 8, alto, margen - 8), Qt.AlignHCenter | Qt.AlignBottom,
+               f"h = {formato.cantidad(c.h, 'seccion')}")
+    p.restore()
 
 
 # ---------------------------------------------------------------- Materiales
