@@ -74,13 +74,13 @@ class _DialogoTabla(QDialog):
         self.tabla.setSelectionBehavior(QTableWidget.SelectRows)
         self.tabla.setSelectionMode(QTableWidget.SingleSelection)
         self.tabla.itemSelectionChanged.connect(self._actualizar_botones)
-        nuevo = QPushButton(self.NUEVO)
+        nuevo = self.nuevo = QPushButton(self.NUEVO)
         nuevo.clicked.connect(self._nueva_fila)
         self.eliminar = QPushButton("Eliminar")
         self.eliminar.clicked.connect(self._eliminar_fila)
-        cancelar = QPushButton("Cancelar")
+        cancelar = self.cancelar = QPushButton("Cancelar")
         cancelar.clicked.connect(self.reject)
-        aceptar = QPushButton("Aceptar")
+        aceptar = self.aceptar = QPushButton("Aceptar")
         aceptar.setDefault(True)
         aceptar.clicked.connect(self.accept)
         botones = QHBoxLayout()
@@ -94,6 +94,17 @@ class _DialogoTabla(QDialog):
         self.diseno.addWidget(self.tabla, 1)
         self.diseno.addLayout(botones)
         self._borradas = []                    # IDs de las filas eliminadas (que ya existían)
+
+    def solo_lectura(self, motivo):
+        """Para ver sin cambiar (el modelo bloqueado): sin Nuevo, Eliminar ni Aceptar, la tabla sin editar y
+        Cancelar pasa a Cerrar."""
+        self.tabla.setEditTriggers(QTableWidget.NoEditTriggers)
+        for b in (self.nuevo, self.eliminar, self.aceptar):
+            b.hide()
+        self.cancelar.setText("Cerrar")
+        self.cancelar.setDefault(True)
+        self.setWindowTitle(f"{self.TITULO} (solo lectura)")
+        self.setToolTip(motivo)
 
     def _fila_actual(self):
         filas = self.tabla.selectionModel().selectedRows()
@@ -309,6 +320,10 @@ class DialogoCombinaciones(_DialogoTabla):
         self.sds.cambiado.connect(self._poner_predeterminadas)
         self.rho.currentIndexChanged.connect(self._poner_predeterminadas)
         self._actualizar_botones()
+        if ventana.bloqueado:            # con el candado cerrado no se cambia nada (decisión del usuario, 2026-12-10)
+            for w in (self.sds, self.rho, self.especial, self.r, self.cd, self.ie, self.coef):
+                w.setEnabled(False)
+            self.solo_lectura("El modelo está bloqueado: para cambiar las combinaciones, desbloquéalo con el candado")
 
     def _poner_predeterminadas(self, *_):
         """Las filas de la norma, con el SDS y el ρ que están escritos arriba."""

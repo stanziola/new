@@ -486,7 +486,7 @@ class Ventana(QMainWindow):
         pestanas = dict(editable=not self.bloqueado and self.sistema is None,
                         puntos=self._puntos_columna if self.modo_resultados and self.resultados else None,
                         activa=self._combinacion_a_la_vista(), losa=self._losa_de(item), diseno=self._diseno,
-                        viga=(self._diseno_de_viga, self.sistema is None))
+                        viga=(self._diseno_de_viga, self.sistema is None and not self.bloqueado))
         if item is not None and item == self.seleccion and len(self.elegidos) > 1:
             self.propiedades.mostrar_varios(self.modelo, self.elegidos, item, **pestanas)
         else:
@@ -2946,9 +2946,9 @@ class Ventana(QMainWindow):
         que ya exista) para cada una, con lo que pide su viga continua (las corridas a todos sus claros y los
         bastones de un apoyo compartido al vecino: vigas_continuas.con_continuidad), en un paso de Deshacer. No
         borra el análisis: b y h no cambian y el acero no entra en la rigidez (la inercia agrietada es 0.35Ig,
-        fija), así que solo se vuelve a diseñar: la única excepción a "un cambio borra el análisis" (se permite
-        con el modelo bloqueado)."""
-        if self.sistema is not None:
+        fija), así que solo se vuelve a diseñar. Con el modelo bloqueado no se cambia (decisión del usuario,
+        2026-12-10: el candado bloquea todo, también el acero)."""
+        if self.sistema is not None or self._sigue_bloqueado():
             return
         datos = {e: d for e, d in datos.items() if vc._es_viga(self.modelo, e)}
         if not datos:
@@ -2979,7 +2979,7 @@ class Ventana(QMainWindow):
     def _unir_continua(self, barras):
         """Une las vigas elegidas en una viga continua (despiece continuo) y les deja el acero como lo pide la
         continuidad. Un paso de Deshacer; no borra el análisis (el acero no entra en la rigidez)."""
-        if self.sistema is not None:
+        if self.sistema is not None or self._sigue_bloqueado():
             return
         prueba = copy.deepcopy(self.modelo)
         try:
@@ -2998,16 +2998,25 @@ class Ventana(QMainWindow):
     def _separar_continua(self, eid):
         """Separa la viga continua de la barra eid: cada claro queda suelto, con su acero."""
         gid = vc.grupo_de(self.modelo, eid) if self.sistema is None else None
-        if gid is None:
+        if gid is None or self._sigue_bloqueado():
             return
         self.antes_de_cambiar()
         barras = list(self.modelo.vigas_continuas.pop(gid))
         self.modelo_cambiado(f"Viga continua {gid} separada: {', '.join(map(str, barras))} quedan sueltas",
                              invalida=False)
 
+    def _sigue_bloqueado(self):
+        """True (y lo dice) si el modelo está bloqueado: con un análisis vigente no se cambia nada, ni el acero de
+        las vigas (decisión del usuario, 2026-12-10). Se desbloquea con el candado."""
+        if self.bloqueado:
+            self.mensaje("El modelo está bloqueado: para cambiarlo, desbloquéalo con el candado (borra los resultados)")
+        return self.bloqueado
+
     def _buscar_armado(self, barras, barra_maxima):
         """Busca el acero más económico que resiste (modelo/armado_viga.buscar_armado) en las vigas elegidas y sus
-        vigas continuas, con el anillo de carga, y lo aplica en un paso de Deshacer (sin borrar el análisis)."""
+        vigas continuas, con el anillo de carga, y lo aplica en un paso de Deshacer. Necesita los resultados (las
+        demandas) y cambia el modelo: con el modelo bloqueado, busca y, antes de aplicar, pregunta si
+        desbloquearlo, lo que borra los resultados (hay que volver a analizar)."""
         from modelo.armado_viga import buscar_armado
         if not self.resultados or self.sistema is not None:
             self.mensaje("Analiza (▶) primero: la búsqueda usa las demandas de las 13 combinaciones")
@@ -3027,9 +3036,12 @@ class Ventana(QMainWindow):
             return
         prueba = copy.deepcopy(self.modelo)
         try:
-            vc.aplicar(prueba, datos)
+            cambiaria = vc.aplicar(prueba, datos)
         except ValueError as e:
             self.mensaje(f"No se pudo aplicar el armado: {e}")
+            return
+        if cambiaria and self.bloqueado and not self.desbloquear():
+            self.mensaje("No se aplicó el armado: el modelo sigue bloqueado")
             return
         self.antes_de_cambiar()
         cambiadas = vc.aplicar(self.modelo, datos)
@@ -3047,7 +3059,7 @@ class Ventana(QMainWindow):
     def _cambiar_fragiles(self, fragiles):
         """Desde la pestaña Diseño: si las vigas sostienen elementos que se dañan (ℓn/480) o no (ℓn/240). Un
         paso de Deshacer; no borra el análisis (solo se vuelve a diseñar)."""
-        if self.sistema is not None or fragiles == self.modelo.vigas_fragiles:
+        if self.sistema is not None or fragiles == self.modelo.vigas_fragiles or self._sigue_bloqueado():
             return
         self.antes_de_cambiar()
         self.modelo.vigas_fragiles = bool(fragiles)

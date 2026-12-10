@@ -463,10 +463,11 @@ def tiene_zonas(c):
 def zonas_viga(c, xi, xj):
     """[(x0, x1, s, zona)]: los tramos de estribos de una viga entre sus caras xi y xj (m desde el nodo i),
     con zona "extremos" o "centro"; uniforme (o sin estribos, s = 0), un solo tramo con zona "". Si las dos
-    zonas de extremos no dejan centro (2·zona ≥ ℓn), toda la viga va con la s de los extremos."""
+    zonas de extremos no dejan centro, o le dejan menos que su separación (ahí no cabría ningún estribo: la
+    viga 24 del marco, con 16.5 cm de centro y s = 24 cm), toda la viga va con la s de los extremos."""
     s = c.s_estribo if c.estribo else 0.0
     z = zona_extremo(c)
-    if not tiene_zonas(c) or 2 * z >= xj - xi - TOL:
+    if not tiene_zonas(c) or xj - xi - 2 * z < c.s_centro - TOL:
         return [(xi, xj, s, "")]
     return [(xi, xi + z, s, "extremos"), (xi + z, xj - z, c.s_centro, "centro"), (xj - z, xj, s, "extremos")]
 

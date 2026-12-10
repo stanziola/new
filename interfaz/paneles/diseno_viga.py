@@ -294,6 +294,8 @@ class PestanaDisenoViga(QWidget):
         self._poner_acero(c)
         for w in self._editables:
             w.setEnabled(editable)
+        self.botones.setEnabled(True)            # Buscar sirve bloqueado (pregunta antes de aplicar); Aplicar no
+        self.aplicar.setEnabled(editable)
         self._continua(modelo, eid, editable)
         if self._diseno is None:
             self.titulo.setText(f"<b>Elemento {eid}</b> — {nombre}")
@@ -305,7 +307,7 @@ class PestanaDisenoViga(QWidget):
             self.titulo.setText(f"<b>Elemento {eid}</b> — {nombre} · {estado(d.comprobaciones)}")
             self.resumen.setText(tabla_resumen(self._filas(d)))
             self.arbol.llenar(d.comprobaciones)
-            self.buscar.setEnabled(editable)
+            self.buscar.setEnabled(True)     # bloqueado, busca y pregunta si desbloquear antes de aplicar
         self.necesario.setEnabled(editable and self._diseno is not None)
         self._vista_previa()
 
@@ -321,6 +323,21 @@ class PestanaDisenoViga(QWidget):
             ("Mu− en la cara i / j", " / ".join(caras), " · ".join(x.detalle() for x in (d.mu_neg_i, d.mu_neg_j)
                                                                   if x.valor > 0)),
             ("Vu máximo", cantidad(d.vu.valor, "fuerza"), d.vu.detalle()),
+        ]
+        if d.mpr:                          # pórtico especial: el cortante por capacidad (§18.6.5)
+            filas += [
+                ("Mpr i / j (+ / −)", f"{cantidad(d.mpr['i+'], 'momento')} / {cantidad(d.mpr['i−'], 'momento')} · "
+                 f"{cantidad(d.mpr['j+'], 'momento')} / {cantidad(d.mpr['j−'], 'momento')}",
+                 "momento probable con 1.25fy y φ = 1, con las barras de cada cara (§18.6.5.1)"),
+                ("Ve (por capacidad)", cantidad(d.ve.valor, "fuerza"),
+                 f"(Mpr de signo contrario en las dos caras)/ℓn = {cantidad(max(d.ve_sismo), 'fuerza')} más el "
+                 f"cortante de (1.2 + 0.2SDS)D + L; el de las 13 es {cantidad(float(max(d.v_max)), 'fuerza')}. "
+                 + ("Vc = 0 en los extremos: " if d.vc_cero else "Vc no se anula: ") + d.motivo_vc + " (§18.6.5.2)"),
+            ]
+        elif not d.entre_columnas and getattr(self._modelo, "portico_especial", False):
+            filas.append(("Ve (por capacidad)", "no aplica", "a uno de sus nodos no llega una columna (alero o "
+                          "cumbrera): se diseña con el Vu de las 13"))
+        filas += [
             ("φMn+ / φMn− con las corridas", con, "Tabla 21.2.2: φ con εt en la capa de afuera"),
         ]
         if cc.tiene_bastones(c):

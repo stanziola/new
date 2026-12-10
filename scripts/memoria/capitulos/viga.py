@@ -94,6 +94,26 @@ def capitulo(m):
     m.codigo(viga.necesita_av_min)
     m.codigo(viga.s_maxima)
 
+    m.titulo("Pórtico especial: cortante por capacidad y apoyo lateral", 2)
+    m.parrafo("En una viga con columna en los dos extremos, el cortante de diseño es el mayor del de las 13 "
+              "combinaciones y $V_e$: los momentos probables de signo contrario en las dos caras más la gravedad, "
+              "como viga simple entre caras.")
+    m.ecuacion(r"M_{pr} = T\left(d - \frac{a}{2}\right), \qquad T = 1.25 f_y A_s, \qquad a = \frac{T}{0.85 f'_c b}",
+               cita="ACI 318-19 §18.6.5.1 (p. 305), $M_{pr}$ con $1.25f_y$ y $\\phi = 1$ (§2.2)")
+    m.ecuacion(r"V_e(x) = \max\left( \left| V_g(x) + \frac{M_{pr,i}^- + M_{pr,j}^+}{\ell_n} \right|, \; "
+               r"\left| V_g(x) - \frac{M_{pr,i}^+ + M_{pr,j}^-}{\ell_n} \right| \right), \qquad "
+               r"V_g(x) = V(x) - \frac{M(x_j) - M(x_i)}{\ell_n}",
+               cita="ACI 318-19 §18.6.5.1 (p. 305); $V$ y $M$ de $(1.2 + 0.2S_{DS})D + 1.0L$ (R18.6.5)")
+    m.ecuacion(r"V_c = 0 \;\; \text{en } 2h \;\; \text{si} \;\; \frac{M_{pr,i} + M_{pr,j}}{\ell_n} \ge "
+               r"\frac{1}{2} V_{e,max} \;\; \text{y} \;\; P_u < \frac{A_g f'_c}{20}",
+               cita="ACI 318-19 §18.6.5.2 (p. 305–306)")
+    m.parrafo("Apoyo lateral (§18.6.4.2, p. 304, con §25.7.2.3, p. 501): en la capa de afuera, las esquinas y una "
+              "barra de por medio con una rama del estribo, ninguna sin apoyo a más de 6 in libres de una apoyada y "
+              "las apoyadas a no más de 14 in.")
+    m.codigo(diseno_viga.mpr)
+    m.codigo(diseno_viga._ve)
+    m.codigo(diseno_viga.apoyo_lateral)
+
     m.titulo("Altura mínima y deflexión", 2)
     m.ecuacion(r"h \ge \frac{\ell_n}{16, \; 18.5, \; 21 \; \text{u} \; 8} \left( 0.4 + \frac{f_y}{100\,000} \right)",
                cita="ACI 318-19 Tabla 9.3.1.1 y §9.3.1.1.1 (p. 131), con $\\ell_n$ como la hoja; los extremos "
@@ -124,8 +144,11 @@ def capitulo(m):
 
     m.titulo("Limitaciones", 2)
     m.lista([
-        "De pórtico especial faltan el cortante por capacidad con $M_{pr}$ (§18.6.5) y el apoyo lateral de las "
-        "barras de §18.6.4.2.",
+        "$V_e$ sin nieve ($0.2S$) y solo en vigas con columna en los dos extremos (un alero o la cumbrera se "
+        "diseñan con el $V_u$ de las 13); con estribos uniformes, $V_c = 0$ en toda la viga si se anula en los "
+        "extremos (del lado seguro).",
+        "Los ganchos de las ramas van sobre las barras de abajo: una barra de arriba tiene apoyo solo si cae "
+        "en el mismo lugar.",
         "Sin patrones de carga viva en las vigas del 3D (la viva en todos los claros) ni torsión.",
         "Un bastón usa la misma barra que las corridas de su cara; no se revisa el anclaje en el nudo del que llega "
         "a la otra cara; $\\rho'$ cuenta solo las corridas.",

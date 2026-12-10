@@ -64,6 +64,10 @@ XI_LARGO_PLAZO = formulas.XI[60]       # ξ = 2: carga sostenida 5 años o más 
 PUNTOS_DEFLEXION = 41                  # puntos a lo largo de la viga para buscar la deflexión máxima
 N_FINO = 201                           # puntos de la integración de la deflexión (diagramas.deformada)
 CAPAS_MAXIMAS = 2                      # la hoja del usuario pide a lo más 2 capas de barras
+FACTOR_MPR = 1.25                      # Mpr: con 1.25fy y φ = 1 (ACI 318-19 §2.2, Mpr; §18.6.5.1, p. 305)
+APOYO_LATERAL_LIBRE = 6 * formulas.PULGADA     # §25.7.2.3(b) (p. 501): a no más de 6 in libres de una apoyada
+APOYO_LATERAL_SEPARACION = 14 * formulas.PULGADA   # §18.6.4.2 (p. 304): las apoyadas, a no más de 14 in
+NOMBRE_VE = "Ve (Mpr, §18.6.5)"
 MUERTA = Combinacion("Carga muerta (D)", {"D": 1.0})
 MUERTA_VIVA = Combinacion("D + L (servicio)", {"D": 1.0, "L": 1.0})
 PULGADA = formulas.PULGADA
@@ -155,6 +159,15 @@ class DisenoViga:
     my_max: object = field(default=None, repr=False)     # envolvente de las 13 en x: el mayor My
     my_min: object = field(default=None, repr=False)     # el menor My
     v_max: object = field(default=None, repr=False)      # el mayor |Vz|
+    v_grav: object = field(default=None, repr=False)     # Vz de (1.2 + 0.2SDS)D + L como viga simple entre caras
+    v_diseno: object = field(default=None, repr=False)   # el cortante de diseño: v_max o, en SMF, max(v_max, Ve)
+    v_ve: object = field(default=None, repr=False)       # Ve(x) por capacidad (SMF), o None
+    mpr: dict = field(default_factory=dict)              # {"i+", "i−", "j+", "j−": Mpr} (kN·m), en SMF
+    ve_sismo: tuple = (0.0, 0.0)                         # (Mpr−i + Mpr+j)/ℓn y (Mpr+i + Mpr−j)/ℓn (kN)
+    ve: Valor = field(default_factory=Valor)             # el mayor Ve(x) (en una cara)
+    vc_cero: bool = False                                # Vc = 0 en la zona de extremos (§18.6.5.2)
+    entre_columnas: bool = True                          # con columna en los dos nodos (si no, sin Ve)
+    motivo_vc: str = ""                                  # por qué sí o por qué no
     nombres: dict = field(default_factory=dict, repr=False)   # {"max"|"min"|"v": [combinación en cada x]}
     capacidad_pos: dict = field(default_factory=dict, repr=False)  # {barras abajo: Flexion}
     capacidad_neg: dict = field(default_factory=dict, repr=False)  # {barras arriba: Flexion}
@@ -538,11 +551,13 @@ def _disenar(modelo, eid, resultados, combinados, nombres, muerta, muerta_viva):
         _r, _t, d.largo = geometria(modelo, eid)
         d.xi, d.xj = caras(modelo, eid)
         d.condicion = condicion_apoyo(modelo, eid)
+        d.entre_columnas = entre_columnas(modelo, eid)
         todas = [carga for rc in resultados.values() for carga in rc.cargas_locales.get(eid, [])]
         d.zonas, bordes = _zonas(c, d.xi, d.xj)
         d.cortes = cc.cortes_bastones(c, d.xi, d.xj)
         d.x, d.lado = _puntos(d.largo, todas, d.xi, d.xj, bordes + cc.bordes_acero(c, d.xi, d.xj))
         _demandas(d, combinados, nombres)
+        d.v_grav = _cortante_gravedad(modelo, d, resultados)
         _capacidad(modelo, d, c)
         _cortante(modelo, d, c)
         # ---- Servicio: Ma de D y de D + L, e Ie (a media luz, §24.2.3.7)
@@ -602,6 +617,64 @@ def _demandas(d, combinados, nombres):
             setattr(d, campo, Valor(float(-d.my_min[idx]), lugar=_lugar(idx, n), combinacion=d.nombres["min"][idx]))
 
 
+def _cortante_gravedad(modelo, d, resultados):
+    """El cortante de (1.2 + 0.2SDS)D + 1.0L (R18.6.5; sin nieve) en los puntos de la viga, como viga simple
+    entre las caras: Vss(x) = Vz(x) − (My(xj) − My(xi))/ℓn. Es el equilibrio del tramo entre caras (dM/dx = V):
+    se quitan los momentos de los apoyos (que en Ve los ponen los Mpr) y quedan las cargas de la viga, también
+    las parciales de la losa."""
+    sds = float(getattr(modelo, "sds", 0.0) or 0.0)
+    rc = combinar(modelo, resultados, Combinacion("Gravedad sísmica", {"D": 1.2 + 0.2 * sds, "L": 1.0}))
+    f = diagramas.internas(d.largo, rc.res.fuerzas[d.eid], rc.cargas_locales.get(d.eid, []), d.x, d.lado)
+    vz, my = np.asarray(f["Vz"], dtype=float), np.asarray(f["My"], dtype=float)
+    return vz - (my[-1] - my[0]) / max(d.xj - d.xi, 1e-9)
+
+
+def entre_columnas(modelo, eid):
+    """Si a los dos nodos de la viga llega una columna: solo ahí se forman las rótulas en las dos caras del
+    mecanismo de §18.6.5.1. Un voladizo (alero) o una viga que llega a un nodo sin columna (la cumbrera del
+    techo) no tiene ese mecanismo: se diseña con el Vu del análisis."""
+    el = modelo.elementos[eid]
+    return all(any(otra != eid and nid in (e.ni, e.nj) and modelo.es_columna(otra)
+                   for otra, e in modelo.elementos.items()) for nid in (el.ni, el.nj))
+
+
+def mpr(c, lado, arriba):
+    """Mpr (kN·m) en la cara lado ("i" o "j") de la viga c: con 1.25fy y φ = 1 (§18.6.5.1), con las barras
+    que llegan a esa cara (arriba, las corridas y los bastones del apoyo; abajo, las corridas)."""
+    s = cc.en_cara(c, lado)
+    dt, dd = cc.peraltes_viga(s, arriba)
+    area = cc.area_superior(s) if arriba else cc.area_inferior(s)
+    return _flexion(area, dd, c.fc, FACTOR_MPR * c.fy, c.b, dt).mn
+
+
+def _ve(modelo, d, c):
+    """Ve(x) (§18.6.5.1): en la viga entre caras, Mpr de signo contrario en las dos caras (los dos sentidos
+    del sismo) más el cortante de gravedad como viga simple; d.v_diseno = max(Vu de las 13, Ve). Fuera de
+    pórtico especial, d.v_diseno = d.v_max."""
+    d.v_ve, d.mpr, d.ve_sismo, d.ve = None, {}, (0.0, 0.0), Valor()
+    if (not getattr(modelo, "portico_especial", False) or d.v_grav is None or d.ln <= 0
+            or not d.entre_columnas):
+        d.v_diseno = np.asarray(d.v_max, dtype=float)
+        return
+    d.mpr = {"i+": mpr(c, "i", False), "i−": mpr(c, "i", True), "j+": mpr(c, "j", False), "j−": mpr(c, "j", True)}
+    ve1 = (d.mpr["i−"] + d.mpr["j+"]) / d.ln
+    ve2 = (d.mpr["i+"] + d.mpr["j−"]) / d.ln
+    d.ve_sismo = (ve1, ve2)
+    vg = np.asarray(d.v_grav, dtype=float)
+    d.v_ve = np.maximum(np.abs(vg + ve1), np.abs(vg - ve2))
+    d.v_diseno = np.maximum(np.asarray(d.v_max, dtype=float), d.v_ve)
+    i = int(np.argmax(d.v_ve))
+    d.ve = Valor(float(d.v_ve[i]), lugar=_lugar_en(d, i) if len(d.x) > 2 else _lugar(i, len(d.x)),
+                 combinacion=NOMBRE_VE)
+
+
+def _nombre_v(d, i):
+    """La combinación del cortante de diseño en el punto i: la de las 13 o Ve."""
+    if d.v_ve is not None and d.v_ve[i] >= d.v_max[i] - 1e-9:
+        return NOMBRE_VE
+    return d.nombres["v"][i]
+
+
 def _capacidad(modelo, d, c):
     """Las capacidades en escalón, el punto que manda en + y en −, y los bastones necesarios."""
     d.capacidad_pos, d.capacidad_neg = capacidades(c)
@@ -630,16 +703,34 @@ def _cortante(modelo, d, c):
     av = c.ramas * formulas.area_barra(c.estribo) if c.estribo else 0.0
     _abajo, arriba = d.barras_en(d.x)
     especial = bool(getattr(modelo, "portico_especial", False))
+    _ve(modelo, d, c)
+    v = d.v_diseno
+    x = np.asarray(d.x, dtype=float)
+    # §18.6.5.2: Vc = 0 en los 2h de cada cara si el sismo da la mitad o más del cortante ahí y Pu < Ag·f'c/20
+    d.vc_cero, d.motivo_vc = False, ""
+    if d.v_ve is not None:
+        en_2h = (x <= d.xi + 2 * c.h + 1e-9) | (x >= d.xj - 2 * c.h - 1e-9)
+        sismo, maximo = max(d.ve_sismo), float(v[en_2h].max())
+        limite_p = c.b * c.h * c.fc / 20
+        a, b = sismo >= 0.5 * maximo - 1e-9, d.pu.valor < limite_p
+        d.vc_cero = a and b
+        d.motivo_vc = (f"el cortante sísmico {sismo:.1f} kN es {'≥' if a else '<'} la mitad del mayor en 2h "
+                       f"({maximo:.1f} kN) y Pu = {d.pu.valor:.1f} kN {'<' if b else '≥'} Ag·f'c/20 = "
+                       f"{limite_p:.1f} kN")
+    i = int(np.argmax(v))
+    d.vu = Valor(float(v[i]), lugar=_lugar(i, len(v)), combinacion=_nombre_v(d, i))
     for z in d.zonas:
         mascara = z.contiene(d.x)
-        idx = int(np.argmax(np.where(mascara, d.v_max, -1.0)))
-        z.vu = Valor(float(d.v_max[idx]), lugar=_lugar_en(d, idx), combinacion=d.nombres["v"][idx])
+        idx = int(np.argmax(np.where(mascara, v, -1.0)))
+        z.vu = Valor(float(v[idx]), lugar=_lugar_en(d, idx), combinacion=_nombre_v(d, idx))
         # El d y la As de arriba de la zona: los menores de los tramos que tiene (con o sin bastones)
         presentes = sorted({int(a) for a in arriba[mascara]}) or [c.n_sup]
         z.d = min(cc.peraltes_viga(cc.en_tramo(c, c.nx, k), True)[1] for k in presentes)
         z.area = formulas.area_barra(c.barra_sup, min(presentes))
         con_min = bool(c.estribo) and av / z.s >= formulas.av_minimo_por_s(c.fc, fyt, c.b) - 1e-12
         z.vc, z.ecuacion_vc = formulas.vc(c.fc, c.b, z.d, z.area, con_min)
+        if d.vc_cero and z.zona in ("extremos", ""):     # sin zonas: en toda la viga (del lado seguro)
+            z.vc, z.ecuacion_vc = 0.0, "cero"
         z.vs = formulas.vs(av, fyt, z.d, z.s) if c.estribo else 0.0
         z.phi_vn = formulas.PHI_CORTANTE * (z.vc + z.vs)
         z.s_requerida = (formulas.s_requerida(av, fyt, z.d, formulas.vs_requerido(z.vu.valor, z.vc))
@@ -650,7 +741,7 @@ def _cortante(modelo, d, c):
     d.s_requerida = (formulas.s_requerida(av, fyt, primera.d, formulas.vs_requerido(d.vu.valor, d.vc))
                      if av else math.inf)
     if len(d.zonas) > 1:
-        d.zona_necesaria = _zona_necesaria(np.asarray(d.x, dtype=float), [d.v_max], d.xi, d.xj, d.zonas[1].phi_vn)
+        d.zona_necesaria = _zona_necesaria(x, [v], d.xi, d.xj, d.zonas[1].phi_vn)
     d.zona_minima = max(d.zona_necesaria, 2 * c.h if especial else 0.0)
 
 
@@ -770,7 +861,8 @@ def comprobaciones(modelo, d):
     fyt = min(c.fyt, FYT_MAXIMO_CORTANTE)
     tope = (f" fyt = {c.fyt / cc.KSI:.0f} ksi se toma como 60 ksi (Tabla 20.2.2.4(a))."
             if c.estribo and c.fyt > FYT_MAXIMO_CORTANTE * (1 + 1e-9) else "")
-    texto_vc = {"a": "(a) 2λ√f'c·bw·d", "b": "(b) 8λρw^(1/3)√f'c·bw·d", "c": "(c) 8λsλρw^(1/3)√f'c·bw·d, sin Av,min"}
+    texto_vc = {"a": "(a) 2λ√f'c·bw·d", "b": "(b) 8λρw^(1/3)√f'c·bw·d", "c": "(c) 8λsλρw^(1/3)√f'c·bw·d, sin Av,min",
+                "cero": "Vc = 0 por §18.6.5.2"}
     av = c.ramas * formulas.area_barra(c.estribo) if c.estribo else 0.0
     zonas = d.zonas
     z_ext = cc.zona_extremo(c)
@@ -828,7 +920,8 @@ def comprobaciones(modelo, d):
                           texto_cita="§18.6.4.1(a) (p. 304)")
     if len(zonas) == 1 and cc.tiene_zonas(c):
         lista.agregar("Cortante", "Zonas de estribos: no caben", 2 * z_ext, "≤", d.ln, "seccion", "18.6.4.1",
-                      "las dos zonas de extremos ocupan todo ℓn: toda la viga va con la separación de los extremos",
+                      "las dos zonas de extremos no dejan centro, o le dejan menos que su separación (no cabría un "
+                      "estribo): toda la viga va con la separación de los extremos",
                       tipo="informativa", cumple=None, texto_cita="§18.6.4.1(a) (p. 304)")
 
     # ---- Pórtico especial (§18.6.3 y §18.6.4)
@@ -867,8 +960,9 @@ def _solo_corridas(d, arriba):
 
 
 def _v_en(d, x):
-    """El mayor |Vu| de las 13 en x (interpolado entre los puntos de la viga)."""
-    return float(np.interp(x, np.asarray(d.x, dtype=float), d.v_max))
+    """El cortante de diseño en x (el mayor |Vu| de las 13 o, en pórtico especial, Ve si es mayor),
+    interpolado entre los puntos de la viga."""
+    return float(np.interp(x, np.asarray(d.x, dtype=float), d.v_diseno if d.v_diseno is not None else d.v_max))
 
 
 def _comprobar_bastones(modelo, d, c, lista):
@@ -950,10 +1044,35 @@ def _comprobar_especial(d, c, lista):
     menor = min(d.capacidad_pos[c.nx].mn, d.capacidad_neg[c.n_sup].mn)
     lista.agregar(g, "En toda sección: Mn ≥ ¼ del mayor de las caras", menor, "≥", mayor / 4, "momento", "18.6.3.2",
                   "el menor de Mn+ y Mn− con las corridas, contra el mayor Mn de las caras")
+    # §18.6.5: el cortante por capacidad (ya está en el Vu de cada zona de cortante)
+    if not d.entre_columnas:
+        lista.agregar(g, "Cortante por capacidad Ve: no aplica", 0.0, "", None, "", "18.6.5.1",
+                      "a uno de sus nodos no llega una columna (un alero o la cumbrera): no hay rótulas en las dos "
+                      "caras; se diseña con el Vu de las 13", tipo="informativa", cumple=None,
+                      texto_cita="§18.6.5.1 (p. 305)")
+    if d.mpr:
+        lista.agregar(g, "Cortante por capacidad Ve", d.ve.valor, "", None, "fuerza", "18.6.5.1",
+                      f"Mpr (1.25fy, φ = 1): cara i {d.mpr['i+']:.1f} (+) / {d.mpr['i−']:.1f} (−), cara j "
+                      f"{d.mpr['j+']:.1f} (+) / {d.mpr['j−']:.1f} (−) kN·m; (Mpr−i + Mpr+j)/ℓn = {d.ve_sismo[0]:.1f} "
+                      f"y (Mpr+i + Mpr−j)/ℓn = {d.ve_sismo[1]:.1f} kN, más el cortante de (1.2 + 0.2SDS)D + L como "
+                      f"viga simple. Es el Vu de las zonas donde supera al de las 13. " + d.ve.detalle(),
+                      tipo="informativa", cumple=None, texto_cita="§18.6.5.1 (p. 305)")
+        lista.agregar(g, "Vc = 0 en 2h" if d.vc_cero else "Vc en 2h (no se anula)", 1.0 if d.vc_cero else 0.0, "",
+                      None, "", "18.6.5.2", d.motivo_vc + (
+                          "; sin zonas de estribos, Vc = 0 en toda la viga (del lado seguro)"
+                          if d.vc_cero and not cc.tiene_zonas(c) else ""),
+                      tipo="informativa", cumple=None, texto_cita="§18.6.5.2 (p. 305–306)")
     if not c.estribo:
         lista.agregar(g, "Estribos (aros en 2h)", 0.0, "", None, "", "18.6.4.1", "la viga no tiene estribos",
                       tipo="obligatoria", cumple=False)
         return
+    for arriba in (False, True):
+        sin_apoyo, libre, separacion, detalle = apoyo_lateral(c, arriba)
+        nombre = "arriba" if arriba else "abajo"
+        lista.agregar(g, f"Barras {nombre} con apoyo lateral", 0.0 if sin_apoyo else 1.0, "", None, "", "18.6.4.2",
+                      detalle, tipo="obligatoria", cumple=not sin_apoyo and libre <= APOYO_LATERAL_LIBRE + 1e-9
+                      and separacion <= APOYO_LATERAL_SEPARACION + 1e-9,
+                      texto_cita="§18.6.4.2 (p. 304) y §25.7.2.3 (p. 501)")
     z_ext = cc.zona_extremo(c)
     if cc.tiene_zonas(c):
         lista.agregar(g, "Zona de extremos ≥ 2h", z_ext, "≥", 2 * c.h, "seccion", "18.6.4.1",
@@ -971,6 +1090,32 @@ def _comprobar_especial(d, c, lista):
                       "estribos con ganchos sísmicos en el resto de la viga")
 
 
+def apoyo_lateral(c, arriba):
+    """§18.6.4.2 con §25.7.2.3: en la capa de afuera (abajo o arriba), las barras que tienen una rama del
+    estribo (las esquinas y los ganchos, cc.ramas_viga, a menos de un diámetro de la barra). Devuelve
+    (dos seguidas sin apoyo: bool, la mayor distancia libre de una sin apoyo a una apoyada (m), la mayor
+    separación entre apoyadas (m), el detalle)."""
+    numero = c.barra_sup if arriba else c.barra
+    db = formulas.diametro_barra(numero)
+    borde = c.recubrimiento + cc._d_estribo(c.estribo) + db / 2
+    z_afuera = c.h - borde if arriba else borde
+    xs = sorted({round(y, 6) for y, z, _n in cc.barras_viga(c) if abs(z - z_afuera) < 1e-6})
+    ramas = cc.ramas_viga(c)
+    apoyada = [any(abs(x - r) <= db for r in ramas) or k in (0, len(xs) - 1) for k, x in enumerate(xs)]
+    seguidas = any(not a and not b for a, b in zip(apoyada, apoyada[1:]))
+    libre, separacion = 0.0, 0.0
+    puestas = [x for x, a in zip(xs, apoyada) if a]
+    for x, a in zip(xs, apoyada):
+        if not a:
+            libre = max(libre, min(abs(x - y) for y in puestas) - db)
+    separacion = max((b - a for a, b in zip(puestas, puestas[1:])), default=0.0)
+    detalle = (f"{len(xs)} barras #{numero} en la capa de afuera, {sum(apoyada)} con una rama ({c.ramas} ramas): "
+               f"{'hay dos seguidas sin apoyo' if seguidas else 'una de por medio, al menos'}; la mayor distancia "
+               f"libre de una sin apoyo a una apoyada, {libre * 100:.1f} cm (≤ 6 in = 15.2 cm); entre apoyadas, "
+               f"{separacion * 100:.1f} cm (≤ 14 in = 35.6 cm)")
+    return seguidas, libre, separacion, detalle
+
+
 # ---------------------------------------------------------------- D/C
 def relacion_viga(modelo, d, rc):
     """(D/C de flexión, D/C de cortante) de la viga con los resultados rc (un caso o una combinación),
@@ -979,7 +1124,7 @@ def relacion_viga(modelo, d, rc):
         return math.nan, math.nan
     f = diagramas.internas(d.largo, rc.res.fuerzas[d.eid], rc.cargas_locales.get(d.eid, []), d.x, d.lado)
     my, vz = np.asarray(f["My"], dtype=float), np.asarray(f["Vz"], dtype=float)
-    return float(curva_dc(d, "My", my, d.x).max()), float((np.abs(vz) / d.phi_vn_en(d.x)).max())
+    return float(curva_dc(d, "My", my, d.x).max()), float(curva_dc(d, "Vz", vz, d.x).max())
 
 
 def curva_dc(d, componente, valores, x=None):
@@ -998,7 +1143,10 @@ def curva_dc(d, componente, valores, x=None):
             pos, neg = pos.reshape(v.shape), neg.reshape(v.shape)
         return np.where(v >= 0, v / pos, -v / neg)
     if componente == "Vz":
-        return np.abs(v) / (d.phi_vn if x is None else d.phi_vn_en(x))
+        v = np.abs(v)
+        if d.v_ve is not None and x is not None:         # en pórtico especial, el cortante de diseño es ≥ Ve
+            v = np.maximum(v, np.interp(np.asarray(x, dtype=float), np.asarray(d.x, dtype=float), d.v_ve))
+        return v / (d.phi_vn if x is None else d.phi_vn_en(x))
     return None
 
 

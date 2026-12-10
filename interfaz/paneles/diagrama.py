@@ -19,7 +19,8 @@ propias: lo que cambia lo que se ve es siempre la barra de arriba.
 - Con el momento o la cortante del plano de flexión fuerte de una viga diseñada (modelo/diseno_viga.py: el
   x–z local, analisis.eje_fuerte), o con el momento de un plano que contiene a una columna con diagrama de
   interacción, DOS gráficas lado a lado: a la izquierda «Resistencia» (el diagrama con +φMn y −φMn, en escalón
-  con los bastones, o ±φVn, en líneas a trazos y sin rótulos, y las caras de las columnas) y a la derecha «D/C» a
+  con los bastones, o ±φVn, en líneas a trazos y sin rótulos, y las caras de las columnas; en pórtico especial,
+  también ±Ve por capacidad, en trazo y punto) y a la derecha «D/C» a
   lo largo de la barra (Mu/φMn, Vu/φVn o el D/C P–M radial de la columna), pintada con el degradado del 3D
   (colores.degradado_dc), con el 1.0.
   En una viga, el D/C solo entre las caras (lo que se diseña); con la envolvente de diseño, el mayor de
@@ -343,6 +344,10 @@ class PanelDiagrama(QDockWidget):
                                   color=colores.DC_5, linewidth=1, linestyle="--")
                 else:
                     ax.axhline(valor / f, color=colores.DC_5, linewidth=1, linestyle="--")
+            if local != "My" and d.v_ve is not None:          # pórtico especial: ±Ve por capacidad (§18.6.5)
+                xv = np.asarray(d.x, dtype=float) / fl
+                for signo in (1, -1):
+                    ax.plot(xv, signo * np.asarray(d.v_ve) / f, color=colores.DC_4, linewidth=1, linestyle="-.")
             for eje in (ax, ax_dc):
                 for cara in (d.xi, d.xj):
                     eje.axvline(cara / fl, color=colores.INTERFAZ_DESHABILITADO, linewidth=0.8, linestyle=":")
@@ -398,6 +403,9 @@ class PanelDiagrama(QDockWidget):
             filas = [("+φMn", formato.cantidad(pos, "momento")), ("−φMn", formato.cantidad(-neg, "momento"))]
         else:
             filas = [("φVn", formato.cantidad(float(d.phi_vn_en(x)), "fuerza"))]
+            if d.v_ve is not None and d.xi - 1e-9 <= x <= d.xj + 1e-9:
+                filas.insert(0, ("Ve", formato.cantidad(float(np.interp(x, np.asarray(d.x, dtype=float), d.v_ve)),
+                                                        "fuerza")))
         if not d.xi - 1e-9 <= x <= d.xj + 1e-9:
             return filas + [("D/C", "—")]
         return filas + [("D/C", _texto_dc(float(max(curva_dc(d, local, valores, x)))))]

@@ -893,11 +893,87 @@ def verificar_viga_rectangular():
 
 
 def _estribos_del_marco(m, disenos):
-    """True si todas las vigas diseñadas llevan estribos de 2 ramas con el fyt de su barra: los #3 de 40 ksi y los
-    #4 de 60 ksi (ejemplos/marco_viguetas.FY_ESTRIBO; decisión del usuario, 2026-12-08)."""
+    """True si las vigas de los pisos (60 × 75) llevan #4 de 4 ramas y las del techo #3 de 2 ramas, cada uno con
+    el fyt de su barra: los #3 de 40 ksi y los #4 de 60 ksi (ejemplos/marco_viguetas.FY_ESTRIBO; decisión del
+    usuario, 2026-12-10: más ramas con Ve y §18.6.4.2)."""
     from ejemplos.marco_viguetas import FY_ESTRIBO
     secciones = [m.secciones[m.elementos[eid].seccion].concreto for eid in disenos]
-    return all(c.ramas == 2 and abs(c.fyt - FY_ESTRIBO[c.estribo]) < 1e-6 for c in secciones)
+    return all(c.ramas == (4 if abs(c.b - 0.60) < 1e-9 else 2) and abs(c.fyt - FY_ESTRIBO[c.estribo]) < 1e-6
+               for c in secciones)
+
+
+def verificar_ve():
+    """El cortante por capacidad (ACI 318-19 §18.6.5, PDF p. 305) a mano, en un pórtico de una crujía (columnas de
+    3 m de 50 × 50 empotradas y una viga de 6 m de 30 × 50) con una carga muerta uniforme y sin peso propio:
+    - Mpr = T·(d − a/2) con T = As·1.25fy y a = T/(0.85·f'c·b), con las barras de cada cara;
+    - en la cara, Ve = (Mpr−i + Mpr+j)/ℓn + wu·ℓn/2, con wu = (1.2 + 0.2SDS)·w (el cortante de gravedad como viga
+      simple entre caras, aunque el análisis tenga momentos en los apoyos);
+    - Vc = 0 en los extremos cuando el sismo da la mitad o más (§18.6.5.2) y no cuando no;
+    - sin pórtico especial no hay Ve;
+    y el apoyo lateral de las barras (§18.6.4.2 con §25.7.2.3, PDF p. 304 y 501): 6 barras abajo y arriba con 2
+    ramas no cumple; con 4 sí."""
+    from calculo.concreto import PSI
+    from calculo.diseno import viga as v
+    from modelo import concreto as cc
+    from modelo import diseno_viga as dv
+    print("\n===== CORTANTE POR CAPACIDAD Ve CON Mpr (ACI 318-19 §18.6.5) =====")
+
+    def portico(w, especial=True):
+        s = Modelo()
+        s.portico_especial = especial
+        mat = cc.crear_material(s, "", fc=4000 * PSI, gamma=0.0)
+        col, _nueva = cc.buscar_o_crear_seccion(s, mat, 0.50, 0.50, 0.06, 8, 3, 3)
+        viga = cc.crear_seccion_viga(s, mat, b=0.30, h=0.50, n=3, barra=6, n_sup=4, barra_sup=6,
+                                     rec=1.5 * v.PULGADA, estribo=4, s_estribo=0.10, s_centro=0.20)
+        n = [s.agregar_nodo(0, 0, 0), s.agregar_nodo(0, 0, 3), s.agregar_nodo(6, 0, 3), s.agregar_nodo(6, 0, 0)]
+        for k in (n[0], n[3]):
+            s.restringir(k)
+        s.agregar_elemento(n[0], n[1], mat, col)
+        s.agregar_elemento(n[3], n[2], mat, col)
+        eid = s.agregar_elemento(n[1], n[2], mat, viga)
+        s.agregar_carga_barra(eid, "uniforme", -w, "Z", caso=s.caso_inicial())
+        return s, disenar_vigas_(s, eid)
+
+    def disenar_vigas_(s, eid):
+        return dv.disenar_vigas(s, analizar(s))[eid]
+
+    def mpr_a_mano(c, cuantas, arriba):
+        area = v.area_barra(c.barra_sup if arriba else c.barra, cuantas)
+        dd = cc.peraltes_viga(cc.en_tramo(c, c.nx, cuantas) if arriba else cc.en_tramo(c, cuantas, c.n_sup), arriba)[1]
+        t = area * 1.25 * c.fy
+        a = t / (0.85 * c.fc * c.b)
+        return t * (dd - a / 2)
+
+    w = 8.0
+    s, d = portico(w)
+    c = d.concreto
+    mas, menos = mpr_a_mano(c, c.nx, False), mpr_a_mano(c, c.n_sup, True)
+    wu = (1.2 + 0.2 * s.sds) * w
+    ve = (menos + mas) / d.ln + wu * d.ln / 2
+    comprobar(f"Mpr+ = {d.mpr['i+']:.2f} y Mpr− = {d.mpr['i−']:.2f} kN·m (a mano {mas:.2f} y {menos:.2f}: T·(d − a/2) "
+              "con 1.25fy)", abs(d.mpr["i+"] - mas) < 1e-6 and abs(d.mpr["i−"] - menos) < 1e-6)
+    comprobar(f"Ve en la cara = {d.ve.valor:.2f} kN = (Mpr− + Mpr+)/ℓn + wu·ℓn/2 = {ve:.2f} (ℓn = {d.ln:.2f} m, "
+              f"wu = (1.2 + 0.2·{s.sds:g})·{w:g}); el cortante de gravedad en la cara, {d.v_grav[0]:.3f} = wu·ℓn/2 = "
+              f"{wu * d.ln / 2:.3f}, aunque los apoyos tengan momento",
+              abs(d.ve.valor - ve) < 1e-6 and abs(d.v_grav[0] - wu * d.ln / 2) < 1e-6
+              and abs(d.vu.valor - ve) < 1e-6 and d.vu.combinacion == dv.NOMBRE_VE)
+    extremos = d.zonas[0]
+    comprobar(f"Sismo {d.ve_sismo[0]:.1f} kN ≥ ½ Ve: Vc = 0 en los extremos y φVn = 0.75·Vs = {extremos.phi_vn:.2f} kN; "
+              f"en el centro, Vc = {d.zonas[1].vc:.2f} kN", d.vc_cero and extremos.vc == 0.0
+              and abs(extremos.phi_vn - 0.75 * extremos.vs) < 1e-9 and d.zonas[1].vc > 0)
+    _s, pesada = portico(160.0)
+    comprobar(f"Con w = 160 kN/m la gravedad pasa de la mitad (sismo {pesada.ve_sismo[0]:.1f} de "
+              f"{pesada.ve.valor:.1f} kN): Vc no se anula", not pesada.vc_cero and pesada.zonas[0].vc > 0)
+    _s, normal = portico(w, especial=False)
+    comprobar("Sin pórtico especial no hay Ve: el cortante de diseño es el de las 13",
+              normal.v_ve is None and not normal.mpr and abs(normal.vu.valor - max(normal.v_max)) < 1e-9)
+    base = cc.Concreto("viga", 4000 * PSI, 0.06, 6, b=0.60, h=0.75, nx=6, n_sup=6, barra_sup=6,
+                       recubrimiento=1.5 * v.PULGADA, estribo=4, s_estribo=0.10)
+    from dataclasses import replace
+    dos, cuatro = replace(base, ramas=2), replace(base, ramas=4)
+    comprobar("§18.6.4.2: 6 barras abajo y arriba con 2 ramas, dos seguidas sin apoyo (no cumple); con 4 ramas, "
+              "una de por medio", dv.apoyo_lateral(dos, False)[0] and dv.apoyo_lateral(dos, True)[0]
+              and not dv.apoyo_lateral(cuatro, False)[0] and not dv.apoyo_lateral(cuatro, True)[0])
 
 
 def verificar_diseno_viga():
@@ -934,26 +1010,33 @@ def verificar_diseno_viga():
     # del salón es #4 de 2 ramas (2026-12-08: 2 ramas como máximo; antes #3 de 4 ramas: s req 20.88 cm, λΔ 1.6674).
     # Después, una sola viga de 60 × 75 en todos los pisos (antes 805.44, 540.20, 388.50 y 522.47; s req 18.40 cm,
     # Ma 218.57 y λΔ 1.6661). Con el suelo de Emilio (clase D, SDS 0.82): con la clase E eran 720.50, 520.62,
-    # 530.05 y 655.25, y s req 21.48 cm
+    # 530.05 y 655.25, y s req 21.48 cm. Desde el 2026-12-10, el cortante de diseño es el mayor del de las 13 y Ve
+    # (§18.6.5, ver verificar_ve): en el salón 697.89 (Vc con la (a)) y en el pasillo 940.17 (Vc = 0); s req con 4
+    # ramas #4 (antes, con el Vu de las 13 y 2 ramas, 20.72 cm)
     mu_cara = max(salon.mu_neg_i, salon.mu_neg_j, key=lambda x: x.valor)
-    comprobar(f"Salón del piso 000: Mu− = {mu_cara.valor:.2f} kN·m y Vu = {salon.vu.valor:.2f} kN en la cara "
-              f"(721.82 y 529.88, con {mu_cara.combinacion})",
-              abs(mu_cara.valor - 721.82) < 0.01 and abs(salon.vu.valor - 529.88) < 0.01)
+    comprobar(f"Salón del piso 000: Mu− = {mu_cara.valor:.2f} kN·m y Vu = {max(salon.v_max):.2f} kN en la cara "
+              f"(721.82 y 529.88, con {mu_cara.combinacion}); Ve = {salon.vu.valor:.2f} kN (697.89)",
+              abs(mu_cara.valor - 721.82) < 0.01 and abs(max(salon.v_max) - 529.88) < 0.01
+              and abs(salon.vu.valor - 697.89) < 0.01 and salon.vu.combinacion.startswith("Ve"))
     comprobar(f"Pasillo: Mu+ = {pasillo.mu_pos_max.valor:.2f} kN·m (en la cara, con {pasillo.mu_pos_max.combinacion}) y "
-              f"Vu = {pasillo.vu.valor:.2f} kN (508.86 y 641.25)",
-              abs(pasillo.mu_pos_max.valor - 508.86) < 0.01 and abs(pasillo.vu.valor - 641.25) < 0.01)
+              f"Vu = {max(pasillo.v_max):.2f} kN (508.86 y 641.25); Ve = {pasillo.vu.valor:.2f} kN (940.17)",
+              abs(pasillo.mu_pos_max.valor - 508.86) < 0.01 and abs(max(pasillo.v_max) - 641.25) < 0.01
+              and abs(pasillo.vu.valor - 940.17) < 0.01)
     comprobar(f"Salón: s req = {salon.s_requerida * 100:.2f} cm con Vc (a) = {salon.vc:.2f} kN (el mayor de (a) y (b) "
-              "de la Tabla 22.5.5.1)", salon.ecuacion_vc == "a" and 0.2071 < salon.s_requerida < 0.2073)
+              "de la Tabla 22.5.5.1; el sismo no llega a la mitad de Ve: Vc no se anula); en el pasillo Vc = 0",
+              salon.ecuacion_vc == "a" and not salon.vc_cero and 0.2518 < salon.s_requerida < 0.2520
+              and pasillo.vc_cero and pasillo.vc == 0.0)
     cs = salon.concreto
-    lam = 2 / (1 + 50 * v.area_barra(8, 3) / (cs.b * cc.peralte_positivo(cs)))
+    lam = 2 / (1 + 50 * v.area_barra(8, cs.n_sup) / (cs.b * cc.peralte_positivo(cs)))
     comprobar(f"Ma(D) = {salon.ma.valor:.2f} kN·m (221.86) e Ie = {salon.ie / salon.ig:.4f}·Ig; λΔ = "
-              f"{salon.lambda_d:.4f} = 2/(1 + 50ρ') = {lam:.4f}, con ρ' de las 3 corridas (las barras de arriba a "
+              f"{salon.lambda_d:.4f} = 2/(1 + 50ρ') = {lam:.4f}, con ρ' de las {cs.n_sup} corridas (las barras de arriba a "
               f"media luz); λΔ·ΔD = {salon.delta_largo * 1000:.2f} mm ≤ ℓn/480 = {salon.ln / 480 * 1000:.2f} mm",
               abs(salon.ma.valor - 221.86) < 0.01 and abs(salon.lambda_d - lam) < 1e-12
               and salon.delta_largo < salon.ln / 480)
     fallan = [(eid, x.nombre) for eid, dv in disenos.items() for x in dv.comprobaciones if x.cumple is False]
     comprobar(f"Todas las vigas del marco cumplen (las {len(disenos)}, con el techo): {fallan}", not fallan)
-    comprobar("Todas con estribos de 2 ramas y fyt de 40 ksi en los #3 y de 60 ksi en los #4 (decisión del usuario)",
+    comprobar("Pisos con #4 de 4 ramas y techo con #3 de 2 ramas, fyt de 40 ksi en los #3 y de 60 ksi en los #4 "
+              "(decisión del usuario)",
               _estribos_del_marco(m, disenos))
 
     # La viga de respaldo/VIGAS.sm suelta (40 × 70, 5 #8 abajo, 6 #8 corridas arriba y 2 bastones en cada apoyo, de
@@ -979,9 +1062,11 @@ def verificar_diseno_viga():
               and abs(dos.lambda_d - 1.2523) < 5e-5)
     fallan = [x.nombre for x in dos.comprobaciones if x.cumple is False]
     comprobar(f"Con Vu = {dos.vu.valor:.1f} kN y 2 ramas no cumple la distancia entre ramas a lo ancho (31.11 > "
-              f"30.48 cm); con 3 cumple todo: {fallan}",
-              fallan == ["Distancia entre ramas a lo ancho ≤ máx"]
-              and not [x for x in tres.comprobaciones if x.cumple is False])
+              f"30.48 cm) ni, en pórtico especial, el apoyo lateral de sus 5 y 6 barras (§18.6.4.2); con 3 cumple "
+              f"la distancia y abajo, pero arriba sus 6 barras no caen sobre el gancho del centro: {fallan}",
+              fallan == ["Distancia entre ramas a lo ancho ≤ máx", "Barras abajo con apoyo lateral",
+                         "Barras arriba con apoyo lateral"]
+              and [x.nombre for x in tres.comprobaciones if x.cumple is False] == ["Barras arriba con apoyo lateral"])
 
     # Viga simple a mano: 30 × 50, 6 m, articulada en los dos extremos, carga muerta uniforme
     s = Modelo()
@@ -1522,7 +1607,8 @@ def verificar_marco_empotrado():
     disenos = disenar_vigas(m, res, combinados)
     fallan = [eid for eid, d in disenos.items() if d.error or any(c.cumple is False for c in d.comprobaciones)]
     comprobar(f"Empotrado: las {len(disenos)} vigas cumplen todas sus comprobaciones", len(disenos) == 13 and not fallan)
-    comprobar("Empotrado: estribos de 2 ramas, los #3 con fyt de 40 ksi y los #4 con 60 ksi",
+    comprobar("Empotrado: pisos con #4 de 4 ramas y techo con #3 de 2 ramas, los #3 con fyt de 40 ksi y los #4 "
+              "con 60 ksi",
               _estribos_del_marco(m, disenos))
     dc = max(r.dc for r in mi.relaciones_columnas(m, combinados).values())
     comprobar(f"Empotrado: D/C P–M máximo de las columnas = {dc:.3f} ≤ 1", dc <= 1.0)
@@ -2624,6 +2710,7 @@ if __name__ == "__main__":
     verificar_diseno_vigueta()
     verificar_viga_rectangular()
     verificar_diseno_viga()
+    verificar_ve()
     verificar_estribos_en_zonas()
     verificar_acero_por_partes()
     verificar_vigas_continuas()

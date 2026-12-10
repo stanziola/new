@@ -18,9 +18,10 @@ Secciones (2026-12-08, pedido del usuario: "las columnas todas iguales pero las 
 altura, que cumplan, que no sea más de #8 y lo más óptimo"; y después: "como que vigas de 110 cm": ninguna viga
 pasa de 75 cm, tampoco la sísmica): COLUMNA y VIGAS, abajo. Hoy (2026-12-08, "coloca las vigas todas como la
 más crítica"): columnas de 70 × 70 con 16 #8 y **una sola viga de 60 × 75 en todos los pisos** (−100 a 200, salón
-y pasillo: 8 #6 abajo y 6 #8 arriba, #4 de 2 ramas a 11/30 cm), y 25 × 55 en el techo. Desde el 2026-12-10, con
-acero por partes: de las 6 #8 de arriba, 3 corridas y 3 en cada apoyo con su largo (1.45 m en el salón y 1.15 m en
-el pasillo), y cada piso (salón + pasillo) y el techo (de alero a alero) como **vigas continuas**. Antes las vigas iban por
+y pasillo), y 25 × 55 en el techo. Desde el 2026-12-10, con acero por partes y cada piso (salón + pasillo) y el
+techo (de alero a alero) como **vigas continuas**; y, el mismo día, con el **cortante por capacidad Ve** (Mpr con
+1.25fy, §18.6.5) y el apoyo lateral de las barras (§18.6.4.2): 6 #7 abajo, 4 #8 corridas arriba + 2 #8 en cada
+apoyo, estribos #4 de 4 ramas (ver VIGA_PISOS). Antes las vigas iban por
 nivel (55 × 75 a 60 × 75, 30 × 75 en el 200, pasillos de 60–65) con columnas de 24 #7; con la de 60 × 75 en el
 pasillo ya no se cumple ℓn ≥ 4d (§18.6.2.1(a): 2.30 < 2.76 m), que frameS no revisa. Las de antes las buscó un optimizador (búsqueda por coordenadas, unos 5 000 diseños) con el menor
 costo, un índice con precios supuestos ($250/m³ de concreto con encofrado y $1.50/kg de acero colocado), que cumple:
@@ -35,9 +36,8 @@ costo, un índice con precios supuestos ($250/m³ de concreto con encofrado y $1
   exento por §18.7.3.1;
 - la viga sísmica a tracción y compresión (§18.13.4.3) y la deriva con Cd = 5.5, Ie = 1.25 y Δa = 0.015·hsx.
 Con columnas de 65 × 65 no hay vigas de 75 cm que cumplan la deriva; sin el tope salían vigas de 110 cm con
-columnas de 60 × 60, alrededor de 15 % más baratas. Sin el cortante por capacidad Ve con Mpr (§18.6.5): los estribos van con el
-Vu del análisis (decisión del usuario; con Ve, los pasillos de los pisos 000 y 200 no alcanzarían ni con el Vs
-máximo de §22.5.1.2), ni el cortante, los aros y la esbeltez de las columnas (etapa 4).
+columnas de 60 × 60, alrededor de 15 % más baratas. Sin el cortante, los aros y la esbeltez de las columnas
+(etapa 4).
 
 Columnas (2026-12-08, pedido del usuario: "mejor hazlo como Emilio… 32 #8 me parecen demasiadas"): columna fuerte–viga
 débil (§18.7.3.2) se revisa en los nudos de los pisos y **no en los de la base**, como en la hoja de Emilio
@@ -48,16 +48,14 @@ mínimo queda en 1.17 < 1.2); sin ella, 70 × 70 con 16 #8 (ρ = 1.65 %) da un m
 misma deriva (el acero no cambia la rigidez). Es el mismo armado de la variante empotrada. Se sigue sumando la
 loseta (malla ρ = 0.0018, hf = 10 cm) a Mnb, como pide §18.7.3.2.
 
-Estribos (2026-12-08, pedido del usuario: "todas max 2 ramas pero asegúrate que cumplan; 40 ksi si son #3, 60 para
-#4"): todas las vigas de los dos marcos llevan un estribo cerrado de **2 ramas**, sin ganchos intermedios; los #3
-con fyt = 40 ksi (Acero Grado 40, FY_ESTRIBO) y los #4 con 60 ksi. Las b, h y barras longitudinales no cambiaron:
-solo el estribo y sus separaciones, los más livianos que cumplen todas las comprobaciones del programa (cortante,
-Av,min, separaciones a lo largo y entre ramas a lo ancho) y los topes de §18.6.4.4, §18.6.4.6 y §18.13.4.4(b), a
-7 cm o más (el salón del 000 empotrado necesita #3 a 5 cm: con #4 el d baja y φMn− queda 0.5 % corto). Queda sin
-cumplir, a sabiendas (el usuario eligió lo que revisa frameS), §18.6.4.2 con §25.7.2.3(a): en la zona de aros,
-apoyo lateral en la esquina y en una barra de por medio, a 14 in o menos; con 2 ramas eso permite solo 3 barras en
-la capa de afuera y vigas de unos 45 cm de ancho como máximo (con esas vigas y h ≤ 75 cm la deriva del articulado
-no cumple ni con columnas de 100 × 100). Antes llevaban 3 o 4 ramas por esa regla.
+Estribos (2026-12-10, con Ve; decisión del usuario: "más ramas"): las vigas de los pisos llevan #4 (fyt = 60 ksi)
+de **4 ramas**, que también dan el apoyo lateral de §18.6.4.2 con §25.7.2.3 (esquinas y una barra de por medio,
+a 6 in libres o menos y a 14 in entre apoyadas). En los 2h de cada cara del pasillo y de la viga sísmica Vc = 0
+(§18.6.5.2: el sismo da más de la mitad del cortante); en el salón no (la gravedad pesa más). El techo sigue con
+#3 de 2 ramas (fyt = 40 ksi, FY_ESTRIBO): sus aleros y las vigas de la cumbrera no tienen columna en los dos
+extremos (sin el mecanismo de §18.6.5.1) y la del pasillo alcanza. Del 2026-12-08 al 2026-12-10 todas llevaban
+2 ramas (pedido del usuario) y §18.6.4.2 quedaba sin cumplir a sabiendas. El cortante de los nudos (§18.8) cambia
+menos de 1 % (1.25fy·As de las vigas: 53.6 cm² contra 53.2).
 
 Apoyos (2026-12-02, antes empotrados): articulados en −100, sin modelar las zapatas. Dejan girar la base en el
 plano del marco. Como los tres están en una línea, el primero restringe también φy: si no, el marco se vuelca
@@ -68,7 +66,8 @@ Base empotrada (2026-12-08, pedido del usuario: "el mismo modelo pero con empotr
 VIGAS_EMPOTRADO, que salieron del mismo optimizador y cumplen lo mismo, salvo columna fuerte–viga débil en la
 base (igual que ahora en el articulado): ahí la rótula de la columna es parte del mecanismo que busca la regla. Las
 columnas siguen en 70 × 70 (16 #8; con 65 × 65 no alcanza el cortante de los nudos); las vigas de los pisos,
-desde el 2026-12-08, también una sola de 60 × 75 (VIGA_PISOS_EMPOTRADO), con menos acero que la del articulado.
+desde el 2026-12-08, también una sola de 60 × 75 (VIGA_PISOS_EMPOTRADO); desde el 2026-12-10, con Ve, la misma
+del articulado.
 El momento de la base pasa a la cimentación, que no se modela (con la base articulada, ninguno).
 
 Viga sísmica: une las columnas en −100, en los dos claros. Con el suelo clase E de antes la pedía el ACI 318-19
@@ -160,14 +159,17 @@ COLUMNA = {"lado": 0.70, "barra": 8, "por_cara": 5}
 # s_estribo en los extremos (2h desde cada cara, §18.6.4.4) y s_centro en el resto (≤ d/2, §18.6.4.6). Desde el
 # 2026-12-08 (pedido del usuario: "coloca las vigas todas como la más crítica"), una sola sección en todas las vigas
 # de los pisos (−100 a 200, salón y pasillo): la de 60 × 75, con el acero de la más exigida; el techo, aparte.
-# Acero por partes (2026-12-10, pedido del usuario; "solo darles largo": las mismas 6 #8 de arriba): 3 #8 corridas
-# (con 2, As < As,min, que en pórtico especial se pide en toda sección, §18.6.3.1) y 3 #8 en cada apoyo, con el
-# largo necesario redondeado a 5 cm (hasta donde alcanzan las corridas + d, y al menos ℓd = 1.13 m; §9.7.3.3 y
-# §25.4.2.4): 1.45 m desde la cara en el salón y 1.15 m en el pasillo
-VIGA_PISOS = dict(b=0.60, h=0.75, n=8, barra=6, n_sup=3, barra_sup=8, bastones_i=3, bastones_j=3, estribo=4,
-                  s_estribo=0.11, s_centro=0.30, ramas=2)
-VIGA_SALON = dict(VIGA_PISOS, largo_i=1.45, largo_j=1.45)
-VIGA_PASILLO = dict(VIGA_PISOS, largo_i=1.15, largo_j=1.15)
+# Desde el 2026-12-10, con el cortante por capacidad Ve (Mpr con 1.25fy, §18.6.5) y el apoyo lateral de las barras
+# (§18.6.4.2), por pedido del usuario ("más ramas"): 6 #7 abajo y arriba 4 #8 corridas + 2 #8 en cada apoyo (las
+# mismas 6 #8 en la cara), estribos #4 de 4 ramas. En el salón, bastones de 1.15 m desde la cara y estribos a
+# 12.5 cm en 2h y 32.5 en el centro; en el pasillo (ℓn = 2.30 m, Ve ≈ 940 kN con Vc = 0, §18.6.5.2) los bastones
+# llegan de cara a cara (en un corte, Vu pasaría de ⅔φVn, §9.7.3.5) y los estribos van a 10 cm en todo el claro.
+# Los buscó modelo/armado_viga.buscar_armado (el de la viga más exigida, el 000) y cumplen en los cuatro pisos de
+# los dos marcos, con columna fuerte–viga débil en 1.33 (antes: 8 #6 abajo, 3 + 3 #8 arriba y 2 ramas)
+VIGA_PISOS = dict(b=0.60, h=0.75, n=6, barra=7, n_sup=4, barra_sup=8, bastones_i=2, bastones_j=2, estribo=4,
+                  s_estribo=0.125, s_centro=0.325, ramas=4)
+VIGA_SALON = dict(VIGA_PISOS, largo_i=1.15, largo_j=1.15)
+VIGA_PASILLO = dict(VIGA_PISOS, largo_i=2.30, largo_j=2.30, s_estribo=0.10, s_centro=0.0)
 VIGAS = {
     **{nivel: {"salon": VIGA_SALON, "pasillo": VIGA_PASILLO} for nivel in ("N.P.A. -100", "N.P.A. 000", "N.P.A. 100",
                                                                         "N.P.A. 200")},
@@ -181,10 +183,11 @@ VIGAS = {
 # Las columnas no bajan de 70 × 70 (con 65 × 65 no alcanza el cortante de los nudos, §18.8.4, y la deriva queda en
 # 0.99), pero llevan 16 #8 (ρ = 1.65 %). Las vigas de los pisos, también aquí una sola sección de 60 × 75
 COLUMNA_EMPOTRADO = {"lado": 0.70, "barra": 8, "por_cara": 5}
-VIGA_PISOS_EMPOTRADO = dict(b=0.60, h=0.75, n=5, barra=7, n_sup=3, barra_sup=8, bastones_i=3, bastones_j=3,
-                            estribo=4, s_estribo=0.13, s_centro=0.30, ramas=2)
-VIGA_SALON_EMPOTRADO = dict(VIGA_PISOS_EMPOTRADO, largo_i=1.40, largo_j=1.40)
-VIGA_PASILLO_EMPOTRADO = dict(VIGA_PISOS_EMPOTRADO, largo_i=1.15, largo_j=1.15)
+# (desde el 2026-12-10, con Ve, la misma que la del articulado: es la que pide el cortante por capacidad, que
+# depende del acero y no de los apoyos)
+VIGA_PISOS_EMPOTRADO = VIGA_PISOS
+VIGA_SALON_EMPOTRADO = VIGA_SALON
+VIGA_PASILLO_EMPOTRADO = VIGA_PASILLO
 VIGAS_EMPOTRADO = {
     **{nivel: {"salon": VIGA_SALON_EMPOTRADO, "pasillo": VIGA_PASILLO_EMPOTRADO}
        for nivel in ("N.P.A. -100", "N.P.A. 000", "N.P.A. 100", "N.P.A. 200")},

@@ -43,6 +43,8 @@ from modelo import vigas_continuas as vc
 
 BARRA_MINIMA = 4                       # la barra longitudinal más delgada que se prueba
 ESTRIBO_MAXIMO = 5                     # el estribo más grueso que se prueba
+RAMAS_MAXIMAS = 4                      # en pórtico especial se prueban de las ramas de la sección hasta estas
+                                       # (decisión del usuario, 2026-12-10: más ramas con Ve y §18.6.4.2)
 REDONDEO_LARGO = 0.05                  # m: largos de bastones y de la zona de extremos, hacia arriba
 REDONDEO_S = 0.025                     # m: separación de estribos, hacia abajo
 S_MINIMA = 0.05                        # m: con menos, se prueba el estribo siguiente
@@ -52,6 +54,8 @@ DENSIDAD_ACERO = 7850.0                # kg/m³
 PIEZA_KG = 2.0                         # índice de costo: una barra longitudinal más "pesa" 2 kg (mano de obra)
 PIEZA_ESTRIBO_KG = 0.5                 # y un estribo más, 0.5 kg
 CANDIDATOS_ESTRIBOS = 8                # cuántos armados que cumplen la flexión se completan con sus estribos
+CANDIDATOS_APOYO = 80                  # y, si ninguno da apoyo lateral a las barras (§18.6.4.2), hasta estos
+PENALIDAD_APOYO = 1e6                  # kg: un armado sin el apoyo lateral de §18.6.4.2 va después de todos
 
 
 @dataclass
@@ -82,7 +86,8 @@ def reevaluar(modelo, d0, c):
     """Un DisenoViga de la sección c con las demandas de d0 (su envolvente de las 13; en los puntos nuevos de c,
     los cortes de sus bastones y los bordes de sus zonas, interpolada) y la deflexión de d0 (no se vuelve a
     resolver el modelo)."""
-    d = dv.DisenoViga(d0.eid, c, largo=d0.largo, xi=d0.xi, xj=d0.xj, condicion=d0.condicion)
+    d = dv.DisenoViga(d0.eid, c, largo=d0.largo, xi=d0.xi, xj=d0.xj, condicion=d0.condicion,
+                      entre_columnas=d0.entre_columnas)
     for campo in SERVICIO:
         setattr(d, campo, getattr(d0, campo))
     d.zonas, bordes = dv._zonas(c, d.xi, d.xj)
@@ -95,6 +100,8 @@ def reevaluar(modelo, d0, c):
     d.my_max = np.concatenate([d0.my_max, np.interp(nuevos, x0, d0.my_max)])[orden]
     d.my_min = np.concatenate([d0.my_min, np.interp(nuevos, x0, d0.my_min)])[orden]
     d.v_max = np.concatenate([d0.v_max, np.interp(nuevos, x0, d0.v_max)])[orden]
+    if d0.v_grav is not None:
+        d.v_grav = np.concatenate([d0.v_grav, np.interp(nuevos, x0, d0.v_grav)])[orden]
     cercano = [int(np.argmin(np.abs(x0 - b))) for b in nuevos]
     d.nombres = {k: [(list(v) + [v[i] for i in cercano])[j] for j in orden] for k, v in d0.nombres.items()}
     d.vu, d.pu, d.mz = d0.vu, d0.pu, d0.mz
@@ -147,6 +154,7 @@ def buscar_armado(modelo, disenos, barras, barra_maxima=8):
 
 
 CANDIDATOS_ARRIBA = 6                  # los armados de arriba más livianos con los que se prueba el de abajo
+CANDIDATOS_ARRIBA_ESPECIAL = 16        # en pórtico especial, más: §18.6.4.2 pide barras de arriba y de abajo que casen
 
 
 def _armar(modelo, disenos, a, barra_maxima):
@@ -175,7 +183,7 @@ def _armar(modelo, disenos, a, barra_maxima):
 
     # ---- 2. Abajo, con cada uno de esos; después, el más liviano que pasa todas las de flexión
     candidatos = []
-    for _vol, arriba in arribas[:CANDIDATOS_ARRIBA]:
+    for _vol, arriba in arribas[:CANDIDATOS_ARRIBA_ESPECIAL if especial else CANDIDATOS_ARRIBA]:
         for nb in barras:
             for kc in range(2, 41):
                 r = _probar_abajo(modelo, por_eid, arriba, nb, kc, especial)
@@ -184,11 +192,15 @@ def _armar(modelo, disenos, a, barra_maxima):
                 if r is not None:
                     candidatos.append(r)
     candidatos.sort(key=lambda r: r[0])
+    if especial:                # primero los que pueden dar apoyo lateral a sus barras (§18.6.4.2) con sus ramas
+        candidatos.sort(key=lambda r: not all(apoyo_lateral_posible(r[1][e]) for e in grupo))
 
     # ---- 3. Estribos y 4. cortes en tracción, en los más baratos que cumplen la flexión; el de menor costo total
     mejor, probados, error = None, 0, None
     for costo, s in candidatos:
-        if mejor is not None and (costo >= mejor[0] or probados >= CANDIDATOS_ESTRIBOS):
+        sin_apoyo = mejor is not None and mejor[0] >= PENALIDAD_APOYO
+        if mejor is not None and ((costo >= mejor[0] or probados >= CANDIDATOS_ESTRIBOS) and not sin_apoyo
+                                  or probados >= CANDIDATOS_APOYO):
             break
         if any(fallas(modelo, por_eid[e], s[e], solo_flexion=True) for e in grupo):
             continue
@@ -200,6 +212,8 @@ def _armar(modelo, disenos, a, barra_maxima):
             error = error or e
             continue
         total = sum(_volumen(por_eid[e], s[e]) + _costo_estribos(por_eid[e], s[e]) for e in grupo)
+        if especial and not all(apoyo_lateral_cumple(s[e]) for e in grupo):
+            total += PENALIDAD_APOYO           # §18.6.4.2 sin cumplir: solo si ninguno lo logra
         if mejor is None or total < mejor[0]:
             mejor = (total, s)
     if mejor is None:
@@ -208,6 +222,7 @@ def _armar(modelo, disenos, a, barra_maxima):
         raise ValueError(f"ningún armado de #{BARRA_MINIMA} a #{barra_maxima} cumple la flexión con a lo más 2 capas"
                          " (o no cabe en la altura): agranda b × h o permite barras más gruesas")
     a.costo, secciones = mejor
+    a.costo = a.costo - PENALIDAD_APOYO if a.costo >= PENALIDAD_APOYO else a.costo
     a.datos = {e: cc.datos_viga(secciones[e]) for e in grupo}
     a.avisos = [f"elemento {e}: {x.nombre}" for e in grupo for x in fallas(modelo, por_eid[e], secciones[e])]
     a.texto = "; ".join(f"{e}: {cc.texto_viga(**a.datos[e])}" for e in grupo)
@@ -374,22 +389,48 @@ def _especial_momentos(c):
 
 # ---------------------------------------------------------------- Estribos
 def _estribos(modelo, d, c, especial):
-    """La sección c con sus estribos: el número que tenía (o el siguiente, si hace falta menos de 5 cm) y la
-    separación permitida en dos zonas o uniforme, lo que dé menos estribos."""
+    """La sección c con sus estribos: del número que tenía (o el que toca) hasta ESTRIBO_MAXIMO y, en pórtico
+    especial, de sus ramas hasta RAMAS_MAXIMAS; en cada uno, la separación permitida en dos zonas o uniforme.
+    Se queda con el de menor costo de estribos y, en pórtico especial, entre los que dan apoyo lateral a las
+    barras (§18.6.4.2); si ninguno, el más barato que resiste."""
     numero = c.estribo or (4 if max(c.barra, c.barra_sup) > 10 else 3)
+    ramas0 = c.ramas if c.estribo else 2
     ln = d.xj - d.xi
-    for estribo in range(numero, ESTRIBO_MAXIMO + 1):
-        base = _seccion(c, estribo=estribo, ramas=c.ramas if c.estribo else 2,
-                        d=c.recubrimiento + cc._d_estribo(estribo) + formulas.diametro_barra(c.barra) / 2)
-        uniforme = _uniforme(modelo, d, base)
-        zonas = _en_zonas(modelo, d, base, especial)
-        opciones = [o for o in (uniforme, zonas) if o is not None]
-        if not opciones:
-            continue
-        cuantos = [_cantidad_estribos(o, ln) for o in opciones]
-        return opciones[int(np.argmin(cuantos))]
-    raise ValueError(f"el elemento {d.eid} no alcanza a cortante ni con estribos #{ESTRIBO_MAXIMO} a "
-                     f"{S_MINIMA * 100:.0f} cm (o Vs pasa de 8√f'c·bw·d): agranda b × h o pon más ramas")
+    opciones = []
+    for ramas in (range(ramas0, max(ramas0, RAMAS_MAXIMAS) + 1) if especial else (ramas0,)):
+        for estribo in range(numero, ESTRIBO_MAXIMO + 1):
+            base = _seccion(c, estribo=estribo, ramas=ramas,
+                            d=c.recubrimiento + cc._d_estribo(estribo) + formulas.diametro_barra(c.barra) / 2)
+            hechas = [o for o in (_uniforme(modelo, d, base), _en_zonas(modelo, d, base, especial)) if o is not None]
+            if not hechas:
+                continue
+            mejor = hechas[int(np.argmin([_cantidad_estribos(o, ln) for o in hechas]))]
+            opciones.append(mejor)
+            break                              # con estas ramas, el número más delgado que alcanza
+    if not opciones:
+        raise ValueError(f"el elemento {d.eid} no alcanza a cortante ni con estribos #{ESTRIBO_MAXIMO} a "
+                         f"{S_MINIMA * 100:.0f} cm (o Vs pasa de 8√f'c·bw·d): agranda b × h o pon más ramas")
+    if especial:
+        con_apoyo = [o for o in opciones if apoyo_lateral_cumple(o)]
+        opciones = con_apoyo or opciones
+    return min(opciones, key=lambda o: _costo_estribos(d, o))
+
+
+def apoyo_lateral_posible(c):
+    """Si con alguna cantidad de ramas (hasta RAMAS_MAXIMAS) las barras de afuera de c tienen el apoyo lateral de
+    §18.6.4.2: los ganchos van sobre las barras de abajo, así que arriba tienen que caer barras en los mismos
+    lugares (cada gancho abraza una de arriba y una de abajo)."""
+    estribo = c.estribo or 4
+    return any(apoyo_lateral_cumple(_seccion(c, estribo=estribo, ramas=r)) for r in range(2, RAMAS_MAXIMAS + 1))
+
+
+def apoyo_lateral_cumple(c):
+    """Si las barras de afuera, abajo y arriba, tienen el apoyo lateral de §18.6.4.2 con las ramas de c."""
+    for arriba in (False, True):
+        seguidas, libre, separacion, _ = dv.apoyo_lateral(c, arriba)
+        if seguidas or libre > dv.APOYO_LATERAL_LIBRE + TOL or separacion > dv.APOYO_LATERAL_SEPARACION + TOL:
+            return False
+    return True
 
 
 def _separacion(modelo, d, c, zona):
@@ -432,7 +473,7 @@ def _en_zonas(modelo, d, c, especial):
             return None
         prueba = _seccion(c, s_estribo=s_ext, s_centro=max(s_ext + REDONDEO_S, 0.30), zona_extremo=zona)
         s_c = _separacion(modelo, d, prueba, "centro")
-        if s_c is None or s_c <= s_ext + TOL:
+        if s_c is None or s_c <= s_ext + TOL or ln - 2 * zona < s_c - TOL:     # sin lugar para un estribo
             return None
         prueba = _seccion(prueba, s_centro=s_c)
         evaluada = reevaluar(modelo, d, prueba)
@@ -459,7 +500,7 @@ def _cantidad_estribos(c, ln):
 def _cortes_en_traccion(modelo, d, c):
     """Alarga de a REDONDEO_LARGO los bastones que terminan en zona de tracción con Vu > ⅔φVn (§9.7.3.5(a))."""
     ln = d.xj - d.xi
-    for _ in range(int(ln / REDONDEO_LARGO) + 2):
+    for _ in range(3 * int(ln / REDONDEO_LARGO) + 6):          # los tres grupos pueden crecer hasta ℓn
         prueba = reevaluar(modelo, d, c)
         cambio = False
         for clave in ("i", "j", "inf"):
@@ -471,7 +512,7 @@ def _cortes_en_traccion(modelo, d, c):
                 m = float(np.interp(x, prueba.x, prueba.my_max if clave == "inf" else -prueba.my_min))
                 if m <= 1e-9:
                     continue
-                vu = float(np.interp(x, prueba.x, prueba.v_max))
+                vu = float(np.interp(x, prueba.x, prueba.v_diseno))
                 if vu <= 2 / 3 * float(prueba.phi_vn_en(np.array([x]))[0]) * (1 + 1e-9):
                     continue
                 if clave == "inf":
