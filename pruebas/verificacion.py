@@ -1081,14 +1081,16 @@ def verificar_diseno_viga():
     otra = next(e for e in m.elementos if e not in (viga_d, columna_c))
     tramos = lineal.indice_barra[viga_d]
     distintos = len({tuple(c) for c in lineal.base["barras"][tramos]})
-    dib.pintar(seleccion=[("barra", viga_d)])
+    dib.pintar(seleccion=[("barra", viga_d), ("barra", otra)])
     elegida = dib.mallas["solidos"].cell_data["color"][slice(*dib.indice_solido[viga_d])]
+    gris = dib.mallas["solidos"].cell_data["color"][slice(*dib.indice_solido[otra])]
+    base = dib.base["solidos"][slice(*dib.indice_solido[viga_d])]
     pl.close()
     comprobar(f"Barras en degradado: la línea en {tramos.stop - tramos.start} tramos ({distintos} colores) y las demás de "
-              f"un tramo; elegida, toda su caja en gris oscuro encima",
+              f"un tramo; elegida, conserva sus colores (las demás elegidas, en gris oscuro)",
               tramos.stop - tramos.start == TRAMOS_DEGRADADO and distintos > 1
               and lineal.indice_barra[otra].stop - lineal.indice_barra[otra].start == 1
-              and (elegida == np.array(colores.rgb(colores.SELECCIONADO))).all())
+              and (elegida == base).all() and (gris == np.array(colores.rgb(colores.SELECCIONADO))).all())
 
 
 def verificar_estribos_en_zonas():

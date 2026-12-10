@@ -173,6 +173,8 @@ def _hoja_de_estilo():
 
 def aplicar_tema(app):
     """Pone el tema en blanco y negro a toda la aplicación (y lo actualiza si cambian los colores)."""
+    from interfaz import fuentes
+    fuentes.instalar(app)                  # la letra Outfit en Qt, matplotlib y VTK (pedido del usuario, 2026-12-10)
     app.setStyle(EstiloArbol(QStyleFactory.create("Fusion")))
     app.setPalette(_paleta())
     app.setStyleSheet(_hoja_de_estilo())

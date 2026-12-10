@@ -2054,8 +2054,9 @@ class Ventana(QMainWindow):
         self.boton_rejilla.setIcon(icono("rejilla"))
         self.boton_rejilla.setIconSize(tamano)
         menu_rejilla = MenuPersistente(self.boton_rejilla)
-        self.accion_ver_ejes = menu_rejilla.addAction(icono("eje"), "Ejes")
-        self.accion_ver_niveles = menu_rejilla.addAction(icono("nivel"), "Niveles (en elevación)")
+        # Sin ícono: así Qt dibuja el gancho de lo que está activo (pedido del usuario, 2026-12-10)
+        self.accion_ver_ejes = menu_rejilla.addAction("Ejes")
+        self.accion_ver_niveles = menu_rejilla.addAction("Niveles (en elevación)")
         for accion, nombre in ((self.accion_ver_ejes, "REJILLA_VISIBLE"),
                                (self.accion_ver_niveles, "NIVELES_VISIBLES")):
             accion.setCheckable(True)

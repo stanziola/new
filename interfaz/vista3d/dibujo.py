@@ -67,6 +67,7 @@ class ModeloDibujado:
         self.mallas = {}           # "barras", "nodos", "apoyos"
         self.base = {}             # color sin resaltar de cada celda o punto de cada malla
         self.indice_barra = {}     # ID de barra -> celdas (slice) en la malla "barras" (una, o sus tramos)
+        self.degradado = set()     # barras pintadas por su D/C: no se pintan de gris al elegirlas (se ven sus colores)
         self.indice_nodo = {}      # ID de nodo -> punto en la malla "nodos"
         self.indice_apoyo = {}     # ID de nodo -> celdas (inicio, fin) en la malla "apoyos"
         self.cajas_apoyo = {}      # ID de nodo -> caja 3D de su cono o placa (para seleccionarlo)
@@ -89,6 +90,8 @@ class ModeloDibujado:
         if tipo == "apoyo":
             return [("apoyos", slice(*self.indice_apoyo[ident]))] if ident in self.indice_apoyo else []
         if tipo == "barra":
+            if ident in self.degradado:            # pedido del usuario (2026-12-10): elegida, sigue en sus colores
+                return []
             lugares = []
             if ident in self.indice_barra:
                 lugares.append(("barras", self.indice_barra[ident]))     # una slice: sus tramos
@@ -484,6 +487,7 @@ def dibujar_modelo(vista, modelo, seccion_real=True, opacidad=1.0, losas=None, c
     resaltado se pintan encima, como siempre (pintar)."""
     degradado = degradado or {}
     d = ModeloDibujado()
+    d.degradado = set(degradado)
     if not modelo.nodos:
         return d
     if losas:
@@ -715,11 +719,19 @@ def _con_color(malla, color):
 
 
 def texto_plano(texto, centro, derecha, arriba, alto, a_la_izquierda=False):
-    """Texto plano (pv.Text3D, sin espesor) de alto `alto` (m) en el plano de los vectores derecha y arriba,
-    centrado en centro o, con a_la_izquierda, empezando en él. Así un nombre se dibuja en el plano de una
-    planta o de una elevación y se lee desde donde se mira esa vista."""
-    t = pv.Text3D(texto, depth=0.0, height=alto)
-    q = np.asarray(t.points, dtype=float)
+    """Texto plano en Outfit (interfaz/fuentes.contornos_texto: las letras trianguladas) de alto `alto` (m, el de
+    una mayúscula) en el plano de los vectores derecha y arriba, centrado en centro o, con a_la_izquierda,
+    empezando en él. Así un nombre se dibuja en el plano de una planta o de una elevación y se lee desde donde
+    se mira esa vista."""
+    from interfaz.fuentes import contornos_texto, disponible
+    if disponible():
+        t = contornos_texto(texto)
+        q = np.asarray(t.points, dtype=float) * alto
+    else:                                              # sin los archivos de la letra: la de VTK
+        t = pv.Text3D(texto, depth=0.0, height=alto)
+        q = np.asarray(t.points, dtype=float)
+    if not t.n_points:
+        return t
     if a_la_izquierda:
         q[:, 0] -= q[:, 0].min()
     derecha, arriba = np.asarray(derecha, float), np.asarray(arriba, float)
@@ -736,7 +748,7 @@ def burbuja(nombre, centro, radio, derecha, arriba):
     centro = np.asarray(centro, float)
     disco = pv.Polygon(center=centro - 0.02 * radio * normal, radius=radio, normal=normal, n_sides=48, fill=True)
     borde = pv.Polygon(center=centro, radius=radio, normal=normal, n_sides=48, fill=False)
-    alto = 0.95 * radio
+    alto = 0.8 * radio
     letras = texto_plano(nombre, centro + 0.02 * radio * normal, derecha, arriba, alto)
     ancho = float(np.ptp(np.asarray(letras.points) @ derecha)) if letras.n_points else 0.0
     if ancho > 1.5 * radio:                            # "AB", "12": se achica para que quepa

@@ -199,57 +199,96 @@ def _dibujar_series(vista, modelo, series, componente, tamano, con_valores):
     return actores, escala
 
 
+ANCHO_ESCALA_DC_PX = 14                 # ancho de la barra de la escala del D/C
+
+
 def dibujar_escala_dc(vista):
-    """La escala del D/C (pedido del usuario, 2026-12-10): una barra VERTICAL en degradado (colores.degradado_dc,
-    de 0 a DC_MAXIMO_ESCALA), a la derecha y debajo del cubo, que ocupa ~45 % del alto de la vista (en
-    coordenadas normalizadas: crece con la ventana). Sin título ni rangos: solo los números de los bordes de
-    las bandas (0.5, 0.7, 0.9 y 1.0). Un actor 2D: redibujar lo quita como a lo demás."""
+    """La escala del D/C: una barra VERTICAL delgada en degradado (colores.degradado_dc, de 0 a DC_MAXIMO_ESCALA),
+    con un marco fino, a la derecha y debajo del cubo, que ocupa ~45 % del alto de la vista (crece con la
+    ventana). Sin título: solo los números de los bordes de las bandas (0.5, 0.7, 0.9 y 1.0), cada uno con su
+    marca, a la izquierda y en Outfit (pedido del usuario, 2026-12-10: con los números de VTK se encimaban).
+    El tamaño de la letra sale de la distancia entre dos números en pantalla, así no se tocan; si no caben, se
+    dejan 0.5 y 1.0. Actores 2D: redibujar los quita como a lo demás."""
     import vtk
+    from interfaz import fuentes
     from interfaz.vista3d.cubo import FACTOR_RECUADRO
     ancho, alto = vista.ren_win.GetSize() if vista.ren_win is not None else (0, 0)
     ancho, alto = max(ancho, 1), max(alto, 1)
+    tope = colores.DC_MAXIMO_ESCALA
     pasos = 240
     tabla = vtk.vtkLookupTable()
     tabla.SetNumberOfTableValues(pasos)
-    tabla.SetRange(0.0, colores.DC_MAXIMO_ESCALA)
-    valores = (np.arange(pasos) + 0.5) / pasos * colores.DC_MAXIMO_ESCALA
-    for i, rgb in enumerate(colores.degradado_dc(valores)):
+    tabla.SetRange(0.0, tope)
+    for i, rgb in enumerate(colores.degradado_dc((np.arange(pasos) + 0.5) / pasos * tope)):
         tabla.SetTableValue(i, *(c / 255 for c in rgb), 1.0)
     tabla.Build()
+    # Dónde va: debajo del cubo (con su anillo, si lo tiene), contra el borde derecho
+    margen = ui.MARGEN_ESQUINA_PX
+    cubo = ui.CUBO_TAMANO * (FACTOR_RECUADRO if ui.CUBO_ANILLO else 1.0)
+    arriba = 1.0 - margen / alto - cubo - 0.03
+    alto_barra = max(0.1, min(0.45, arriba - 0.05))
+    abajo = arriba - alto_barra
+    x_barra = 1.0 - (margen + 6 + ANCHO_ESCALA_DC_PX) / ancho
     escala = vtk.vtkScalarBarActor()
     escala.SetLookupTable(tabla)
     escala.SetOrientationToVertical()
     escala.SetTitle("")
-    etiquetas = vtk.vtkDoubleArray()
-    for limite in colores.DC_LIMITES:
-        etiquetas.InsertNextValue(limite)
-    escala.SetUseCustomLabels(True)
-    escala.SetCustomLabels(etiquetas)
-    escala.SetLabelFormat("%.1f")
-    escala.SetTextPositionToPrecedeScalarBar()        # los números a la izquierda: la barra va contra el borde
+    escala.SetDrawTickLabels(False)
     escala.SetMaximumNumberOfColors(pasos)
-    # Debajo del cubo (con su anillo, si lo tiene), contra el borde derecho
-    margen = ui.MARGEN_ESQUINA_PX
-    cubo = ui.CUBO_TAMANO * (FACTOR_RECUADRO if ui.CUBO_ANILLO else 1.0)
-    ancho_px = 46
-    arriba = 1.0 - margen / alto - cubo - 0.02
-    alto_barra = min(0.45, arriba - 0.05)
+    escala.SetBarRatio(1.0)
+    escala.SetDrawFrame(True)
+    escala.GetFrameProperty().SetColor(*(c / 255 for c in colores.rgb(colores.REJILLA)))
     escala.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
-    escala.SetPosition(max(0.0, 1.0 - (margen + ancho_px) / ancho), arriba - alto_barra)
-    escala.SetWidth(ancho_px / ancho)
+    escala.SetPosition(x_barra, abajo)
+    escala.SetWidth(ANCHO_ESCALA_DC_PX / ancho)
     escala.SetHeight(alto_barra)
-    escala.SetBarRatio(0.35)
-    propiedad = escala.GetLabelTextProperty()
-    propiedad.SetColor(*(c / 255 for c in colores.rgb(colores.ETIQUETA)))
-    propiedad.SetFontFamilyToArial()
-    propiedad.ShadowOff()
-    propiedad.ItalicOff()
-    propiedad.BoldOff()
-    propiedad.SetFontSize(max(9, ui.TAMANO_LETRA - 2))
-    escala.UnconstrainedFontSizeOn()
+    escala.SetTextPad(0)
     escala.SetPickable(False)
-    vista.add_actor(escala, reset_camera=False, name="escala_dc", pickable=False, render=False)
-    return {"escala_dc": escala}
+    actores = {"escala_dc": escala}
+    # Los números, a la izquierda de la barra, con una marca corta: el tamaño, el que cabe entre dos
+    paso_px = min(b - a for a, b in zip(colores.DC_LIMITES, colores.DC_LIMITES[1:])) / tope * alto_barra * alto
+    letra = int(min(ui.TAMANO_LETRA - 1, 0.8 * paso_px))
+    limites = colores.DC_LIMITES if letra >= 9 else (colores.DC_LIMITES[0], colores.DC_LIMITES[-1])
+    letra = max(letra, 9)
+    marca = 5 / ancho
+    puntos, lineas = [], []
+    for k, limite in enumerate(limites):
+        y = abajo + limite / tope * alto_barra
+        puntos += [(x_barra - marca, y, 0.0), (x_barra, y, 0.0)]
+        lineas += [2, 2 * k, 2 * k + 1]
+        texto = vtk.vtkTextActor()
+        texto.SetInput(f"{limite:.1f}")
+        propiedad = texto.GetTextProperty()
+        fuentes.poner_vtk(propiedad) if fuentes.disponible() else propiedad.SetFontFamilyToArial()
+        propiedad.SetFontSize(letra)
+        propiedad.SetColor(*(c / 255 for c in colores.rgb(colores.ETIQUETA)))
+        propiedad.SetJustificationToRight()
+        propiedad.SetVerticalJustificationToCentered()
+        propiedad.ShadowOff()
+        texto.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
+        texto.SetPosition(x_barra - marca - 3 / ancho, y)
+        texto.SetPickable(False)
+        actores[f"escala_dc_{k}"] = texto
+    marcas = vtk.vtkPolyData()
+    marcas.SetPoints(pv.vtk_points(np.array(puntos)))
+    celdas = vtk.vtkCellArray()
+    for k in range(len(limites)):
+        celdas.InsertNextCell(2)
+        celdas.InsertCellPoint(2 * k)
+        celdas.InsertCellPoint(2 * k + 1)
+    marcas.SetLines(celdas)
+    coordenada = vtk.vtkCoordinate()
+    coordenada.SetCoordinateSystemToNormalizedViewport()
+    mapeo = vtk.vtkPolyDataMapper2D()
+    mapeo.SetInputData(marcas)
+    mapeo.SetTransformCoordinate(coordenada)
+    actor_marcas = vtk.vtkActor2D()
+    actor_marcas.SetMapper(mapeo)
+    actor_marcas.GetProperty().SetColor(*(c / 255 for c in colores.rgb(colores.REJILLA)))
+    actores["escala_dc_marcas"] = actor_marcas
+    for nombre, actor in actores.items():
+        vista.add_actor(actor, reset_camera=False, name=nombre, pickable=False, render=False)
+    return actores
 
 
 def dibujar_reacciones(vista, modelo, rc, tamano, con_valores=True, filtro=None):
