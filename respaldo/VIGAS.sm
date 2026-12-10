@@ -4,7 +4,7 @@
   <settings ppi="96">
     <identity>
       <id>db0ed407-89e6-43a8-ba18-5979fd61a1da</id>
-      <revision>153</revision>
+      <revision>154</revision>
     </identity>
     <calculation>
       <precision>4</precision>
@@ -1096,7 +1096,7 @@
         </region>
       </region>
       <region top="2322" color="#000000">
-        <area collapsed="true">
+        <area collapsed="false">
           <title lang="spa">
             <content>
               <p>Sismo</p>
@@ -1121,11 +1121,16 @@
             </input>
           </math>
         </region>
-        <region left="0" top="2421" width="84" height="29" color="#000000" fontSize="10">
+        <region left="0" top="2421" width="76" height="29" color="#000000" fontSize="10">
           <math>
+            <description active="true" position="Top" lang="spa">
+              <content>
+                <p>Los de Emilio (Burunga), suelo clase D</p>
+              </content>
+            </description>
             <input>
               <e type="operand">S.s</e>
-              <e type="operand">0.988</e>
+              <e type="operand">1.21</e>
               <e type="operator" args="2">:</e>
             </input>
           </math>
@@ -1134,7 +1139,7 @@
           <math>
             <input>
               <e type="operand">S.1</e>
-              <e type="operand">0.42</e>
+              <e type="operand">0.41</e>
               <e type="operator" args="2">:</e>
             </input>
           </math>
@@ -1188,25 +1193,25 @@
           <math>
             <description active="true" position="Top" lang="spa">
               <content>
-                <p>Tabla 11.4-1, clase E</p>
+                <p>Tabla 11.4-1, clase D</p>
               </content>
             </description>
             <input>
-              <e type="operand">Tabla.Fa_E</e>
+              <e type="operand">Tabla.Fa_D</e>
               <e type="operand">0</e>
-              <e type="operand">2.5</e>
+              <e type="operand">1.6</e>
               <e type="operand">0.25</e>
-              <e type="operand">2.5</e>
+              <e type="operand">1.6</e>
               <e type="operand">0.5</e>
-              <e type="operand">1.7</e>
+              <e type="operand">1.4</e>
               <e type="operand">0.75</e>
               <e type="operand">1.2</e>
               <e type="operand">1</e>
-              <e type="operand">0.9</e>
+              <e type="operand">1.1</e>
               <e type="operand">1.25</e>
-              <e type="operand">0.9</e>
+              <e type="operand">1.0</e>
               <e type="operand">10</e>
-              <e type="operand">0.9</e>
+              <e type="operand">1.0</e>
               <e type="operand">7</e>
               <e type="operand">2</e>
               <e type="function" args="16">mat</e>
@@ -1218,25 +1223,25 @@
           <math>
             <description active="true" position="Top" lang="spa">
               <content>
-                <p>Tabla 11.4-2, clase E</p>
+                <p>Tabla 11.4-2, clase D</p>
               </content>
             </description>
             <input>
-              <e type="operand">Tabla.Fv_E</e>
+              <e type="operand">Tabla.Fv_D</e>
               <e type="operand">0</e>
-              <e type="operand">3.5</e>
+              <e type="operand">2.4</e>
               <e type="operand">0.1</e>
-              <e type="operand">3.5</e>
+              <e type="operand">2.4</e>
               <e type="operand">0.2</e>
-              <e type="operand">3.2</e>
+              <e type="operand">2.0</e>
               <e type="operand">0.3</e>
-              <e type="operand">2.8</e>
+              <e type="operand">1.8</e>
               <e type="operand">0.4</e>
-              <e type="operand">2.4</e>
+              <e type="operand">1.6</e>
               <e type="operand">0.5</e>
-              <e type="operand">2.4</e>
+              <e type="operand">1.5</e>
               <e type="operand">10</e>
-              <e type="operand">2.4</e>
+              <e type="operand">1.5</e>
               <e type="operand">7</e>
               <e type="operand">2</e>
               <e type="function" args="16">mat</e>
@@ -1298,10 +1303,10 @@
             </input>
           </math>
         </region>
-        <region left="0" top="2763" width="589" height="23" color="#000000" fontSize="10">
+        <region left="0" top="2763" width="696" height="23" color="#000000" fontSize="10">
           <text lang="spa" fontFamily="Arial" fontSize="10">
             <content>
-                <p>Peso sísmico tributario del marco (ASCE 7-05 §12.7.2): W = q · ancho tributario · largo del marco</p>
+                <p>Peso sísmico del marco (ASCE 7-05 §12.7.2): cargas de área × ancho tributario + peso propio de vigas y columnas</p>
               </content>
           </text>
         </region>
@@ -1394,14 +1399,119 @@
             </input>
           </math>
         </region>
-        <region left="477" top="2889" width="320" height="81" color="#000000" fontSize="10">
+        <region left="477" top="2889" width="304" height="54" color="#000000" fontSize="10">
           <math>
+            <description active="true" position="Top" lang="spa">
+              <content>
+                <p>Largo inclinado de las vigas del techo, con los aleros (12.90 m en horizontal)</p>
+              </content>
+            </description>
             <input>
-              <e type="operand">w.niv</e>
-              <e type="operand">q.niv</e>
-              <e type="operand">b.trib</e>
+              <e type="operand">L.techo</e>
+              <e type="operand">12.9</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">1</e>
+              <e type="operand">1.12</e>
+              <e type="operand">5.35</e>
+              <e type="operator" args="2">/</e>
+              <e type="bracket">(</e>
+              <e type="operand">2</e>
+              <e type="operator" args="2">^</e>
+              <e type="operator" args="2">+</e>
+              <e type="function" args="1">sqrt</e>
+              <e type="operator" args="2">*</e>
+              <e type="operator" args="2">:</e>
+            </input>
+            <result action="numeric">
+              <e type="operand">13.1796</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+            </result>
+          </math>
+        </region>
+        <region left="0" top="2979" width="132" height="81" color="#000000" fontSize="10">
+          <math>
+            <description active="true" position="Top" lang="spa">
+              <content>
+                <p>Columnas de cada nivel: la mitad de abajo y la de arriba de las 3 (la del medio sube a 14.628 m)</p>
+              </content>
+            </description>
+            <input>
+              <e type="operand">L.col</e>
+              <e type="operand">10.5</e>
+              <e type="operand">10.5</e>
+              <e type="operand">10.814</e>
+              <e type="operand">5.564</e>
+              <e type="operand">4</e>
+              <e type="operand">1</e>
+              <e type="function" args="6">mat</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operator" args="2">:</e>
+            </input>
+          </math>
+        </region>
+        <region left="297" top="2979" width="579" height="103" color="#000000" fontSize="10">
+          <math>
+            <description active="true" position="Top" lang="spa">
+              <content>
+                <p>Peso propio: vigas de 60 × 75 (techo 25 × 55, inclinadas) y columnas de 70 × 70</p>
+              </content>
+            </description>
+            <input>
+              <e type="operand">w.pp</e>
+              <e type="operand">γ.concreto</e>
+              <e type="operand">0.60</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">0.75</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
               <e type="operator" args="2">*</e>
               <e type="operand">L.marco</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">0.60</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">0.75</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">L.marco</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">0.60</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">0.75</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">L.marco</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">0.25</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">0.55</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">L.techo</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">4</e>
+              <e type="operand">1</e>
+              <e type="function" args="6">mat</e>
+              <e type="operand">0.70</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">0.70</e>
+              <e type="operand" style="unit">m</e>
+              <e type="operator" args="2">*</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">L.col</e>
+              <e type="operator" args="2">*</e>
+              <e type="operator" args="2">+</e>
+              <e type="bracket">(</e>
               <e type="operator" args="2">*</e>
               <e type="operator" args="2">:</e>
             </input>
@@ -1409,17 +1519,56 @@
               <e type="operand" style="unit">tonnef</e>
             </contract>
             <result action="numeric">
-              <e type="operand">78.5797</e>
-              <e type="operand">78.5797</e>
-              <e type="operand">78.5797</e>
-              <e type="operand">2.9023</e>
+              <e type="operand">23.904</e>
+              <e type="operand">23.904</e>
+              <e type="operand">24.2733</e>
+              <e type="operand">10.8925</e>
               <e type="operand">4</e>
               <e type="operand">1</e>
               <e type="function" args="6">mat</e>
             </result>
           </math>
         </region>
-        <region left="0" top="2961" width="249" height="37" color="#000000" fontSize="10">
+        <region left="0" top="3105" width="409" height="101" color="#000000" fontSize="10">
+          <math>
+            <input>
+              <e type="operand">w.niv</e>
+              <e type="operand">b.trib</e>
+              <e type="operand">q.D</e>
+              <e type="operand">L.marco</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">q.D</e>
+              <e type="operand">L.marco</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">q.D</e>
+              <e type="operand">L.marco</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">q.D_techo</e>
+              <e type="operand">L.techo</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">4</e>
+              <e type="operand">1</e>
+              <e type="function" args="6">mat</e>
+              <e type="operator" args="2">*</e>
+              <e type="operand">w.pp</e>
+              <e type="operator" args="2">+</e>
+              <e type="operator" args="2">:</e>
+            </input>
+            <contract>
+              <e type="operand" style="unit">tonnef</e>
+            </contract>
+            <result action="numeric">
+              <e type="operand">102.4837</e>
+              <e type="operand">102.4837</e>
+              <e type="operand">102.853</e>
+              <e type="operand">14.4675</e>
+              <e type="operand">4</e>
+              <e type="operand">1</e>
+              <e type="function" args="6">mat</e>
+            </result>
+          </math>
+        </region>
+        <region left="0" top="3204" width="249" height="37" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">W.sis</e>
@@ -1431,25 +1580,25 @@
               <e type="operand" style="unit">tonnef</e>
             </contract>
             <result action="numeric">
-              <e type="operand">238.6414</e>
+              <e type="operand">322.2878</e>
             </result>
           </math>
         </region>
-        <region left="0" top="3006" width="228" height="23" color="#000000" fontSize="10">
+        <region left="0" top="3249" width="228" height="23" color="#000000" fontSize="10">
           <text lang="spa" fontFamily="Arial" fontSize="10">
             <content>
                 <p>Espectro (§11.4) y periodo (§12.8.2)</p>
               </content>
           </text>
         </region>
-        <region left="0" top="3042" width="475" height="31" color="#000000" fontSize="10">
+        <region left="0" top="3285" width="467" height="31" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">F.a</e>
-              <e type="operand">Tabla.Fa_E</e>
+              <e type="operand">Tabla.Fa_D</e>
               <e type="operand">1</e>
               <e type="function" args="2">col</e>
-              <e type="operand">Tabla.Fa_E</e>
+              <e type="operand">Tabla.Fa_D</e>
               <e type="operand">2</e>
               <e type="function" args="2">col</e>
               <e type="operand">S.s</e>
@@ -1457,18 +1606,18 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">0.9144</e>
+              <e type="operand">1.016</e>
             </result>
           </math>
         </region>
-        <region left="0" top="3078" width="451" height="31" color="#000000" fontSize="10">
+        <region left="0" top="3321" width="459" height="31" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">F.v</e>
-              <e type="operand">Tabla.Fv_E</e>
+              <e type="operand">Tabla.Fv_D</e>
               <e type="operand">1</e>
               <e type="function" args="2">col</e>
-              <e type="operand">Tabla.Fv_E</e>
+              <e type="operand">Tabla.Fv_D</e>
               <e type="operand">2</e>
               <e type="function" args="2">col</e>
               <e type="operand">S.1</e>
@@ -1476,11 +1625,11 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">2.4</e>
+              <e type="operand">1.59</e>
             </result>
           </math>
         </region>
-        <region left="0" top="3123" width="177" height="41" color="#000000" fontSize="10">
+        <region left="0" top="3366" width="177" height="41" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">S.DS</e>
@@ -1494,11 +1643,11 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">0.6023</e>
+              <e type="operand">0.8196</e>
             </result>
           </math>
         </region>
-        <region left="333" top="3123" width="169" height="41" color="#000000" fontSize="10">
+        <region left="333" top="3366" width="177" height="41" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">S.D1</e>
@@ -1512,11 +1661,11 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">0.672</e>
+              <e type="operand">0.4346</e>
             </result>
           </math>
         </region>
-        <region left="0" top="3177" width="293" height="77" color="#000000" fontSize="10">
+        <region left="0" top="3420" width="293" height="77" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">T.a</e>
@@ -1538,7 +1687,7 @@
             </result>
           </math>
         </region>
-        <region left="333" top="3177" width="139" height="30" color="#000000" fontSize="10">
+        <region left="333" top="3420" width="139" height="30" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">C.u</e>
@@ -1551,7 +1700,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="3267" width="136" height="29" color="#000000" fontSize="10">
+        <region left="0" top="3510" width="136" height="29" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="spa">
               <content>
@@ -1570,14 +1719,14 @@
             </result>
           </math>
         </region>
-        <region left="0" top="3330" width="364" height="23" color="#000000" fontSize="10">
+        <region left="0" top="3573" width="364" height="23" color="#000000" fontSize="10">
           <text lang="spa" fontFamily="Arial" fontSize="10">
             <content>
                 <p>Coeficiente sísmico (§12.8.1.1, REP 5.2.1) y cortante basal</p>
               </content>
           </text>
         </region>
-        <region left="423" top="3348" width="228" height="181" color="#000000" fontSize="10">
+        <region left="423" top="3591" width="228" height="181" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="spa">
               <content>
@@ -1613,11 +1762,11 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">0.2234</e>
+              <e type="operand">0.1445</e>
             </result>
           </math>
         </region>
-        <region left="0" top="3366" width="183" height="75" color="#000000" fontSize="10">
+        <region left="0" top="3609" width="183" height="75" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="spa">
               <content>
@@ -1635,11 +1784,11 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">0.1506</e>
+              <e type="operand">0.2049</e>
             </result>
           </math>
         </region>
-        <region left="0" top="3474" width="399" height="142" color="#000000" fontSize="10">
+        <region left="0" top="3717" width="399" height="142" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="spa">
               <content>
@@ -1683,11 +1832,11 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">0.0331</e>
+              <e type="operand">0.0451</e>
             </result>
           </math>
         </region>
-        <region left="0" top="3645" width="356" height="37" color="#000000" fontSize="10">
+        <region left="0" top="3888" width="356" height="37" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">C.s</e>
@@ -1705,11 +1854,11 @@
               <e type="operator" args="2">:</e>
             </input>
             <result action="numeric">
-              <e type="operand">0.1506</e>
+              <e type="operand">0.1445</e>
             </result>
           </math>
         </region>
-        <region left="495" top="3645" width="248" height="29" color="#000000" fontSize="10">
+        <region left="495" top="3888" width="248" height="29" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">V.basal</e>
@@ -1722,11 +1871,11 @@
               <e type="operand" style="unit">tonnef</e>
             </contract>
             <result action="numeric">
-              <e type="operand">35.9325</e>
+              <e type="operand">46.5632</e>
             </result>
           </math>
         </region>
-        <region left="0" top="3699" width="334" height="64" color="#000000" fontSize="10">
+        <region left="0" top="3942" width="334" height="64" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">k.sis</e>
@@ -1754,7 +1903,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="3780" width="305" height="84" color="#000000" fontSize="10">
+        <region left="0" top="4023" width="305" height="84" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">Σwh_k</e>
@@ -1779,7 +1928,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="3852" width="46" height="24" color="#000000" fontSize="10">
+        <region left="0" top="4095" width="46" height="24" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">F</e>
@@ -1788,7 +1937,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="3888" width="252" height="117" color="#000000" fontSize="10">
+        <region left="0" top="4131" width="252" height="117" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">i</e>
@@ -1820,7 +1969,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="4005" width="159" height="81" color="#000000" fontSize="10">
+        <region left="0" top="4248" width="159" height="81" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">F</e>
@@ -1829,17 +1978,17 @@
               <e type="operand" style="unit">tonnef</e>
             </contract>
             <result action="numeric">
-              <e type="operand">5.2688</e>
-              <e type="operand">11.4994</e>
-              <e type="operand">18.1534</e>
-              <e type="operand">1.0109</e>
+              <e type="operand">6.3147</e>
+              <e type="operand">13.7822</e>
+              <e type="operand">21.8354</e>
+              <e type="operand">4.6308</e>
               <e type="operand">4</e>
               <e type="operand">1</e>
               <e type="function" args="6">mat</e>
             </result>
           </math>
         </region>
-        <region left="216" top="4005" width="262" height="81" color="#000000" fontSize="10">
+        <region left="216" top="4248" width="262" height="81" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">F.marco</e>
@@ -1852,21 +2001,21 @@
               <e type="operand" style="unit">kN</e>
             </contract>
             <result action="numeric">
-              <e type="operand">59.4199</e>
-              <e type="operand">129.6866</e>
-              <e type="operand">204.7273</e>
-              <e type="operand">11.4006</e>
+              <e type="operand">71.2154</e>
+              <e type="operand">155.4309</e>
+              <e type="operand">246.2522</e>
+              <e type="operand">52.2244</e>
               <e type="operand">4</e>
               <e type="operand">1</e>
               <e type="function" args="6">mat</e>
             </result>
           </math>
         </region>
-        <region top="4095" color="#000000">
+        <region top="4338" color="#000000">
           <area terminator="true" />
         </region>
       </region>
-      <region top="4113" color="#000000">
+      <region top="4356" color="#000000">
         <area collapsed="true">
           <title lang="spa">
             <content>
@@ -1874,7 +2023,7 @@
             </content>
           </title>
         </area>
-        <region left="0" top="4140" width="225" height="41" color="#000000" fontSize="10">
+        <region left="0" top="4383" width="225" height="41" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">w.D_losa</e>
@@ -1893,7 +2042,7 @@
             </result>
           </math>
         </region>
-        <region left="378" top="4140" width="319" height="41" color="#000000" fontSize="10">
+        <region left="378" top="4383" width="319" height="41" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">w.pp_viga</e>
@@ -1917,7 +2066,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4203" width="260" height="41" color="#000000" fontSize="10">
+        <region left="0" top="4446" width="260" height="41" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">w.D</e>
@@ -1936,7 +2085,7 @@
             </result>
           </math>
         </region>
-        <region left="378" top="4203" width="272" height="41" color="#000000" fontSize="10">
+        <region left="378" top="4446" width="272" height="41" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">w.L</e>
@@ -1955,11 +2104,11 @@
             </result>
           </math>
         </region>
-        <region top="4257" color="#000000">
+        <region top="4500" color="#000000">
           <area terminator="true" />
         </region>
       </region>
-      <region top="4275" color="#000000">
+      <region top="4518" color="#000000">
         <area collapsed="true">
           <title lang="spa">
             <content>
@@ -1967,7 +2116,7 @@
             </content>
           </title>
         </area>
-        <region left="0" top="4311" width="392" height="34" color="#000000" fontSize="10">
+        <region left="0" top="4554" width="392" height="34" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -1995,7 +2144,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4383" width="535" height="56" color="#000000" fontSize="10">
+        <region left="0" top="4626" width="535" height="56" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2028,7 +2177,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4482" width="552" height="47" color="#000000" fontSize="10">
+        <region left="0" top="4725" width="552" height="47" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2058,7 +2207,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4581" width="753" height="58" color="#000000" fontSize="10">
+        <region left="0" top="4824" width="753" height="58" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2098,7 +2247,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4671" width="426" height="39" color="#000000" fontSize="10">
+        <region left="0" top="4914" width="426" height="39" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">A.s_pos</e>
@@ -2118,7 +2267,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4716" width="243" height="51" color="#000000" fontSize="10">
+        <region left="0" top="4959" width="243" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">a.pos</e>
@@ -2141,7 +2290,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4779" width="424" height="53" color="#000000" fontSize="10">
+        <region left="0" top="5022" width="424" height="53" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">M.n_pos</e>
@@ -2173,7 +2322,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4842" width="182" height="51" color="#000000" fontSize="10">
+        <region left="0" top="5085" width="182" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">c.pos</e>
@@ -2190,7 +2339,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4905" width="285" height="53" color="#000000" fontSize="10">
+        <region left="0" top="5148" width="285" height="53" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">ε.t_pos</e>
@@ -2209,7 +2358,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="4968" width="165" height="30" color="#000000" fontSize="10">
+        <region left="0" top="5211" width="165" height="30" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">φ.pos</e>
@@ -2222,7 +2371,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5013" width="294" height="29" color="#000000" fontSize="10">
+        <region left="0" top="5256" width="294" height="29" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">φM.n_pos</e>
@@ -2241,7 +2390,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5058" width="288" height="29" color="#000000" fontSize="10">
+        <region left="0" top="5301" width="288" height="29" color="#000000" fontSize="10">
           <math>
             <description active="false" position="Top" lang="eng">
               <content>
@@ -2267,11 +2416,11 @@
             </result>
           </math>
         </region>
-        <region top="5103" color="#000000">
+        <region top="5346" color="#000000">
           <area terminator="true" />
         </region>
       </region>
-      <region top="5121" color="#000000">
+      <region top="5364" color="#000000">
         <area collapsed="true">
           <title lang="spa">
             <content>
@@ -2279,7 +2428,7 @@
             </content>
           </title>
         </area>
-        <region left="0" top="5157" width="392" height="34" color="#000000" fontSize="10">
+        <region left="0" top="5400" width="392" height="34" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2307,7 +2456,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5220" width="535" height="56" color="#000000" fontSize="10">
+        <region left="0" top="5463" width="535" height="56" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2340,7 +2489,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5301" width="552" height="47" color="#000000" fontSize="10">
+        <region left="0" top="5544" width="552" height="47" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2370,7 +2519,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5382" width="753" height="58" color="#000000" fontSize="10">
+        <region left="0" top="5625" width="753" height="58" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2410,7 +2559,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5472" width="426" height="39" color="#000000" fontSize="10">
+        <region left="0" top="5715" width="426" height="39" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">A.s_neg</e>
@@ -2430,7 +2579,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5517" width="243" height="51" color="#000000" fontSize="10">
+        <region left="0" top="5760" width="243" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">a.neg</e>
@@ -2453,7 +2602,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5580" width="424" height="53" color="#000000" fontSize="10">
+        <region left="0" top="5823" width="424" height="53" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">M.n_neg</e>
@@ -2485,7 +2634,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5643" width="182" height="51" color="#000000" fontSize="10">
+        <region left="0" top="5886" width="182" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">c.neg</e>
@@ -2502,7 +2651,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5706" width="285" height="53" color="#000000" fontSize="10">
+        <region left="0" top="5949" width="285" height="53" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">ε.t_neg</e>
@@ -2521,7 +2670,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5769" width="165" height="30" color="#000000" fontSize="10">
+        <region left="0" top="6012" width="165" height="30" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">φ.neg</e>
@@ -2534,7 +2683,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5814" width="294" height="29" color="#000000" fontSize="10">
+        <region left="0" top="6057" width="294" height="29" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">φM.n_neg</e>
@@ -2553,7 +2702,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="5859" width="288" height="29" color="#000000" fontSize="10">
+        <region left="0" top="6102" width="288" height="29" color="#000000" fontSize="10">
           <math>
             <description active="false" position="Top" lang="eng">
               <content>
@@ -2579,11 +2728,11 @@
             </result>
           </math>
         </region>
-        <region top="5904" color="#000000">
+        <region top="6147" color="#000000">
           <area terminator="true" />
         </region>
       </region>
-      <region top="5922" color="#000000">
+      <region top="6165" color="#000000">
         <area collapsed="true">
           <title lang="spa">
             <content>
@@ -2591,7 +2740,7 @@
             </content>
           </title>
         </area>
-        <region left="0" top="5949" width="138" height="29" color="#000000" fontSize="10">
+        <region left="0" top="6192" width="138" height="29" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2607,7 +2756,7 @@
             </input>
           </math>
         </region>
-        <region left="216" top="5949" width="138" height="29" color="#000000" fontSize="10">
+        <region left="216" top="6192" width="138" height="29" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2623,7 +2772,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="6012" width="273" height="33" color="#000000" fontSize="10">
+        <region left="0" top="6255" width="273" height="33" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">V.u</e>
@@ -2643,7 +2792,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6057" width="315" height="31" color="#000000" fontSize="10">
+        <region left="0" top="6300" width="315" height="31" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">V.c</e>
@@ -2667,7 +2816,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6102" width="210" height="29" color="#000000" fontSize="10">
+        <region left="0" top="6345" width="210" height="29" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">φV.c</e>
@@ -2684,7 +2833,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6147" width="212" height="46" color="#000000" fontSize="10">
+        <region left="0" top="6390" width="212" height="46" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">V.s</e>
@@ -2703,7 +2852,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6210" width="284" height="39" color="#000000" fontSize="10">
+        <region left="0" top="6453" width="284" height="39" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2728,7 +2877,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6273" width="239" height="51" color="#000000" fontSize="10">
+        <region left="0" top="6516" width="239" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">s.req</e>
@@ -2749,7 +2898,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6336" width="444" height="137" color="#000000" fontSize="10">
+        <region left="0" top="6579" width="444" height="137" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2806,7 +2955,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6489" width="74" height="24" color="#000000" fontSize="10">
+        <region left="0" top="6732" width="74" height="24" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">s</e>
@@ -2817,7 +2966,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="6534" width="105" height="59" color="#000000" fontSize="10">
+        <region left="0" top="6777" width="105" height="59" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">25</e>
@@ -2832,7 +2981,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6624" width="164" height="29" color="#000000" fontSize="10">
+        <region left="0" top="6867" width="164" height="29" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2848,7 +2997,7 @@
             </input>
           </math>
         </region>
-        <region left="306" top="6624" width="198" height="46" color="#000000" fontSize="10">
+        <region left="306" top="6867" width="198" height="46" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">V.s_pasillo</e>
@@ -2861,7 +3010,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="6678" width="198" height="51" color="#000000" fontSize="10">
+        <region left="0" top="6921" width="198" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">s.req_pasillo</e>
@@ -2876,7 +3025,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="6750" width="581" height="137" color="#000000" fontSize="10">
+        <region left="0" top="6993" width="581" height="137" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2932,7 +3081,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="6903" width="119" height="29" color="#000000" fontSize="10">
+        <region left="0" top="7146" width="119" height="29" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">s.pasillo</e>
@@ -2943,7 +3092,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="6948" width="453" height="57" color="#000000" fontSize="10">
+        <region left="0" top="7191" width="453" height="57" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -2987,7 +3136,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="7047" width="309" height="31" color="#000000" fontSize="10">
+        <region left="0" top="7290" width="309" height="31" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -3016,11 +3165,11 @@
             </result>
           </math>
         </region>
-        <region top="7119" color="#000000">
+        <region top="7362" color="#000000">
           <area terminator="true" />
         </region>
       </region>
-      <region top="7137" color="#000000">
+      <region top="7380" color="#000000">
         <area collapsed="true">
           <title lang="spa">
             <content>
@@ -3028,7 +3177,7 @@
             </content>
           </title>
         </area>
-        <region left="0" top="7164" width="151" height="29" color="#000000" fontSize="10">
+        <region left="0" top="7407" width="151" height="29" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -3046,7 +3195,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="7227" width="192" height="51" color="#000000" fontSize="10">
+        <region left="0" top="7470" width="192" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">ρ.pos</e>
@@ -3065,7 +3214,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="7290" width="516" height="44" color="#000000" fontSize="10">
+        <region left="0" top="7533" width="516" height="44" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">c.pos_agrietamiento</e>
@@ -3099,7 +3248,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="7344" width="648" height="42" color="#000000" fontSize="10">
+        <region left="0" top="7587" width="648" height="42" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">I.cr_pos</e>
@@ -3135,7 +3284,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="7398" width="430" height="169" color="#000000" fontSize="10">
+        <region left="0" top="7641" width="430" height="169" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -3186,7 +3335,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="7605" width="142" height="29" color="#000000" fontSize="10">
+        <region left="0" top="7848" width="142" height="29" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -3200,7 +3349,7 @@
             </input>
           </math>
         </region>
-        <region left="306" top="7605" width="328" height="52" color="#000000" fontSize="10">
+        <region left="306" top="7848" width="328" height="52" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -3221,7 +3370,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="7668" width="203" height="46" color="#000000" fontSize="10">
+        <region left="0" top="7911" width="203" height="46" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -3244,7 +3393,7 @@
             </result>
           </math>
         </region>
-        <region left="0" top="7749" width="116" height="29" color="#000000" fontSize="10">
+        <region left="0" top="7992" width="116" height="29" color="#000000" fontSize="10">
           <math>
             <description active="true" position="Top" lang="eng">
               <content>
@@ -3260,7 +3409,7 @@
             </input>
           </math>
         </region>
-        <region left="0" top="7812" width="252" height="51" color="#000000" fontSize="10">
+        <region left="0" top="8055" width="252" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">Δ.D</e>
@@ -3281,7 +3430,7 @@
             </result>
           </math>
         </region>
-        <region left="351" top="7821" width="184" height="51" color="#000000" fontSize="10">
+        <region left="351" top="8064" width="184" height="51" color="#000000" fontSize="10">
           <math>
             <input>
               <e type="operand">I.g</e>
@@ -3298,15 +3447,15 @@
             </result>
           </math>
         </region>
-        <region top="7875" color="#000000">
+        <region top="8118" color="#000000">
           <area terminator="true" />
         </region>
       </region>
-      <region top="7893" color="#000000">
+      <region top="8136" color="#000000">
         <area terminator="true" />
       </region>
     </region>
-    <region top="7911" color="#000000">
+    <region top="8154" color="#000000">
       <area collapsed="true">
         <title lang="spa">
           <content>
@@ -3314,7 +3463,7 @@
           </content>
         </title>
       </area>
-      <region left="0" top="7929" width="194" height="96" border="true" color="#000000" fontSize="10">
+      <region left="0" top="8172" width="194" height="96" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3336,7 +3485,7 @@
           </result>
         </math>
       </region>
-      <region left="378" top="7929" width="194" height="96" border="true" color="#000000" fontSize="10">
+      <region left="378" top="8172" width="194" height="96" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3358,7 +3507,7 @@
           </result>
         </math>
       </region>
-      <region left="0" top="8064" width="504" height="106" border="true" color="#000000" fontSize="10">
+      <region left="0" top="8307" width="504" height="106" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3402,7 +3551,7 @@
           </result>
         </math>
       </region>
-      <region left="0" top="8208" width="504" height="106" border="true" color="#000000" fontSize="10">
+      <region left="0" top="8451" width="504" height="106" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3446,7 +3595,7 @@
           </result>
         </math>
       </region>
-      <region left="0" top="8370" width="246" height="79" border="true" color="#000000" fontSize="10">
+      <region left="0" top="8613" width="246" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3468,7 +3617,7 @@
           </result>
         </math>
       </region>
-      <region left="378" top="8370" width="246" height="79" border="true" color="#000000" fontSize="10">
+      <region left="378" top="8613" width="246" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3490,7 +3639,7 @@
           </result>
         </math>
       </region>
-      <region left="0" top="8496" width="224" height="79" border="true" color="#000000" fontSize="10">
+      <region left="0" top="8739" width="224" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3510,7 +3659,7 @@
           </result>
         </math>
       </region>
-      <region left="378" top="8496" width="224" height="79" border="true" color="#000000" fontSize="10">
+      <region left="378" top="8739" width="224" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3530,7 +3679,7 @@
           </result>
         </math>
       </region>
-      <region left="0" top="8622" width="309" height="79" border="true" color="#000000" fontSize="10">
+      <region left="0" top="8865" width="309" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3552,7 +3701,7 @@
           </result>
         </math>
       </region>
-      <region left="378" top="8622" width="309" height="79" border="true" color="#000000" fontSize="10">
+      <region left="378" top="8865" width="309" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3574,7 +3723,7 @@
           </result>
         </math>
       </region>
-      <region left="0" top="8748" width="318" height="83" border="true" color="#000000" fontSize="10">
+      <region left="0" top="8991" width="318" height="83" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3599,7 +3748,7 @@
           </result>
         </math>
       </region>
-      <region left="378" top="8748" width="194" height="79" border="true" color="#000000" fontSize="10">
+      <region left="378" top="8991" width="194" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3619,7 +3768,7 @@
           </result>
         </math>
       </region>
-      <region left="0" top="8874" width="194" height="79" border="true" color="#000000" fontSize="10">
+      <region left="0" top="9117" width="194" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3639,7 +3788,7 @@
           </result>
         </math>
       </region>
-      <region left="378" top="8874" width="267" height="79" border="true" color="#000000" fontSize="10">
+      <region left="378" top="9117" width="267" height="79" border="true" color="#000000" fontSize="10">
         <math>
           <description active="true" position="Top" lang="eng">
             <content>
@@ -3659,7 +3808,7 @@
           </result>
         </math>
       </region>
-      <region top="8991" color="#000000">
+      <region top="9234" color="#000000">
         <area terminator="true" />
       </region>
     </region>
