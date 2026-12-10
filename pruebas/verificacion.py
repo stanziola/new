@@ -2252,6 +2252,15 @@ def verificar_planos():
     comprobar("Solo una viga: ella y sus dos nodos", f.barras == {viga} and len(f.nodos) == 2)
     f = filtro(m, planta, Visibilidad(items={("barra", viga)}))
     comprobar("Una viga oculta a mano tampoco está en la planta", viga not in f.barras)
+    from interfaz.vista3d.dibujo import dibujar_modelo
+    pl = pv.Plotter(off_screen=True, window_size=(300, 200))
+    sin_nodos = dibujar_modelo(pl, m, filtro=filtro(m, TRES_D, Visibilidad(ocultos={"nodos"})))
+    sin_nada = dibujar_modelo(pl, m, filtro=filtro(m, TRES_D, Visibilidad(ocultos={"nodos", "apoyos"})))
+    pl.close()
+    con_apoyo = sum(1 for n in m.nodos.values() if any(n.apoyo))
+    comprobar(f"Sin los nodos siguen los apoyos ({len(sin_nodos.indice_apoyo)} de {con_apoyo}); se van solo con «Apoyos»",
+              "nodos" not in sin_nodos.actores and len(sin_nodos.indice_apoyo) == con_apoyo
+              and "apoyos" not in sin_nada.actores)
 
 
 def verificar_edicion():
