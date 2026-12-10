@@ -9,10 +9,11 @@ from modelo import diseno_viga, interaccion
 
 def capitulo(m):
     m.titulo("Viga rectangular de un pórtico")
-    m.parrafo("Diseño de las vigas de concreto del modelo 3D con sección de viga (b × h, barras abajo y arriba en "
-              "capas y estribos con su separación y sus ramas), como la hoja de SMath del usuario: flexión positiva "
-              "y negativa, cortante, altura mínima y deflexión por carga muerta, con las 13 combinaciones de "
-              "resistencia; y la relación demanda/capacidad (D/C) de vigas y columnas. Fórmulas: "
+    m.parrafo("Diseño de las vigas de concreto del modelo 3D con sección de viga (b × h, barras corridas abajo y "
+              "arriba en capas, bastones en los apoyos y abajo, y estribos en dos zonas con sus ramas), como la hoja "
+              "de SMath del usuario: flexión positiva y negativa a lo largo de la viga, el largo de los bastones, "
+              "cortante, altura mínima y deflexión por carga muerta, con las 13 combinaciones de resistencia; y la "
+              "relación demanda/capacidad (D/C) de vigas y columnas. Fórmulas: "
               "`calculo/diseno/viga.py`; cómo se juntan: `modelo/diseno_viga.py` y `modelo/interaccion.py`.")
 
     m.titulo("Hipótesis", 2)
@@ -23,8 +24,10 @@ def capitulo(m):
         "columna, medida en la dirección de la viga.",
         "Bloque rectangular equivalente con $\\varepsilon_{cu} = 0.003$ (§22.2.2.1, p. 400) y "
         "$E_s = 29\\,000$ ksi (§20.2.2.2, p. 376); sin acero en compresión.",
-        "Una separación $s$ de estribos y $n$ ramas en toda la viga, como la hoja: 2 ramas son un estribo "
+        "Estribos de $n$ ramas con una separación en los extremos y otra en el centro: 2 ramas son un estribo "
         "cerrado; con más, ganchos sobre barras de abajo. $A_v = n \\, A_b$.",
+        "La capacidad a flexión va en escalón: en cada punto, las corridas y los bastones que llegan ahí; en el "
+        "corte de un bastón solo cuentan las corridas.",
     ])
     m.ecuacion(r"x_i = \frac{c_i}{2}, \qquad x_j = L - \frac{c_j}{2}",
                cita="$c$: ancho de la columna en la dirección de la viga · `caras`")
@@ -47,6 +50,30 @@ def capitulo(m):
                cita="ACI 318-19 Tabla 21.2.2 (p. 395) y §9.3.3.1 (p. 132); $M_u^-$ con las barras de arriba")
     m.parrafo("Además $A_s \\ge A_{s,min}$ (§9.6.1.2, p. 137, o $\\frac{4}{3} A_{s,req}$, §9.6.1.3, p. 138), "
               "a lo más dos capas (recomendada) y $P_u < 0.10 f'_c A_g$ (§9.5.2.1, p. 135).")
+
+    m.titulo("Bastones (acero por partes)", 2)
+    m.parrafo("Un bastón de arriba va desde la cara hasta donde las corridas ya alcanzan, más la extensión, y "
+              "nunca menos que $\\ell_d$; uno de abajo cubre el tramo donde las corridas no alcanzan, con la "
+              "extensión a cada lado, y $\\ell_d$ a cada lado del mayor momento.")
+    m.ecuacion(r"\ell_{ext} = \max(d, \; 12 d_b)",
+               cita="ACI 318-19 §9.7.3.3 (p. 143)")
+    m.ecuacion(r"\ell_d = \frac{3}{40} \frac{f_y}{\lambda \sqrt{f'_c}} \frac{\psi_t \psi_e \psi_s \psi_g}"
+               r"{\left( \frac{c_b + K_{tr}}{d_b} \right)} d_b \ge 12\ \text{in}, \qquad "
+               r"\frac{c_b + K_{tr}}{d_b} \le 2.5",
+               cita="Ec. 25.4.2.4a (p. 475), $\\sqrt{f'_c} \\le 100$ psi (§25.4.1.4, p. 473); $\\psi_t = 1.3$ "
+                    "arriba, $\\psi_s = 0.8$ hasta la #6 y $\\psi_g$ de la Tabla 25.4.2.5 (p. 476)")
+    m.ecuacion(r"K_{tr} = \frac{40 A_{tr}}{s \, n}",
+               cita="Ec. 25.4.2.4b (p. 475): $A_{tr}$ las ramas del estribo a la mayor separación y $n$ las barras "
+                    "de la capa de afuera")
+    m.parrafo("Además, en un corte en zona de tracción $V_u \\le \\frac{2}{3} \\phi V_n$ (§9.7.3.5(a), p. 144), "
+              "las corridas de abajo llevan al menos ¼ del acero de abajo al apoyo (⅓ en una viga simple, §9.7.3.8.1 "
+              "y §9.7.3.8.2, p. 144) y las de arriba al menos ⅓ del acero del apoyo (§9.7.3.8.4, p. 146). En pórtico "
+              "especial, $\\rho \\le 0.025$ y dos barras continuas (§18.6.3.1, p. 303), $M_n^+ \\ge M_n^-/2$ en la "
+              "cara y $\\ge$ ¼ del mayor en toda sección (§18.6.3.2, p. 303) y la separación de los estribos de "
+              "§18.6.4.4 (p. 304) y §18.6.4.6 (p. 305).")
+    m.codigo(viga.extension_corte)
+    m.codigo(viga.indice_transversal)
+    m.codigo(viga.longitud_desarrollo)
 
     m.titulo("Cortante", 2)
     m.ecuacion(r"V_c = \max\left( 2\lambda\sqrt{f'_c}\,b_w d, \;\; 8\lambda\,\rho_w^{1/3}\sqrt{f'_c}\,b_w d \right) "
@@ -84,9 +111,10 @@ def capitulo(m):
     m.codigo(viga.h_minima)
 
     m.titulo("Demanda/capacidad", 2)
-    m.ecuacion(r"\frac{D}{C}_{flexión} = \max\left( \frac{M_u^+}{\phi M_n^+}, \; \frac{M_u^-}{\phi M_n^-} \right), "
-               r"\qquad \frac{D}{C}_{cortante} = \frac{V_u}{\phi V_n}",
-               cita="vigas, entre las caras · `relacion_viga`")
+    m.ecuacion(r"\frac{D}{C}_{flexión} = \max_x \left( \frac{M_u^+(x)}{\phi M_n^+(x)}, \; "
+               r"\frac{M_u^-(x)}{\phi M_n^-(x)} \right), \qquad \frac{D}{C}_{cortante} = \max_x "
+               r"\frac{V_u(x)}{\phi V_n(x)}",
+               cita="vigas, entre las caras, con las barras y los estribos de cada punto · `relacion_viga`")
     m.ecuacion(r"\frac{D}{C}_{P\text{–}M} = \frac{\left| (M_u, P_u) \right|}{\left| (\phi M_n, \phi P_n)_{borde} "
                r"\right|}",
                cita="columnas: sobre la recta desde el origen, en el corte del diagrama en la dirección de su momento "
@@ -96,9 +124,10 @@ def capitulo(m):
 
     m.titulo("Limitaciones", 2)
     m.lista([
-        "Sin los requisitos de pórtico especial de §18.6 (cortante por capacidad con $M_{pr}$, estribos cerrados en "
-        "$2h$, $\\rho \\le 0.025$ y $M_n^+ \\ge M_n^-/2$ en la cara).",
+        "De pórtico especial faltan el cortante por capacidad con $M_{pr}$ (§18.6.5) y el apoyo lateral de las "
+        "barras de §18.6.4.2.",
         "Sin patrones de carga viva en las vigas del 3D (la viva en todos los claros) ni torsión.",
-        "Todas las barras de arriba van en todo el claro para $M_u^-$; $\\rho'$ cuenta solo las corridas.",
+        "Un bastón usa la misma barra que las corridas de su cara; no se revisa el anclaje en el nudo del que llega "
+        "a la otra cara; $\\rho'$ cuenta solo las corridas.",
         "Columnas: D/C de primer orden (sin esbeltez ni momento mínimo, §6.6.4) y sin revisar su cortante.",
     ])

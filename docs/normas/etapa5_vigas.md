@@ -30,7 +30,10 @@
 | 9.7.6.3 (p. 149–150) | Torsión: **estribos cerrados** con ganchos de 135° (25.7.1.6), que se extienden (bt + d) más allá; separación ≤ el menor de **ph/8 y 12 in**. |
 | 9.7.6.4 (p. 150) | Barras en compresión: estribos #3 (#4 si las barras son #11 o mayores), con s ≤ el menor de 16db, 48db del estribo y la menor dimensión. Esquinas y barra por medio apoyadas a ≤ 135°, y ninguna barra a más de 6 in. |
 | 9.7.2.2–3 | Separación máxima por fisuración (24.3). Si h > 36 in, refuerzo de piel en las caras laterales. |
-| 9.7.3.8 (p. 144) | Corte de barras: al menos 1/3 del refuerzo positivo entra 6 in o más en los apoyos simples, y 1/4 en los demás. Si la viga es parte del sistema lateral, ese refuerzo se ancla para desarrollar fy. |
+| **9.7.3.3** (p. 143) | **Extensión:** una barra sigue más allá del punto donde ya no hace falta para la flexión el mayor de **d y 12db** (salvo en los apoyos simples y en el extremo libre de un voladizo). El programa: `calculo/diseno/viga.extension_corte`. |
+| **9.7.3.5** (p. 144) | **Corte en zona de tracción:** se permite si se cumple una de (a) a (c); el programa revisa la (a), **Vu ≤ (2/3)·φVn** en el corte. |
+| 9.7.3.8 (p. 144) | Corte de barras: al menos 1/3 del refuerzo positivo entra 6 in o más en los apoyos simples (9.7.3.8.1), y 1/4 en los demás (9.7.3.8.2). Si la viga es parte del sistema lateral, ese refuerzo se ancla para desarrollar fy. |
+| 9.7.3.8.4 (p. 146) | Al menos **1/3** del refuerzo negativo de un apoyo sigue más allá del punto de inflexión el mayor de d, 12db y ℓn/16. El programa revisa que las corridas de arriba sean ≥ 1/3 del acero del apoyo. |
 | **9.7.7** (p. 151–152) | **Integridad estructural.** Vigas de perímetro: ≥ 1/4 del positivo y ≥ 1/6 del negativo continuos (al menos 2 barras), con estribos cerrados. Otras vigas: 1/4 del positivo continuo, o estribos cerrados. Empalmes del positivo cerca del apoyo y del negativo cerca del centro, Clase B o mecánicos. |
 
 ## Resistencia de la sección
@@ -71,7 +74,7 @@
   - /(**20**·λ√f'c) para #7 y mayores;
   - en los demás casos, 1.5 veces esos valores;
   - **ld ≥ 12 in**.
-- **25.4.2.4, ld detallado:** 3·fy·ψt·ψe·ψs·ψg/(40·λ√f'c·(cb + Ktr)/db)·db, con (cb + Ktr)/db ≤ 2.5 y Ktr = 40·Atr/(s·n).
+- **25.4.2.4, ld detallado (p. 475):** 3·fy·ψt·ψe·ψs·ψg/(40·λ√f'c·(cb + Ktr)/db)·db, con (cb + Ktr)/db ≤ 2.5 y Ktr = 40·Atr/(s·n) (Ec. 25.4.2.4b; se permite Ktr = 0). √f'c ≤ 100 psi (25.4.1.4, p. 473) y ld ≥ 12 in (25.4.2.1). Es la que usa el programa para el largo de los bastones (`calculo/diseno/viga.longitud_desarrollo`, con Ktr de los estribos a la mayor separación y n las barras de la capa de afuera; cb = el menor del recubrimiento al centro de la barra y la mitad de la separación entre centros).
 - **Tabla 25.4.2.5, factores:**
   - ψt = 1.3 si hay más de 12 in de concreto fresco debajo; ψe = 1.5 o 1.2 si es epóxica; ψtψe ≤ 1.7;
   - ψs = 0.8 para #6 y menores;

@@ -68,6 +68,18 @@ Viguetas (§9.8, p. 153–154) y geometría:
   (0.4 + fy/100 000) (§9.3.1.1.1). Solo vale si no sostiene elementos que se dañen (§9.3.1.1, p. 130).
 - Momento negativo en la cara interior del apoyo exterior de un miembro monolítico con su viga de
   borde (Tabla 6.5.2, p. 76): wu·ℓn²/24.
+
+Corte de barras y desarrollo (diciembre de 2026, para los bastones de las vigas):
+- Una barra sigue más allá del punto donde ya no hace falta para la flexión el mayor de d y 12db
+  (§9.7.3.3, p. 143), salvo en los apoyos de tramos simples y en la punta de un voladizo.
+- ℓd en tracción con la ecuación general (§25.4.2.4, Ec. 25.4.2.4a, p. 475):
+  ℓd = 3/40 · fy/(λ√f'c) · ψt·ψe·ψs·ψg / ((cb + Ktr)/db) · db, con (cb + Ktr)/db ≤ 2.5; Ktr = 40·Atr/(s·n)
+  (Ec. 25.4.2.4b) o Ktr = 0, que se permite (del lado seguro). Factores de la Tabla 25.4.2.5 (p. 476):
+  ψt = 1.3 con más de 12 in de concreto fresco debajo (barras de arriba de una viga), ψe = 1.0 (sin
+  epóxica), ψs = 0.8 hasta la #6, ψg = 1.0 (Grado 40 o 60), 1.15 (Grado 80) o 1.3 (Grado 100);
+  ψt·ψe ≤ 1.7. √f'c ≤ 100 psi (§25.4.1.4, p. 473) y ℓd ≥ 12 in (§25.4.2.1, p. 473–474). cb: el menor de la
+  distancia del centro de la barra a la cara de concreto más cercana y la mitad de la separación entre
+  centros de las barras que se desarrollan.
 """
 import math
 from dataclasses import dataclass
@@ -353,6 +365,45 @@ def h_minima(largo, condicion, fy):
     "un_extremo", "ambos" o "voladizo"), con la corrección por fy de §9.3.1.1.1 (concreto de peso
     normal)."""
     return largo / H_MINIMA[condicion] * (0.4 + fy / PSI / 100000)
+
+
+def extension_corte(d, db):
+    """Lo que una barra sigue más allá del punto donde ya no hace falta para la flexión (m): el mayor de
+    d y 12db (§9.7.3.3)."""
+    return max(d, 12 * db)
+
+
+def factor_grado(fy):
+    """ψg de la Tabla 25.4.2.5: 1.0 hasta el Grado 60, 1.15 en el Grado 80 y 1.3 en el Grado 100."""
+    ksi = fy / PSI / 1000
+    if ksi <= 60 + 1e-6:
+        return 1.0
+    return 1.15 if ksi <= 80 + 1e-6 else 1.3
+
+
+def indice_transversal(atr, s, n):
+    """Ktr = 40·Atr/(s·n) (Ec. 25.4.2.4b, m): Atr, el área de todo el refuerzo transversal a la separación s
+    que cruza el plano de falla (m²), y n las barras que se desarrollan en ese plano. El 40 no tiene
+    unidades: la ecuación da lo mismo en pulgadas o en metros."""
+    if s <= 0 or n < 1:
+        return 0.0
+    return 40 * atr / (s * n)
+
+
+def longitud_desarrollo(db, fy, fc, cb, superior=False, lam=1.0, ktr=0.0):
+    """ℓd en tracción (m) de una barra de diámetro db (m) sin epóxica, con la ecuación general
+    (Ec. 25.4.2.4a): 3/40 · fy/(λ√f'c) · ψt·ψe·ψs·ψg / ((cb + Ktr)/db) · db, con (cb + Ktr)/db ≤ 2.5,
+    √f'c ≤ 100 psi (§25.4.1.4) y ℓd ≥ 12 in (§25.4.2.1). superior: más de 12 in de concreto fresco
+    debajo (ψt = 1.3). ψs = 0.8 hasta la #6 (db ≤ 3/4 in). Ktr (m): indice_transversal, o 0 (se permite, del
+    lado seguro)."""
+    if db <= 0 or cb <= 0:
+        raise ValueError("db y cb deben ser positivos")
+    raiz = min(_raiz(fc), 100.0)
+    psi_t = 1.3 if superior else 1.0
+    psi_s = 0.8 if db <= 0.75 * PULGADA + 1e-9 else 1.0
+    confinamiento = min((cb + ktr) / db, 2.5)
+    ld = 3 / 40 * (fy / PSI) / (lam * raiz) * min(psi_t * 1.0, 1.7) * psi_s * factor_grado(fy) / confinamiento * db
+    return max(ld, 12 * PULGADA)
 
 
 def momento_negativo_exterior(wu, ln):
