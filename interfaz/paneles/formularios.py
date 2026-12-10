@@ -11,7 +11,7 @@ Las medidas de la sección (b, h, d) usan la magnitud "seccion" (cm por defecto)
 """
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QFormLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from configuracion import colores, formato
 from interfaz import textos
@@ -574,9 +574,10 @@ class FormularioSeccionT(QWidget):
 
 class FormularioSeccionViga(QWidget):
     """Sección de viga rectangular: material, b, h, recubrimiento libre, estribo (número, separación en los
-    extremos y en el centro, distancia de extremos, 2h por defecto, y ramas, o sin estribos), barras de abajo y de arriba (número y cuántas; en capas, las que quepan en el
-    ancho, §25.2), cuántas de arriba van corridas (las de ρ') y los aceros de las barras y de los
-    estribos. Debajo, el nombre, las propiedades (con las capas y los peraltes dt y d de cada lado) y el
+    extremos y en el centro, distancia de extremos, 2h por defecto, y ramas, o sin estribos), barras corridas de
+    abajo y de arriba (número y cuántas; en capas, las que quepan en el ancho, §25.2), los bastones (acero por
+    partes: arriba en cada apoyo, con su largo desde la cara, y abajo, centrados) y los aceros de las barras y
+    de los estribos. Debajo, el nombre, las propiedades (con las capas y los peraltes dt y d de cada lado) y el
     dibujo. d sale del recubrimiento, como en el SMath. Sin diagrama de interacción: se diseña en la
     pestaña Diseño de cada viga."""
 
@@ -605,9 +606,21 @@ class FormularioSeccionViga(QWidget):
         self.n = CampoNumero(minimo=2, maximo=40, entero=True)
         self.barra_sup = lista_barras()
         self.n_sup = CampoNumero(minimo=2, maximo=40, entero=True)
-        self.corridas = CampoNumero(minimo=0, maximo=40, entero=True)
-        self.corridas.setToolTip("Barras de arriba que siguen en todo el claro (las demás, solo sobre los apoyos).\n"
-                                 "Son las de ρ' en λΔ = ξ/(1 + 50ρ') (ACI 318-19 Ec. 24.2.4.1.1)")
+        self.n.setToolTip("Barras de abajo que siguen de cara a cara (entran en los apoyos, ACI 318-19 §9.7.3.8.2)")
+        self.n_sup.setToolTip("Barras de arriba que siguen en todo el claro: al menos 2 (§18.6.3.1).\n"
+                              "Son las de ρ' en λΔ = ξ/(1 + 50ρ') (ACI 318-19 Ec. 24.2.4.1.1)")
+        # Bastones: cantidad y largo (arriba, desde la cara; 0 = ℓn/3. Abajo, el total, centrado)
+        self.bastones = {}
+        for clave, ayuda in (("i", "Barras de arriba de más en el apoyo i (las mismas # que las corridas de arriba),\n"
+                                   "con su largo desde la cara. Largo 0 = ℓn/3. El largo necesario lo da la pestaña Diseño"),
+                             ("j", "Barras de arriba de más en el apoyo j, con su largo desde la cara (0 = ℓn/3)"),
+                             ("inf", "Barras de abajo de más, centradas entre las caras (no llegan a los apoyos),\n"
+                                     "con su largo total")):
+            cantidad = CampoNumero(minimo=0, maximo=40, entero=True, cifras=4)
+            largo = CampoNumero("longitud", 0.0, 50.0)
+            for control in (cantidad, largo):
+                control.setToolTip(ayuda)
+            self.bastones[clave] = (cantidad, largo)
         self.acero = Lista()
         self.acero.setToolTip("El acero de las barras de abajo y de arriba (Definir → Materiales): da fy")
         self.acero_estribo = Lista()
@@ -628,10 +641,18 @@ class FormularioSeccionViga(QWidget):
         forma.addRow("Distancia de extremos", self.zona)
         forma.addRow("Ramas del estribo", self.ramas)
         forma.addRow("Barra abajo", self.barra)
-        forma.addRow("Barras abajo", self.n)
+        forma.addRow("Corridas abajo", self.n)
         forma.addRow("Barra arriba", self.barra_sup)
-        forma.addRow("Barras arriba", self.n_sup)
-        forma.addRow("Corridas arriba", self.corridas)
+        forma.addRow("Corridas arriba", self.n_sup)
+        for clave, nombre in (("i", "Bastones arriba en i"), ("j", "Bastones arriba en j"), ("inf", "Bastones abajo")):
+            fila = QHBoxLayout()
+            fila.setSpacing(6)
+            cantidad, largo = self.bastones[clave]
+            fila.addWidget(cantidad)
+            fila.addWidget(QLabel("de"))
+            fila.addWidget(largo)
+            fila.addStretch(1)
+            forma.addRow(nombre, fila)
         forma.addRow("Acero (barras)", self.acero)
         forma.addRow("Acero (estribos)", self.acero_estribo)
         forma.addRow("Nombre", self.nombre)
@@ -646,15 +667,15 @@ class FormularioSeccionViga(QWidget):
         self.s_estribo.cambiado.connect(self._s_cambiada)
         self.s_centro.cambiado.connect(self._centro_cambiado)
         for caja in (self.b, self.h, self.rec, self.s_estribo, self.s_centro, self.zona, self.ramas, self.n, self.n_sup,
-                     self.corridas):
+                     *[w for par in self.bastones.values() for w in par]):
             caja.cambiado.connect(self._actualizar)
         for combo in (self.material, self.barra, self.barra_sup, self.estribo, self.acero, self.acero_estribo):
             combo.currentIndexChanged.connect(self._actualizar)
         self.llenar_materiales()
-        # La viga del marco de la tarea (respaldo/VIGAS.sm): 40 × 70, rec 1.5 in, 5 #8 abajo, 8 #8 arriba
-        # (6 corridas) y estribos #4 de 2 ramas a 13 cm
-        self.cargar_concreto(cc.concreto_viga(0.0, 0.40, 0.70, 5, 8, 8, 8, 1.5 * 0.0254, estribo=4, s_estribo=0.13,
-                                              n_corridas=6), None)
+        # La viga del marco de la tarea (respaldo/VIGAS.sm): 40 × 70, rec 1.5 in, 5 #8 abajo, 6 #8 corridas arriba
+        # y 2 #8 más en cada apoyo (ℓn/3), y estribos #4 de 2 ramas a 13 cm
+        self.cargar_concreto(cc.concreto_viga(0.0, 0.40, 0.70, 5, 8, 6, 8, 1.5 * 0.0254, estribo=4, s_estribo=0.13,
+                                              bastones_i=2, bastones_j=2), None)
 
     llenar_materiales = FormularioSeccion.llenar_materiales
     _elegir_acero = staticmethod(FormularioSeccion._elegir_acero)     # sin self, como en FormularioSeccion
@@ -669,8 +690,12 @@ class FormularioSeccionViga(QWidget):
         for caja, valor in ((self.b, c.b), (self.h, c.h), (self.rec, c.recubrimiento),
                             (self.s_estribo, c.s_estribo or 0.15), (self.s_centro, c.s_centro or c.s_estribo or 0.15),
                             (self.zona, cc.zona_extremo(c)), (self.ramas, c.ramas or 2), (self.n, c.nx),
-                            (self.n_sup, c.n_sup), (self.corridas, cc.corridas(c))):
+                            (self.n_sup, c.n_sup)):
             caja.poner(valor)
+        for clave, k, largo in (("i", c.bastones_i, c.largo_i), ("j", c.bastones_j, c.largo_j),
+                                ("inf", c.bastones_inf, c.largo_inf)):
+            self.bastones[clave][0].poner(k)
+            self.bastones[clave][1].poner(largo)
         self._zona_2h = not c.zona_extremo
         self._centro_igual = not cc.tiene_zonas(c)
         self._elegir_acero(self.acero, c.acero)
@@ -689,15 +714,18 @@ class FormularioSeccionViga(QWidget):
         """Lo escrito, en unidades internas: los datos de cc.CAMPOS_VIGA, el material y los aceros."""
         estribo = self.estribo.currentData() or 0
         n_sup = self.n_sup.valor()
-        corridas = self.corridas.valor()
         acero, acero_estribo = self.acero.currentData(), self.acero_estribo.currentData()
+        bastones = {}
+        for clave in ("i", "j", "inf"):
+            cantidad, largo = (w.valor() for w in self.bastones[clave])
+            bastones[f"bastones_{clave}"], bastones[f"largo_{clave}"] = cantidad, (largo if cantidad else 0.0)
         return {"material": self.material.currentData(), "b": self.b.valor(), "h": self.h.valor(),
                 "n": self.n.valor(), "barra": self.barra.currentData(), "n_sup": n_sup,
                 "barra_sup": self.barra_sup.currentData(), "rec": self.rec.valor(), "estribo": estribo,
                 "s_estribo": self.s_estribo.valor() if estribo else 0.0, "ramas": self.ramas.valor() if estribo else 2,
                 "s_centro": self.s_centro.valor() if estribo else 0.0,
                 "zona_extremo": self.zona.valor() if estribo else 0.0,
-                "n_corridas": None if corridas >= n_sup else corridas, "acero": acero, "acero_estribo": acero_estribo,
+                **bastones, "acero": acero, "acero_estribo": acero_estribo,
                 "fy": _fy_de(self.modelo, acero), "fyt": _fy_de(self.modelo, acero_estribo if acero_estribo else acero)}
 
     @staticmethod
@@ -752,14 +780,22 @@ class FormularioSeccionViga(QWidget):
             a, iy, iz, j = cc.propiedades_rectangulo(v["b"], v["h"])
 
             def lado(arriba):
-                por_capa, capas = cc.capas_viga(c, arriba)
-                dt, d = cc.peraltes_viga(c, arriba)
-                area = cc.area_superior(c) if arriba else cc.area_inferior(c)
-                signo = "−" if arriba else "+"
-                en_capas = f" en {capas} capas ({por_capa} por capa)" if capas > 1 else ""
-                return (f"<br>As {'arriba' if arriba else 'abajo'} = {formato.cantidad(area, 'area')}{en_capas}"
-                        f"<br>&nbsp;&nbsp;d{signo} = {formato.cantidad(d, 'seccion')}"
-                        + (f"  ·  dt{signo} = {formato.cantidad(dt, 'seccion')}" if capas > 1 else ""))
+                """As y d de las corridas y, con bastones, de todas las barras de esa cara (la sección mayor)."""
+                mas = max(c.bastones_i, c.bastones_j) if arriba else c.bastones_inf
+                texto = ""
+                for nombre, s in (("corridas", c), ("con los bastones", cc.en_tramo(
+                        c, c.nx + (0 if arriba else mas), c.n_sup + (mas if arriba else 0)))):
+                    if nombre != "corridas" and not mas:
+                        break
+                    por_capa, capas = cc.capas_viga(s, arriba)
+                    dt, d = cc.peraltes_viga(s, arriba)
+                    area = cc.area_superior(s) if arriba else cc.area_inferior(s)
+                    signo = "−" if arriba else "+"
+                    en_capas = f" en {capas} capas ({por_capa} por capa)" if capas > 1 else ""
+                    texto += (f"<br>As {'arriba' if arriba else 'abajo'} ({nombre}) = {formato.cantidad(area, 'area')}"
+                              f"{en_capas}<br>&nbsp;&nbsp;d{signo} = {formato.cantidad(d, 'seccion')}"
+                              + (f"  ·  dt{signo} = {formato.cantidad(dt, 'seccion')}" if capas > 1 else ""))
+                return texto
             self.datos.setText(
                 f"A = {formato.cantidad(a, 'area')}<br>Iy = {formato.cantidad(iy, 'inercia')}"
                 f"<br>Iz = {formato.cantidad(iz, 'inercia')}<br>J = {formato.cantidad(j, 'inercia')}"

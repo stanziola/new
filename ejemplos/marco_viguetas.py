@@ -16,23 +16,48 @@ respaldo/VIGAS.sm).
 
 Secciones (2026-12-08, pedido del usuario: "las columnas todas iguales pero las vigas que vayan variando según la
 altura, que cumplan, que no sea más de #8 y lo más óptimo"; y después: "como que vigas de 110 cm": ninguna viga
-pasa de 75 cm, tampoco la sísmica): COLUMNA y VIGAS, abajo. Columnas de 70 × 70 con 24 #7 y vigas de 55 × 75 y
-60 × 75 en los pisos 000 y 100 (pasillo de 60), 30 × 75 en el 200 (pasillo de 65), 60 × 75 la sísmica (pasillo de
-60) y 25 × 50 en el techo. Las buscó un optimizador (búsqueda por coordenadas, unos 5 000 diseños) con el menor
+pasa de 75 cm, tampoco la sísmica): COLUMNA y VIGAS, abajo. Hoy (2026-12-08, "coloca las vigas todas como la
+más crítica"): columnas de 70 × 70 con 16 #8 y **una sola viga de 60 × 75 en todos los pisos** (−100 a 200, salón
+y pasillo: 8 #6 abajo y 6 #8 arriba, #4 de 2 ramas a 11/30 cm), y 25 × 55 en el techo. Desde el 2026-12-10, con
+acero por partes: de las 6 #8 de arriba, 3 corridas y 3 en cada apoyo con su largo (1.45 m en el salón y 1.15 m en
+el pasillo), y cada piso (salón + pasillo) y el techo (de alero a alero) como **vigas continuas**. Antes las vigas iban por
+nivel (55 × 75 a 60 × 75, 30 × 75 en el 200, pasillos de 60–65) con columnas de 24 #7; con la de 60 × 75 en el
+pasillo ya no se cumple ℓn ≥ 4d (§18.6.2.1(a): 2.30 < 2.76 m), que frameS no revisa. Las de antes las buscó un optimizador (búsqueda por coordenadas, unos 5 000 diseños) con el menor
 costo, un índice con precios supuestos ($250/m³ de concreto con encofrado y $1.50/kg de acero colocado), que cumple:
 - las comprobaciones de vigas del programa, la flecha del techo quebrado (la cumbrera y la punta del alero) y lo
   de pórtico especial que depende solo de la geometría y el acero (ACI 318-19 §18.6.2.1, con ℓn ≥ 4d en el
-  pasillo, §18.6.3.1, §18.6.3.2, §18.6.4.2, §18.6.4.4 y §18.6.4.6);
+  pasillo, §18.6.3.1, §18.6.3.2, §18.6.4.4 y §18.6.4.6);
 - los nudos (§18.8: cortante, 20db y h/2 de la viga, ℓdh en los exteriores) y el anclaje de las barras de las
   columnas en la viga del techo (§18.8.2.2: ℓdh con gancho y ℓdc recto, con aros a 10 cm en ese nudo; con #8, la
   viga del techo tendría que ser de 55 cm);
 - las columnas: P–M con las 13 combinaciones, 1 % ≤ ρ ≤ 6 %, la separación libre de §25.2.3 y columna
-  fuerte–viga débil (§18.7.3.2) en todos los nudos, también los de la base; el techo queda exento por §18.7.3.1;
+  fuerte–viga débil (§18.7.3.2) en los nudos de los pisos, sin los de la base (ver "Columnas"); el techo queda
+  exento por §18.7.3.1;
 - la viga sísmica a tracción y compresión (§18.13.4.3) y la deriva con Cd = 5.5, Ie = 1.25 y Δa = 0.015·hsx.
 Con columnas de 65 × 65 no hay vigas de 75 cm que cumplan la deriva; sin el tope salían vigas de 110 cm con
 columnas de 60 × 60, alrededor de 15 % más baratas. Sin el cortante por capacidad Ve con Mpr (§18.6.5): los estribos van con el
 Vu del análisis (decisión del usuario; con Ve, los pasillos de los pisos 000 y 200 no alcanzarían ni con el Vs
 máximo de §22.5.1.2), ni el cortante, los aros y la esbeltez de las columnas (etapa 4).
+
+Columnas (2026-12-08, pedido del usuario: "mejor hazlo como Emilio… 32 #8 me parecen demasiadas"): columna fuerte–viga
+débil (§18.7.3.2) se revisa en los nudos de los pisos y **no en los de la base**, como en la hoja de Emilio
+(respaldo/Analisis_Estructural_2D_Sotano.xlsm): ahí llega una sola columna, contra la viga sísmica, y su rótula
+sobre la cimentación es parte del mecanismo que acepta la regla (lo que ella evita es la rótula en las dos puntas
+de las columnas de un piso). Con la base revisada, como estaba antes, hacían falta 32 #8 (ρ = 3.31 %: con 28 #8 el
+mínimo queda en 1.17 < 1.2); sin ella, 70 × 70 con 16 #8 (ρ = 1.65 %) da un mínimo de 1.34, D/C P–M de 0.74 y la
+misma deriva (el acero no cambia la rigidez). Es el mismo armado de la variante empotrada. Se sigue sumando la
+loseta (malla ρ = 0.0018, hf = 10 cm) a Mnb, como pide §18.7.3.2.
+
+Estribos (2026-12-08, pedido del usuario: "todas max 2 ramas pero asegúrate que cumplan; 40 ksi si son #3, 60 para
+#4"): todas las vigas de los dos marcos llevan un estribo cerrado de **2 ramas**, sin ganchos intermedios; los #3
+con fyt = 40 ksi (Acero Grado 40, FY_ESTRIBO) y los #4 con 60 ksi. Las b, h y barras longitudinales no cambiaron:
+solo el estribo y sus separaciones, los más livianos que cumplen todas las comprobaciones del programa (cortante,
+Av,min, separaciones a lo largo y entre ramas a lo ancho) y los topes de §18.6.4.4, §18.6.4.6 y §18.13.4.4(b), a
+7 cm o más (el salón del 000 empotrado necesita #3 a 5 cm: con #4 el d baja y φMn− queda 0.5 % corto). Queda sin
+cumplir, a sabiendas (el usuario eligió lo que revisa frameS), §18.6.4.2 con §25.7.2.3(a): en la zona de aros,
+apoyo lateral en la esquina y en una barra de por medio, a 14 in o menos; con 2 ramas eso permite solo 3 barras en
+la capa de afuera y vigas de unos 45 cm de ancho como máximo (con esas vigas y h ≤ 75 cm la deriva del articulado
+no cumple ni con columnas de 100 × 100). Antes llevaban 3 o 4 ramas por esa regla.
 
 Apoyos (2026-12-02, antes empotrados): articulados en −100, sin modelar las zapatas. Dejan girar la base en el
 plano del marco. Como los tres están en una línea, el primero restringe también φy: si no, el marco se vuelca
@@ -41,14 +66,15 @@ fuera de su plano (mecanismo). No cambia los resultados.
 Base empotrada (2026-12-08, pedido del usuario: "el mismo modelo pero con empotramiento en la base"):
 `crear_marco(empotrado=True)` guarda también ejemplos/marco viguetas empotrado.json, con COLUMNA_EMPOTRADO y
 VIGAS_EMPOTRADO, que salieron del mismo optimizador y cumplen lo mismo, salvo columna fuerte–viga débil en la
-base: ahí el nudo es el empotramiento y la rótula de la columna es parte del mecanismo que busca la regla. Las
-columnas siguen en 70 × 70 (16 #8; con 65 × 65 no alcanza el cortante de los nudos) y las vigas se aligeran:
-unos 14 % menos de costo (31.6 m³ y 6 960 kg contra 35.9 m³ y 8 160 kg). El costo pasa a la cimentación,
-que no se modela: cada zapata toma hasta 834 kN·m de momento (con la base articulada, ninguno).
+base (igual que ahora en el articulado): ahí la rótula de la columna es parte del mecanismo que busca la regla. Las
+columnas siguen en 70 × 70 (16 #8; con 65 × 65 no alcanza el cortante de los nudos); las vigas de los pisos,
+desde el 2026-12-08, también una sola de 60 × 75 (VIGA_PISOS_EMPOTRADO), con menos acero que la del articulado.
+El momento de la base pasa a la cimentación, que no se modela (con la base articulada, ninguno).
 
-Viga sísmica: une las columnas en −100, en los dos claros. La pide el ACI 318-19 §18.13.4.2 (categoría D sobre
-suelo clase E, PDF p. 347). Con los apoyos articulados es la que sujeta la base de las columnas y toma su momento,
-así que debe cumplir §18.6 (§18.13.3.1, PDF p. 346).
+Viga sísmica: une las columnas en −100, en los dos claros. Con el suelo clase E de antes la pedía el ACI 318-19
+§18.13.4.2 (PDF p. 347); con la clase D (la de Emilio, 2026-12-08) ya no es obligatoria, pero se deja: con los
+apoyos articulados es la que sujeta la base de las columnas y toma su momento, así que debe cumplir §18.6
+(§18.13.3.1, PDF p. 346).
 
 Cargas (respaldo/VIGAS.sm), por metro de viga = q × 7.60 m:
 - Carga muerta adicional: qD = 474.30 (baldosas, topping y paredes) + 492 (la vigueta) = 966.30 kgf/m² en
@@ -71,6 +97,7 @@ from pathlib import Path
 from calculo.diseno.viga import diametro_barra
 from modelo import Modelo
 from modelo import concreto as cc
+from modelo import vigas_continuas
 from modelo.archivo import guardar
 from modelo.ejes import Nivel, desde_nodos
 
@@ -101,12 +128,14 @@ Q_L_PASILLO = 80 * PSF                   # pasillos arriba del primer piso (N.P.
 Q_LR = 20 * PSF
 
 # Sismo (ASCE 7-05 cap. 11 y 12 con el REP 2021 cap. 5)
-SS, S1 = 0.988, 0.42                     # los de respaldo/CALCULOS.sm
-FA_E = ((0.25, 2.5), (0.50, 1.7), (0.75, 1.2), (1.00, 0.9), (1.25, 0.9))   # Tabla 11.4-1, clase E
-FV_E = ((0.1, 3.5), (0.2, 3.2), (0.3, 2.8), (0.4, 2.4), (0.5, 2.4))        # Tabla 11.4-2, clase E
+# Ss, S1 y la clase de sitio de la memoria de Emilio (Burunga; respaldo/Memoria_Tecnica_Marco_Sotano.pdf, Tabla 4),
+# desde el 2026-12-08 a pedido del usuario. Antes: Ss 0.988, S1 0.42 y clase E (de respaldo/CALCULOS.sm)
+SS, S1 = 1.21, 0.41
+FA_D = ((0.25, 1.6), (0.50, 1.4), (0.75, 1.2), (1.00, 1.1), (1.25, 1.0))   # Tabla 11.4-1, clase D (PDF p. 144)
+FV_D = ((0.1, 2.4), (0.2, 2.0), (0.3, 1.8), (0.4, 1.6), (0.5, 1.5))        # Tabla 11.4-2, clase D (PDF p. 144)
 CU = ((0.1, 1.7), (0.15, 1.6), (0.2, 1.5), (0.3, 1.4), (0.4, 1.4))         # Tabla 12.8-1 (con SD1)
 # R = 5: el que pidió el profesor (2026-12-01; Tabla 12.2-1, fila 6, pórtico intermedio de concreto). Ojo: con
-# SDS = 0.60 y SD1 = 0.67 la escuela queda en categoría D (Tablas 11.6-1 y 11.6-2) y ahí el ASCE 7-05 no permite
+# SDS = 0.82 y SD1 = 0.43 la escuela queda en categoría D (Tablas 11.6-1 y 11.6-2) y ahí el ASCE 7-05 no permite
 # el pórtico intermedio; el modelo sigue como pórtico especial (decisión del usuario: solo cambia R)
 R, IE = 5.0, 1.25                        # escuela: ocupación III, Ie = 1.25 (Tabla 11.5-1)
 # Cd = 5.5 (decisión del usuario, 2026-12-07, para todo el proyecto): el del pórtico especial; la Tabla 12.2-1
@@ -120,58 +149,48 @@ RHO = 1.3                                # CDS D (§12.3.4)
 
 # Secciones. Recubrimiento libre de las vigas 1.5 in (Tabla 20.5.1.3.1); el de las columnas, 1.5 in al aro #4
 REC = 1.5 * PULGADA
-# Todas las columnas iguales: lado del cuadrado (m), número de barra y barras por cara (Nx = Ny): 24 #7, ρ = 1.90 %
-COLUMNA = {"lado": 0.70, "barra": 7, "por_cara": 7}
+# fyt de los estribos según la barra (decisión del usuario, 2026-12-08): los #3 son Grado 40 y los #4, Grado 60
+FY_ESTRIBO = {3: 40000 * PSI, 4: 60000 * PSI}
+# Todas las columnas iguales: lado del cuadrado (m), número de barra y barras por cara (Nx = Ny): 16 #8, ρ = 1.65 %
+# (columna fuerte–viga débil sin los nudos de la base, como Emilio: mínimo 1.34 ≥ 1.2; revisando también la base
+# harían falta 32 #8, ρ = 3.31 %)
+COLUMNA = {"lado": 0.70, "barra": 8, "por_cara": 5}
 # Vigas por nivel y por claro ("salon": y de 0 a 7.70; "pasillo": de 7.70 a 10.70; en el techo, cada lado con su
 # alero): los datos de modelo/concreto.crear_seccion_viga sin el material ni el recubrimiento. Estribos en dos zonas:
-# s_estribo en los extremos (2h desde cada cara, §18.6.4.4) y s_centro en el resto (≤ d/2, §18.6.4.6)
+# s_estribo en los extremos (2h desde cada cara, §18.6.4.4) y s_centro en el resto (≤ d/2, §18.6.4.6). Desde el
+# 2026-12-08 (pedido del usuario: "coloca las vigas todas como la más crítica"), una sola sección en todas las vigas
+# de los pisos (−100 a 200, salón y pasillo): la de 60 × 75, con el acero de la más exigida; el techo, aparte.
+# Acero por partes (2026-12-10, pedido del usuario; "solo darles largo": las mismas 6 #8 de arriba): 3 #8 corridas
+# (con 2, As < As,min, que en pórtico especial se pide en toda sección, §18.6.3.1) y 3 #8 en cada apoyo, con el
+# largo necesario redondeado a 5 cm (hasta donde alcanzan las corridas + d, y al menos ℓd = 1.13 m; §9.7.3.3 y
+# §25.4.2.4): 1.45 m desde la cara en el salón y 1.15 m en el pasillo
+VIGA_PISOS = dict(b=0.60, h=0.75, n=8, barra=6, n_sup=3, barra_sup=8, bastones_i=3, bastones_j=3, estribo=4,
+                  s_estribo=0.11, s_centro=0.30, ramas=2)
+VIGA_SALON = dict(VIGA_PISOS, largo_i=1.45, largo_j=1.45)
+VIGA_PASILLO = dict(VIGA_PISOS, largo_i=1.15, largo_j=1.15)
 VIGAS = {
-    "N.P.A. -100": {"salon": dict(b=0.60, h=0.75, n=3, barra=8, n_sup=5, barra_sup=7, n_corridas=4, estribo=3,
-                                  s_estribo=0.13, s_centro=0.30, ramas=3),
-                    "pasillo": dict(b=0.60, h=0.60, n=5, barra=7, n_sup=5, barra_sup=7, n_corridas=3, estribo=3,
-                                    s_estribo=0.13, s_centro=0.13, ramas=3)},
-    "N.P.A. 000": {"salon": dict(b=0.55, h=0.75, n=6, barra=6, n_sup=7, barra_sup=8, n_corridas=3, estribo=3,
-                                 s_estribo=0.11, s_centro=0.34, ramas=4),
-                   "pasillo": dict(b=0.55, h=0.60, n=6, barra=7, n_sup=7, barra_sup=8, n_corridas=2, estribo=3,
-                                   s_estribo=0.13, s_centro=0.13, ramas=4)},
-    "N.P.A. 100": {"salon": dict(b=0.60, h=0.75, n=6, barra=6, n_sup=7, barra_sup=8, n_corridas=3, estribo=3,
-                                 s_estribo=0.11, s_centro=0.34, ramas=4),
-                   "pasillo": dict(b=0.60, h=0.60, n=5, barra=7, n_sup=7, barra_sup=8, n_corridas=3, estribo=3,
-                                   s_estribo=0.13, s_centro=0.13, ramas=4)},
-    "N.P.A. 200": {"salon": dict(b=0.30, h=0.75, n=5, barra=6, n_sup=7, barra_sup=7, n_corridas=2, estribo=3,
-                                 s_estribo=0.11, s_centro=0.30, ramas=3),
-                   "pasillo": dict(b=0.30, h=0.65, n=10, barra=5, n_sup=7, barra_sup=7, n_corridas=2, estribo=3,
-                                   s_estribo=0.09, s_centro=0.09, ramas=3)},
-    "Techo": {"salon": dict(b=0.25, h=0.50, n=2, barra=5, n_sup=3, barra_sup=5, n_corridas=2, estribo=3,
-                            s_estribo=0.09, s_centro=0.22, ramas=2),
-              "pasillo": dict(b=0.25, h=0.50, n=2, barra=6, n_sup=3, barra_sup=5, n_corridas=2, estribo=3,
-                              s_estribo=0.09, s_centro=0.22, ramas=2)},
+    **{nivel: {"salon": VIGA_SALON, "pasillo": VIGA_PASILLO} for nivel in ("N.P.A. -100", "N.P.A. 000", "N.P.A. 100",
+                                                                        "N.P.A. 200")},
+    # el techo de 25 × 55: con las barras #8 de las columnas, el anclaje en su nudo (§18.8.2.2) pide 55 cm
+    "Techo": {"salon": dict(b=0.25, h=0.55, n=2, barra=6, n_sup=2, barra_sup=6, estribo=3,
+                            s_estribo=0.11, s_centro=0.24, ramas=2),
+              "pasillo": dict(b=0.25, h=0.55, n=2, barra=6, n_sup=2, barra_sup=6, estribo=3,
+                              s_estribo=0.11, s_centro=0.24, ramas=2)},
 }
 # El mismo marco con la base empotrada (2026-12-08, pedido del usuario): las mismas reglas y el mismo optimizador.
 # Las columnas no bajan de 70 × 70 (con 65 × 65 no alcanza el cortante de los nudos, §18.8.4, y la deriva queda en
-# 0.99), pero llevan 16 #8 (ρ = 1.65 %); la viga sísmica casi no trabaja (une dos empotramientos) y queda en el
-# mínimo de §18.13.4.3, y las vigas de los pisos 000 y 200 se angostan a 30 cm
+# 0.99), pero llevan 16 #8 (ρ = 1.65 %). Las vigas de los pisos, también aquí una sola sección de 60 × 75
 COLUMNA_EMPOTRADO = {"lado": 0.70, "barra": 8, "por_cara": 5}
+VIGA_PISOS_EMPOTRADO = dict(b=0.60, h=0.75, n=5, barra=7, n_sup=3, barra_sup=8, bastones_i=3, bastones_j=3,
+                            estribo=4, s_estribo=0.13, s_centro=0.30, ramas=2)
+VIGA_SALON_EMPOTRADO = dict(VIGA_PISOS_EMPOTRADO, largo_i=1.40, largo_j=1.40)
+VIGA_PASILLO_EMPOTRADO = dict(VIGA_PISOS_EMPOTRADO, largo_i=1.15, largo_j=1.15)
 VIGAS_EMPOTRADO = {
-    "N.P.A. -100": {"salon": dict(b=0.35, h=0.40, n=2, barra=6, n_sup=3, barra_sup=5, n_corridas=3, estribo=3,
-                                  s_estribo=0.08, s_centro=0.17, ramas=2),
-                    "pasillo": dict(b=0.35, h=0.35, n=3, barra=4, n_sup=3, barra_sup=5, n_corridas=2, estribo=3,
-                                    s_estribo=0.07, s_centro=0.14, ramas=2)},
-    "N.P.A. 000": {"salon": dict(b=0.30, h=0.75, n=5, barra=6, n_sup=10, barra_sup=6, n_corridas=3, estribo=3,
-                                 s_estribo=0.11, s_centro=0.27, ramas=3),
-                   "pasillo": dict(b=0.30, h=0.65, n=10, barra=5, n_sup=10, barra_sup=6, n_corridas=3, estribo=3,
-                                   s_estribo=0.09, s_centro=0.09, ramas=3)},
-    "N.P.A. 100": {"salon": dict(b=0.60, h=0.75, n=6, barra=6, n_sup=7, barra_sup=8, n_corridas=3, estribo=3,
-                                 s_estribo=0.11, s_centro=0.34, ramas=4),
-                   "pasillo": dict(b=0.60, h=0.60, n=5, barra=7, n_sup=7, barra_sup=8, n_corridas=3, estribo=3,
-                                   s_estribo=0.13, s_centro=0.13, ramas=4)},
-    "N.P.A. 200": {"salon": dict(b=0.30, h=0.70, n=6, barra=6, n_sup=10, barra_sup=6, n_corridas=3, estribo=3,
-                                 s_estribo=0.11, s_centro=0.25, ramas=3),
-                   "pasillo": dict(b=0.30, h=0.60, n=5, barra=6, n_sup=10, barra_sup=6, n_corridas=3, estribo=3,
-                                   s_estribo=0.11, s_centro=0.11, ramas=3)},
-    "Techo": {"salon": dict(b=0.25, h=0.55, n=2, barra=6, n_sup=2, barra_sup=6, n_corridas=2, estribo=3,
+    **{nivel: {"salon": VIGA_SALON_EMPOTRADO, "pasillo": VIGA_PASILLO_EMPOTRADO}
+       for nivel in ("N.P.A. -100", "N.P.A. 000", "N.P.A. 100", "N.P.A. 200")},
+    "Techo": {"salon": dict(b=0.25, h=0.55, n=2, barra=6, n_sup=2, barra_sup=6, estribo=3,
                             s_estribo=0.11, s_centro=0.24, ramas=2),
-              "pasillo": dict(b=0.25, h=0.55, n=2, barra=6, n_sup=2, barra_sup=6, n_corridas=2, estribo=3,
+              "pasillo": dict(b=0.25, h=0.55, n=2, barra=6, n_sup=2, barra_sup=6, estribo=3,
                               s_estribo=0.11, s_centro=0.24, ramas=2)},
 }
 
@@ -197,7 +216,7 @@ def sismo(pesos, alturas):
     """Fuerza lateral equivalente (ASCE 7-05 §12.8) para los pesos w (kN) a las alturas h (m) sobre la base.
     Devuelve un diccionario con los pasos (SDS, SD1, Ta, T, Cs, V, k, Cvx y Fx) y las fuerzas del marco
     (Fx × torsión). Es de este ejemplo: el sismo del programa es la etapa 7."""
-    fa, fv = _interpolar(FA_E, SS), _interpolar(FV_E, S1)
+    fa, fv = _interpolar(FA_D, SS), _interpolar(FV_D, S1)
     sds, sd1 = 2 / 3 * fa * SS, 2 / 3 * fv * S1                       # Ec. 11.4-1 a 11.4-4
     ta = CT * (max(alturas) / PIE) ** X                                # Ec. 12.8-7
     cu = _interpolar(CU, sd1)
@@ -274,7 +293,8 @@ def crear_marco(columna=None, vigas=None, empotrado=False):
     def seccion_viga(datos):
         clave = tuple(sorted(datos.items()))
         if clave not in secciones:
-            secciones[clave] = cc.crear_seccion_viga(m, concreto, rec=REC, **datos)
+            acero_estribo = cc.acero_para(m, FY_ESTRIBO.get(datos["estribo"], cc.FY_DEFECTO))
+            secciones[clave] = cc.crear_seccion_viga(m, concreto, rec=REC, acero_estribo=acero_estribo, **datos)
         return secciones[clave]
 
     pisos = COTAS[:-1]                                                   # −100, 000, 100 y 200
@@ -316,6 +336,11 @@ def crear_marco(columna=None, vigas=None, empotrado=False):
     m.cargar(techo[Y_EJES[0]], fy=datos["F marco"][-1], caso=sis)       # la del techo, en el alero
 
     m.poner_sismo(datos["SDS"], RHO, portico_especial=True, r=R, cd=CD, importancia=IE, coef_deriva=COEF_DERIVA)
+
+    # Vigas continuas (despiece continuo): cada piso, salón y pasillo; el techo, de alero a alero
+    for nivel in NOMBRES_NIVELES[:-1]:
+        vigas_continuas.unir(m, [barras[(nivel, y)] for y in Y_EJES[:2]])
+    vigas_continuas.unir(m, [barras[("Techo", y)] for y in Y_TECHO[:-1]])
 
     m.ejes = desde_nodos(m)                                              # los ejes, por las columnas
     m.ejes.x[0].nombre = "D"

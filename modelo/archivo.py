@@ -50,6 +50,12 @@
   vigas de los anteriores abren con estribos uniformes.
 - Versión 13 (diciembre de 2026): en "sismo", los datos de la deriva: "r", "cd", "importancia" (Ie) y
   "coef_deriva" (Δa/hsx de la Tabla 12.12-1). Los anteriores abren con R 8, Cd 5.5, Ie 1.0 y 0.020.
+- Versión 14 (diciembre de 2026): el acero por partes de las vigas. "n_sup" pasa a ser las barras de arriba
+  **corridas** y aparte van los bastones ("bastones_i", "bastones_j", "largo_i", "largo_j", "bastones_inf" y
+  "largo_inf"); ya no hay "n_corridas". Una viga anterior con n_sup = N y n_corridas = k < N abre con
+  max(k, 2) corridas y el resto como bastones en los dos apoyos, de largo ℓn/3 (modelo/concreto.migrar_corridas).
+  Además, las vigas continuas ("vigas_continuas": {id: [IDs de barra en orden]}, con su contador
+  "continua"); los anteriores abren sin ninguna.
 - E y G de los materiales de concreto (los que tienen f'c) se recalculan al abrir con f'c y γ
   (calculo/concreto.modulos): el E guardado no se usa. Así, los archivos guardados cuando E era
   57 000·√f'c pasan a la Ec. 19.2.2.1.a como los nuevos (decisión del usuario, noviembre de 2026).
@@ -68,9 +74,9 @@ from modelo.ejes import Ejes, desde_nodos
 from modelo.estructura import (NOMBRE_CARGA_VIVA, NOMBRE_MUERTA_ADICIONAL, NOMBRE_PESO_PROPIO, CargaBarra,
                                CargaNodal, Caso, Combinacion, Concreto, Elemento, Material, Modelo, Nodo, Seccion)
 
-VERSION_FORMATO = 13
-VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
-CONTADORES = {"nodo", "elem", "mat", "sec", "caso", "carga", "combo", "losa", "pano"}
+VERSION_FORMATO = 14
+VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+CONTADORES = {"nodo", "elem", "mat", "sec", "caso", "carga", "combo", "losa", "pano", "continua"}
 UNIDADES_INTERNAS = {"fuerza": "kN", "longitud": "m"}
 
 
@@ -97,6 +103,7 @@ def a_diccionario(modelo, vista=None):
         "losas": {str(i): {**{k: v for k, v in asdict(losa).items() if k != "panos"},
                            "panos": {str(p): asdict(pano) for p, pano in losa.panos.items()}}
                   for i, losa in modelo.losas.items()},
+        "vigas_continuas": {str(i): list(barras) for i, barras in modelo.vigas_continuas.items()},
         "ejes": modelo.ejes.a_lista(),
         "siguiente_id": dict(modelo._sig_id),
         "vista": dict(vista or {}),
@@ -120,7 +127,8 @@ def _seccion(d):
     d = dict(d)
     concreto = d.pop("concreto", None)
     if concreto:
-        concreto = {k: v for k, v in concreto.items() if k != "confinamiento"}
+        from modelo.concreto import migrar_corridas
+        concreto = migrar_corridas({k: v for k, v in concreto.items() if k != "confinamiento"})
     d.pop("acero", None)                         # sección de acero de archivos viejos: queda como "Otros"
     concreto = Concreto(**concreto) if concreto else None
     if concreto is not None and concreto.forma == "T" and concreto.recubrimiento <= 0:
@@ -266,6 +274,8 @@ def desde_diccionario(datos):
             _separar_peso_propio(m)
         m._sig_id.setdefault("losa", 1)
         m._sig_id.setdefault("pano", 1)
+        m._sig_id.setdefault("continua", 1)
+        m.vigas_continuas = {int(i): [int(e) for e in barras] for i, barras in datos.get("vigas_continuas", {}).items()}
         if version >= 7:
             m.losas = {int(i): _losa(d) for i, d in datos.get("losas", {}).items()}
         if version < 8:
@@ -317,6 +327,10 @@ def _revisar(m):
             for eid in pano.apoyo_a + pano.apoyo_b:
                 if eid not in m.elementos:
                     problemas.append(f"el paño {pid} se apoya en la barra {eid}, que no existe")
+    for gid, barras in m.vigas_continuas.items():
+        for eid in barras:
+            if eid not in m.elementos:
+                problemas.append(f"la viga continua {gid} usa la barra {eid}, que no existe")
     if m.caso_viva() is None:
         problemas.append("falta el caso fijo Carga viva")
     try:
@@ -328,7 +342,8 @@ def _revisar(m):
     else:
         for tipo, ids in (("nodo", m.nodos), ("elem", m.elementos), ("mat", m.materiales),
                           ("sec", m.secciones), ("caso", m.casos), ("carga", m.cargas),
-                          ("combo", m.combinaciones), ("losa", m.losas), ("pano", panos)):
+                          ("combo", m.combinaciones), ("losa", m.losas), ("pano", panos),
+                          ("continua", m.vigas_continuas)):
             if ids and m._sig_id[tipo] <= max(ids):
                 problemas.append(f"el contador de '{tipo}' ({m._sig_id[tipo]}) no es mayor que "
                                  f"el ID {max(ids)}: se repetirían IDs")

@@ -80,7 +80,6 @@ PARAMETROS = [
     P(interfaz, "FACTOR_DEFORMADA", "Escala de la deformada, si no es automática (× real; 1 = real)", "real",
       "Vista", 0.01, 1e7, depende="interfaz.DEFORMADA_AUTOMATICA", activo_si=False),
     P(interfaz, "FACTOR_DIAGRAMA", "Escala de los diagramas (1 = automática)", "real", "Vista", 0.05, 20),
-    P(interfaz, "COLOREAR_DC", "Con Momento o Cortante, pintar las barras por demanda/capacidad", "bool", "Vista"),
     P(interfaz, "PULSO_SELECCION", "Lo seleccionado late (animación suave en grises)", "bool", "Vista"),
     P(interfaz, "PERIODO_PULSO_MS", "Duración de cada latido de lo seleccionado (ms)", "entero", "Vista", 300, 6000,
       depende="interfaz.PULSO_SELECCION", activo_si=True),
@@ -95,8 +94,7 @@ PARAMETROS = [
     P(interfaz, "HISTORIAL_MAXIMO", "Pasos para deshacer", "entero", "Interfaz", 1, 500),
     P(interfaz, "ANCHO_PANEL_INTERACCION", "Ancho de Propiedades con la pestaña Interacción (píxeles)", "entero",
       "Interfaz", 300, 2000),
-    P(interfaz, "DIAGRAMA_VISIBLE", "Panel Diagrama abierto al iniciar", "bool", "Interfaz"),
-    P(interfaz, "DISTRIBUCION_VISTAS", "Vistas del modelo (Ver → Ventanas)", "opcion", "Interfaz",
+    P(interfaz, "DISTRIBUCION_VISTAS", "Vistas del modelo", "opcion", "Interfaz",
       opciones=("Una", "Dos lado a lado", "Dos arriba y abajo", "Cuatro")),
     P(interfaz, "RECIENTES_MAXIMO", "Proyectos recientes que se recuerdan (sin contar los fijados)", "entero",
       "Interfaz", 5, 200),
@@ -125,7 +123,7 @@ PARAMETROS = [
     P(colores, "CUMPLE", "Comprobaciones: cumple", "color", "Colores"),
     P(colores, "NO_CUMPLE", "Comprobaciones: no cumple", "color", "Colores"),
     P(colores, "REJILLA", "Ejes: líneas", "color", "Colores"),
-    P(colores, "BURBUJA_EJE", "Ejes: recuadro de sus nombres", "color", "Colores"),
+    P(colores, "BURBUJA_EJE", "Ejes: burbujas", "color", "Colores"),
     P(colores, "FONDO_VISTA", "Fondo de la vista", "color", "Colores"),
     P(colores, "CUBO_CARA", "Cubo: caras", "color", "Colores"),
     P(colores, "CUBO_RESALTADO", "Cubo: resaltado", "color", "Colores"),
@@ -142,6 +140,31 @@ PARAMETROS = [
     P(colores, "INTERFAZ_ENLAZADO", "Interfaz: filas relacionadas", "color", "Colores"),
     P(colores, "ICONO", "Íconos", "color", "Colores"),
     P(colores, "INICIO_BARRA", "Inicio: barra lateral", "color", "Colores"),
+    # ---------- Estado: cómo quedó la vista (pedido del usuario, 2026-12-10: al volver a abrir el programa, todo
+    # como lo dejó; por ejemplo, sin los números de los nodos). No sale en el diálogo: lo guardan los botones de
+    # abajo, sus menús y Ver cada vez que el usuario los cambia. Exportar, Importar y Restablecer lo incluyen ----------
+    *[P(interfaz, nombre, etiqueta, "bool", "Estado") for nombre, etiqueta in (
+        ("REJILLA_VISIBLE", "Ejes a la vista"),
+        ("NIVELES_VISIBLES", "Niveles a la vista (en elevación)"),
+        ("SNAP_ACTIVO", "Snap"),
+        ("ETIQUETAS_VISIBLES", "Números de nodo"),
+        ("NUMEROS_BARRAS_VISIBLES", "Números de barra"),
+        ("VALORES_CARGAS_VISIBLES", "Valores de las cargas"),
+        ("VALORES_RESULTADOS_VISIBLES", "Valores de los resultados"),
+        ("VALORES_REACCIONES_VISIBLES", "Valores de las reacciones"),
+        ("EJES_LOCALES_VISIBLES", "Ejes locales de la barra seleccionada"),
+        ("SECCION_REAL_VISIBLE", "Sección real"),
+        ("CARGAS_VISIBLES", "Cargas"),
+        ("CARGAS_BARRAS_VISIBLES", "Cargas en nodos y barras"),
+        ("CARGAS_AREAS_VISIBLES", "Cargas de área"),
+        ("CARGAS_LOSAS_VISIBLES", "Cargas de las losas a las vigas"),
+        ("REACCIONES_VISIBLES", "Reacciones"),
+        ("DIAGRAMAS_VISIBLES", "Diagramas de los resultados"),
+        ("COLOREAR_DC", "Barras pintadas por demanda/capacidad"),
+        ("EXPLORADOR_VISIBLE", "Panel Explorador"),
+        ("PROPIEDADES_VISIBLE", "Panel Propiedades"),
+        ("DIAGRAMA_VISIBLE", "Panel Diagrama"))],
+    P(interfaz, "TRANSPARENCIA", "Transparencia del concreto (%)", "entero", "Estado", 0, 90),
 ]
 
 _BASE = {p.clave: p.valor() for p in PARAMETROS}     # valores base, tomados al importar

@@ -16,6 +16,7 @@ INTERFAZ_ACTIVO = "#d9d9d9"           # botón activo (sombreado)
 INTERFAZ_ACTIVO_BORDE = "#b3b3b3"
 INTERFAZ_PRESIONADO = "#c8c8c8"
 INTERFAZ_DESHABILITADO = "#a6a6a6"    # texto deshabilitado
+INTERFAZ_TEXTO_SECUNDARIO = "#666666" # textos de ayuda: el resumen de un desplegable, lo necesario junto a un campo
 INTERFAZ_PESTANA_INACTIVA = "#d2d2d2" # pestaña que no está elegida (más oscura: la elegida va en blanco)
 INTERFAZ_SELECCION = "#b5b5b5"        # fila elegida en los árboles (explorador, Definir)
 INTERFAZ_ENLAZADO = "#e3e3e3"         # filas relacionadas con lo elegido (más claras)
@@ -43,6 +44,7 @@ CARGA = "#c0392b"                     # cargas: flechas y sus líneas (translúc
 CORTE = "#16a34a"                     # el punto verde del corte del panel Diagrama, sobre la barra
 REACCION = "#2e7d32"                  # flechas de las reacciones en los apoyos
 ACERO = "#7a4a2a"                     # barras de refuerzo de columnas y vigas (se ven con el concreto transparente)
+ACERO_BASTON = "#c0782f"              # los bastones (acero por partes) en el despiece de la pestaña Diseño
 DEFORMADA = "#1f4e9c"                 # barras deformadas
 DIAGRAMA_POSITIVO = "#5b9bd5"         # relleno de los diagramas: valores positivos (azul suave)
 DIAGRAMA_NEGATIVO = "#e07b7b"         # y negativos (rojo suave)
@@ -51,14 +53,17 @@ INTERACCION_SUPERFICIE = "#c4c4c4"    # superficie de interacción 3D (translúc
 INTERACCION_PUNTO = "#1f4e9c"         # puntos Pu–Mu de las combinaciones, en los diagramas de interacción
 INTERACCION_ELEGIDO = "#c0392b"       # el punto elegido en la tabla
 MEDICION = "#e67e00"                  # la cota de la herramienta Medir y sus marcas de snap
-# Demanda/capacidad (D/C) de vigas y columnas, por bandas como en ETABS (límites en DC_LIMITES): las barras
-# pintadas en 3D con Momento o Cortante, su escala abajo y la curva D/C del panel Diagrama
+# Demanda/capacidad (D/C) de vigas y columnas, por bandas como en ETABS (límites en DC_LIMITES). Desde el
+# 2026-12-10 se pintan en DEGRADADO (degradado_dc: las barras en 3D, a lo largo, su escala vertical y la curva
+# D/C del panel Diagrama): cada color en el medio de su banda y, pasando de 1.0, el rojo sin mezclar
 DC_1 = "#4fb3d9"                      # D/C < 0.5 (celeste)
 DC_2 = "#43a047"                      # 0.5 a 0.7 (verde)
 DC_3 = "#f2c400"                      # 0.7 a 0.9 (amarillo)
 DC_4 = "#f57c00"                      # 0.9 a 1.0 (naranja)
 DC_5 = "#d32f2f"                      # más de 1.0: no cumple (rojo)
 DC_LIMITES = (0.5, 0.7, 0.9, 1.0)     # bordes de las bandas (fijos)
+DC_ANCLAS = (0.25, 0.6, 0.8, 0.95)    # dónde va el color puro de DC_1 a DC_4 en el degradado (el medio de su banda)
+DC_MAXIMO_ESCALA = 1.2                # tope de la escala vertical (de 1.0 a esto, rojo)
 
 # ---------- Cubo de vistas ----------
 CUBO_CARA = "#ffffff"
@@ -81,6 +86,18 @@ def banda_dc(relacion):
 def color_dc(relacion):
     """El color de la banda de un D/C."""
     return colores_dc()[banda_dc(relacion)]
+
+
+def degradado_dc(valores):
+    """Los colores (n × 3, uint8) del degradado de D/C para cada valor: entre DC_1 y DC_4 se interpola en línea
+    recta entre las anclas (DC_ANCLAS: hasta 0.25 es DC_1 y de 0.95 a 1.0, DC_4) y lo que pasa de 1.0 (no cumple)
+    es DC_5, sin mezclar: el salto marca dónde deja de cumplir. Un NaN queda en DC_1."""
+    import numpy as np
+    v = np.nan_to_num(np.atleast_1d(np.asarray(valores, dtype=float)), nan=0.0)
+    puntos = np.array([rgb(c) for c in colores_dc()[:4]], dtype=float)
+    salida = np.column_stack([np.interp(v, DC_ANCLAS, puntos[:, k]) for k in range(3)])
+    salida[v > DC_LIMITES[-1] * (1 + 1e-9)] = rgb(DC_5)
+    return np.round(salida).astype(np.uint8)
 
 
 def rgb(color):

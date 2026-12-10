@@ -33,7 +33,7 @@ def _plantilla(ventana, que=""):
     if plano.es_3d:
         return f"x, y, z{que}  ({u})"
     a, b = COORDENADAS[plano.eje]
-    return f"{a}, {b} en {plano.nombre}, o x, y, z{que}  ({u})"
+    return f"{a}, {b} en {plano.titulo}, o x, y, z{que}  ({u})"
 
 
 class Herramienta:
@@ -98,11 +98,6 @@ class Seleccionar(Herramienta):
                            v.dibujado.cajas_nudo, v.dibujado.esquinas_pano, v.filtro)
         if item is not None:
             v.alternar(item)                     # aditiva, como ETABS: agrega o, si ya estaba, lo quita
-
-
-class Mano(Herramienta):
-    """Mano: el botón izquierdo gira la vista (en planta y en elevación, la desplaza), como el botón del medio
-    con Shift. No elige ni cambia nada (la ventana le pasa el botón a VTK)."""
 
 
 class AgregarNodo(Herramienta):

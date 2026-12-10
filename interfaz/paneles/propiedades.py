@@ -984,9 +984,7 @@ class PanelPropiedades(QWidget):
             self._fila(g, "Barras arriba", f"{c.n_sup} #{c.barra_sup}" if c.n_sup else "ninguna")
         elif c is not None and c.forma == "viga":              # su acero se edita en la pestaña Diseño
             self._fila(g, "b × h", f"{formato.cantidad(c.b, 'seccion', False)} × {formato.cantidad(c.h, 'seccion')}")
-            self._fila(g, "Barras abajo", f"{c.nx} #{c.barra}")
-            self._fila(g, "Barras arriba", f"{c.n_sup} #{c.barra_sup}"
-                       + (f" ({cc.corridas(c)} corridas)" if cc.corridas(c) < c.n_sup else ""))
+            self._filas_barras_viga(g, c)
             self._filas_estribos(g, c)
         self._fila(g, "A", formato.cantidad(sec.a, "area"))
         for nombre in ("iy", "iz", "j"):
@@ -1020,6 +1018,24 @@ class PanelPropiedades(QWidget):
         for caja in (b, h, nx, ny):
             caja.terminado.connect(cambio)
         barra.currentIndexChanged.connect(cambio)
+
+    def _filas_barras_viga(self, g, c):
+        """Las barras de una sección de viga: las corridas y los bastones (acero por partes)."""
+        self._fila(g, "Barras abajo", f"{c.nx} #{c.barra} corridas"
+                   + (f" +{c.bastones_inf} ({formato.cantidad(c.largo_inf, 'longitud')} centrados)"
+                      if c.bastones_inf else ""))
+        self._fila(g, "Barras arriba", f"{c.n_sup} #{c.barra_sup} corridas")
+        if c.bastones_i or c.bastones_j:
+            self._fila(g, "Bastones arriba", self._texto_bastones_arriba(c))
+
+    @staticmethod
+    def _texto_bastones_arriba(c):
+        """«+3 #8 en i (1.45 m) y +3 en j (1.45 m)»: cuántos y su largo desde la cara (ℓn/3 si no se dio)."""
+        def uno(k, largo, lado):
+            return f"+{k} en {lado} (" + (formato.cantidad(largo, "longitud") if largo else "ℓn/3") + ")"
+        partes = [uno(k, largo, lado) for k, largo, lado in ((c.bastones_i, c.largo_i, "i"),
+                                                              (c.bastones_j, c.largo_j, "j")) if k]
+        return f"#{c.barra_sup}: " + " y ".join(partes)
 
     def _filas_estribos(self, g, c):
         """Los estribos de una sección de viga: «#4 a 13.0 cm, 2 ramas» o, en zonas, con los nombres de la
@@ -1088,18 +1104,23 @@ class PanelPropiedades(QWidget):
             self._fila(g, "Recubrimiento libre", formato.cantidad(c.recubrimiento, "seccion"))
             self._filas_estribos(g, c)
             self._fila(g, "f'c", formato.cantidad(c.fc, "esfuerzo"))
+            mayor = cc.en_tramo(c, c.nx + c.bastones_inf, c.n_sup + max(c.bastones_i, c.bastones_j))
             for arriba in (False, True):
-                por_capa, capas = cc.capas_viga(c, arriba)
+                _por_capa, capas = cc.capas_viga(mayor, arriba)
                 dt, d = cc.peraltes_viga(c, arriba)
                 lado, signo = ("arriba", "−") if arriba else ("abajo", "+")
                 n, numero = (c.n_sup, c.barra_sup) if arriba else (c.nx, c.barra)
-                texto = f"{n} #{numero}" + (f" en {capas} capas" if capas > 1 else "")
-                if arriba and cc.corridas(c) < c.n_sup:
-                    texto += f", {cc.corridas(c)} corridas"
+                texto = f"{n} #{numero} corridas" + (f" (con los bastones, {capas} capas)" if capas > 1 else "")
                 self._fila(g, f"Barras {lado}", texto)
-                self._fila(g, f"As {lado}", formato.cantidad(cc.area_superior(c) if arriba else cc.area_inferior(c), "area"))
-                self._fila(g, f"d{signo} (al centroide)", formato.cantidad(d, "seccion")
-                           + (f"  ·  dt{signo} {formato.cantidad(dt, 'seccion')}" if capas > 1 else ""))
+                if arriba and (c.bastones_i or c.bastones_j):
+                    self._fila(g, "Bastones arriba", self._texto_bastones_arriba(c))
+                if not arriba and c.bastones_inf:
+                    self._fila(g, "Bastones abajo", f"+{c.bastones_inf} #{c.barra}, "
+                                                    f"{formato.cantidad(c.largo_inf, 'longitud')} centrados")
+                self._fila(g, f"As {lado} (corridas)",
+                           formato.cantidad(cc.area_superior(c) if arriba else cc.area_inferior(c), "area"))
+                self._fila(g, f"d{signo} (corridas, al centroide)", formato.cantidad(d, "seccion")
+                           + (f"  ·  dt{signo} {formato.cantidad(dt, 'seccion')}" if abs(dt - d) > 1e-9 else ""))
             self._fila(g, "Acero (barras)", self._nombre_acero(modelo, c.acero, c.fy))
             if c.estribo:
                 self._fila(g, "Acero (estribos)", self._nombre_acero(modelo, c.acero_estribo, c.fyt))
@@ -1272,6 +1293,7 @@ class Propiedades(QDockWidget):
         self._cambiando = False                    # True mientras el programa (no el usuario) cambia la pestaña
         self._losa = None                          # (modelo, ID de losa, función ID -> DisenoLosa, editable) o None
         self._viga = None                          # (modelo, ID de la viga, función ID -> (DisenoViga, pista), editable)
+        self._elegidas = []                        # las barras elegidas (unir una viga continua, buscar el acero)
         # Atajos al contenido (la ventana los usa como si fueran del panel acoplable)
         p = self.panel
         self.ver_diagrama, self.asignar_seccion, self.editar_seccion = p.ver_diagrama, p.asignar_seccion, p.editar_seccion
@@ -1280,7 +1302,10 @@ class Propiedades(QDockWidget):
         self.panel_elemento = p.panel_elemento
         self.panel_losa, self.losa_editada, self.pano_editado = p.panel_losa, p.losa_editada, p.pano_editado
         self.vigueta_editada = self.comprobaciones.vigueta_editada
-        self.viga_editada = self.diseno_viga.viga_editada
+        dv = self.diseno_viga
+        self.vigas_editadas, self.unir_continua, self.separar_continua = (dv.vigas_editadas, dv.unir_continua,
+                                                                          dv.separar_continua)
+        self.buscar_armado, self.viga_elegida = dv.buscar_armado, dv.viga_elegida
         self.fragiles_cambiado = self.diseno_viga.fragiles_cambiado
         p.formulario_abierto.connect(self._sin_pestanas)
 
@@ -1295,7 +1320,7 @@ class Propiedades(QDockWidget):
         viga: (función ID de barra -> (DisenoViga o None, pista), editable) para la pestaña Diseño de una
         viga, o None (la función se llama solo con esa pestaña a la vista)."""
         self.panel.mostrar(modelo, item, caso, rc, editable)
-        self._pestanas_de(modelo, item, editable, puntos, activa, losa, diseno, viga)
+        self._pestanas_de(modelo, item, editable, puntos, activa, losa, diseno, viga, [item] if item else [])
 
     def mostrar_varios(self, modelo, items, principal=None, editable=True, puntos=None, activa=None, losa=None,
                        diseno=None, viga=None):
@@ -1303,12 +1328,13 @@ class Propiedades(QDockWidget):
         del principal (el último elegido), como dice `ventana.seleccion`. La selección es aditiva: un clic
         en otra columna la agrega, y antes eso escondía la pestaña con su diagrama."""
         self.panel.mostrar_varios(modelo, items)
-        self._pestanas_de(modelo, principal, editable, puntos, activa, losa, diseno, viga)
+        self._pestanas_de(modelo, principal, editable, puntos, activa, losa, diseno, viga, items)
 
-    def _pestanas_de(self, modelo, item, editable, puntos, activa, losa, diseno, viga=None):
+    def _pestanas_de(self, modelo, item, editable, puntos, activa, losa, diseno, viga=None, items=()):
         """Las pestañas de item (lo elegido, o el principal de varios): Interacción con una columna,
-        Comprobaciones con una losa y Diseño con una viga."""
+        Comprobaciones con una losa y Diseño con una viga. items: todo lo elegido (las barras van a Diseño)."""
         self._puntos, self._activa = puntos, activa
+        self._elegidas = [i[1] for i in items if i and i[0] == "barra"]
         self._losa = (losa[0], losa[1], diseno, editable) if losa is not None and diseno is not None else None
         self._viga = ((modelo, item[1], viga[0], viga[1]) if viga is not None and self._es_viga(modelo, item)
                       else None)
@@ -1431,8 +1457,7 @@ class Propiedades(QDockWidget):
         modelo, eid, funcion, editable = self._viga
         if eid not in modelo.elementos:
             return
-        diseno, pista = funcion(eid)
-        self.diseno_viga.mostrar(modelo, eid, diseno, editable, pista)
+        self.diseno_viga.mostrar(modelo, eid, funcion, editable, self._elegidas)
 
     def _ver_comprobaciones(self):
         """Calcula (si hace falta) el diseño de la vigueta, solo con la pestaña a la vista."""

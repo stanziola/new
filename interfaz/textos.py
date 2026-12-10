@@ -120,24 +120,12 @@ def nombre_T(bw, h, bf, hf, n, barra, fy=FY_DEFECTO, barra_sup=0, n_sup=0, estri
     return texto
 
 
-def nombre_viga(b, h, n, barra, n_sup, barra_sup, estribo=0, s_estribo=0.0, ramas=2, n_corridas=None,
-                s_centro=0.0, zona_extremo=0.0, fy=FY_DEFECTO, **_otros):
-    """Nombre automático de una viga, en la unidad de sección: "Viga 40x70 5#8 sup 8#8 E#4@13", con las
-    corridas de arriba si no son todas, los estribos en zonas ("E#4@10/20", con "zona 150" si la zona de
-    extremos no es 2h), las ramas si no son 2 y el fy si no es Grado 60. s_centro y zona_extremo, como
-    los guarda cc.concreto_viga (0 = uniforme y 2h)."""
-    s = lambda x: formato.compacto(x, 'seccion')        # noqa: E731
-    texto = f"Viga {s(b)}x{s(h)} {n}#{barra} sup {n_sup}#{barra_sup}"
-    if n_corridas is not None and n_corridas < n_sup:
-        texto += f" ({n_corridas} corridas)"
-    if estribo:
-        texto += f" E#{estribo}@{s(s_estribo)}"
-        if s_centro and abs(s_centro - s_estribo) > 1e-9:
-            texto += f"/{s(s_centro)}"
-            if zona_extremo and abs(zona_extremo - 2 * h) > 1e-9:
-                texto += f" zona {s(zona_extremo)}"
-        if ramas != 2:
-            texto += f" {ramas} ramas"
+def nombre_viga(b, h, n, barra, n_sup, barra_sup, fy=FY_DEFECTO, **otros):
+    """Nombre automático de una viga, en la unidad de sección (cc.texto_viga): "Viga 60x75 8#6 sup 2#8+4
+    apoyos (150) E#4@11/20", con los bastones, los estribos en zonas, las ramas si no son 2 y el fy si no es
+    Grado 60. Los datos, como los guarda cc.concreto_viga (s_centro y zona_extremo: 0 = uniforme y 2h)."""
+    texto = cc.texto_viga(b, h, n, barra, n_sup, barra_sup, medida=lambda x: formato.compacto(x, 'seccion'),
+                          **otros)
     if abs(fy - FY_DEFECTO) >= 1e-6 * FY_DEFECTO:
         texto += f" fy {formato.compacto(fy, 'esfuerzo')} {unidades.simbolo('esfuerzo')}"
     return texto
@@ -172,8 +160,7 @@ def nombre(obj, modelo=None):
         return obj.nombre
     c = obj.concreto
     if c.forma == "viga":
-        texto = nombre_viga(c.b, c.h, c.nx, c.barra, c.n_sup, c.barra_sup, c.estribo, c.s_estribo, c.ramas,
-                            c.n_corridas, c.s_centro, c.zona_extremo, c.fy)
+        texto = nombre_viga(fy=c.fy, **cc.datos_viga(c))
     elif c.forma == "T":
         texto = nombre_T(c.b, c.h, c.bf, c.hf, c.nx, c.barra, c.fy, c.barra_sup, c.n_sup, c.estribo, c.s_estribo)
     else:

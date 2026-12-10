@@ -34,6 +34,7 @@ class Rejilla:
     nombres_x: tuple = ()    # nombres de los ejes en X (A, B, C…), en el orden de xs
     nombres_y: tuple = ()    # de los ejes en Y (1, 2, 3…)
     nombres_z: tuple = ()    # de los niveles (Base, Nivel 1…)
+    arriba: float = None     # z del nodo más alto (un techo a dos aguas pasa del último nivel), o None
 
     def puntos(self, plano=None):
         """Los cruces de la rejilla, n × 3: en 3D, todos (cada cruce de ejes en cada nivel); en un plano, los
@@ -71,8 +72,9 @@ def geometria_rejilla(modelo):
         escala = float(np.ptp(puntos, axis=0).max()) or tamano
     else:
         escala = tamano
+    arriba = float(max(n.z for n in modelo.nodos.values())) if modelo.nodos else None
     return Rejilla(xs, ys, zs, base_del_modelo(modelo), escala, tuple(e.nombre for e in x),
-                   tuple(e.nombre for e in y), tuple(n.nombre for n in z))
+                   tuple(e.nombre for e in y), tuple(n.nombre for n in z), arriba)
 
 
 def base_del_modelo(modelo):
@@ -174,7 +176,7 @@ def interpretar(texto, rejilla, ultimo=None, plano=None):
         return np.array([valores[0], valores[1], rejilla.base])
     if dos_d:
         a, b = COORDENADAS[plano.eje]
-        raise ValueError(f"Escribe 2 números ({a}, {b} en {plano.nombre}) o 3 (x, y, z)")
+        raise ValueError(f"Escribe 2 números ({a}, {b} en {plano.titulo}) o 3 (x, y, z)")
     raise ValueError("Escribe 3 números (x, y, z) o 2 (x, y sobre la base)")
 
 

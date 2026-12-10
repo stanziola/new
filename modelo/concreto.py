@@ -347,65 +347,106 @@ def refuerzo_T(c):
 
 
 # ---------------------------------------------------------------- Viga rectangular (diciembre de 2026)
-# Se guarda en un Concreto con forma "viga": b × h, n barras #barra abajo y n_sup barras #barra_sup
-# arriba, cada grupo en capas de las que caben en el ancho (§25.2: barras_por_capa y peraltes, de
-# calculo/diseno/viga.py), con su recubrimiento libre (al estribo), el estribo #estribo de `ramas` ramas
-# a s_estribo (0 = sin estribos) y n_corridas barras de arriba corridas en todo el claro (las de ρ' en
-# λΔ; None = todas). Los estribos pueden ir en zonas (diciembre de 2026, pedido del usuario: el centro
-# pide menos cortante): s_estribo en los extremos, en zona_extremo desde cada cara (0 = 2h, la zona de
-# aros de pórtico especial, ACI 318-19 §18.6.4.1(a), PDF p. 304), y s_centro en el centro (0 = uniforme). d (de abajo al centro de la capa de afuera de abajo) sale del recubrimiento, como en
+# Se guarda en un Concreto con forma "viga": b × h, n barras #barra abajo y n_sup barras #barra_sup arriba,
+# **corridas** en todo el claro (las de arriba, al menos 2: son las esquinas del estribo y las dos continuas
+# de §18.6.3.1), y aparte los **bastones** (acero por partes, archivo versión 14, pedido del usuario), con el
+# número de barra de las corridas de su cara: bastones_i y bastones_j arriba, en cada apoyo, con su largo
+# desde la cara (largo_i, largo_j; 0 = ℓn/3, el de los archivos viejos que tenían "n_corridas"), y
+# bastones_inf abajo, centrados entre las caras, en un largo largo_inf. Cada grupo va en capas de las que
+# caben en el ancho (§25.2: barras_por_capa y peraltes, de calculo/diseno/viga.py), con su recubrimiento
+# libre (al estribo) y el estribo #estribo de `ramas` ramas a s_estribo (0 = sin estribos). Los estribos
+# pueden ir en zonas (el centro pide menos cortante): s_estribo en los extremos, en zona_extremo desde cada
+# cara (0 = 2h, la zona de aros de pórtico especial, ACI 318-19 §18.6.4.1(a), PDF p. 304), y s_centro en el
+# centro (0 = uniforme). d (de abajo al centro de la capa de afuera de abajo) sale del recubrimiento, como en
 # la T. Sin diagrama de interacción: se diseña a flexión y cortante (modelo/diseno_viga.py). Los datos van
 # por nombre (CAMPOS_VIGA y datos_viga): el formulario, Definir y la pestaña Diseño usan los mismos.
-CAMPOS_VIGA = ("b", "h", "n", "barra", "n_sup", "barra_sup", "rec", "estribo", "s_estribo", "ramas", "n_corridas",
-               "s_centro", "zona_extremo")
+CAMPOS_VIGA = ("b", "h", "n", "barra", "n_sup", "barra_sup", "rec", "estribo", "s_estribo", "ramas",
+               "s_centro", "zona_extremo", "bastones_i", "bastones_j", "largo_i", "largo_j", "bastones_inf",
+               "largo_inf")
+CAMPOS_BASTONES = ("bastones_i", "bastones_j", "largo_i", "largo_j", "bastones_inf", "largo_inf")
+FRACCION_BASTON = 1 / 3              # un bastón de arriba con largo 0 llega a ℓn/3 de la cara (archivos viejos)
 
 
-def nombre_seccion_viga(b, h, n, barra, n_sup, barra_sup, estribo=0, s_estribo=0.0, ramas=2, n_corridas=None,
-                        s_centro=0.0, zona_extremo=0.0, fy=FY_DEFECTO, **_otros):
-    """Nombre automático, siempre en cm y MPa: "Viga 40x70 5#8 sup 8#8 E#4@13". Con barras de arriba que
-    no son todas corridas, estribos en zonas (extremos/centro, y el largo de la zona si no es 2h), otras
-    ramas u otro acero: "Viga 40x70 5#8 sup 8#8 (6 corridas) E#4@10/20 zona 150 3 ramas fy 276 MPa"."""
-    nombre = f"Viga {_cm(b)}x{_cm(h)} {n}#{barra} sup {n_sup}#{barra_sup}"
-    if n_corridas is not None and n_corridas < n_sup:
-        nombre += f" ({n_corridas} corridas)"
+def texto_viga(b, h, n, barra, n_sup, barra_sup, estribo=0, s_estribo=0.0, ramas=2, s_centro=0.0,
+               zona_extremo=0.0, bastones_i=0, bastones_j=0, largo_i=0.0, largo_j=0.0, bastones_inf=0,
+               largo_inf=0.0, medida=None, **_otros):
+    """El nombre de una viga sin el fy, con las medidas escritas por medida(x) (en cm si no se da):
+    "Viga 60x75 8#6+2 (400) sup 2#8+4 apoyos (150) E#4@11/20". Los bastones van con un "+" detrás de las
+    corridas de su cara y su largo entre paréntesis (sin paréntesis, ℓn/3); arriba "apoyos" si son iguales
+    en los dos, o "+4 i (150) +3 j (120)"; los estribos en zonas, "E#4@10/20" ("zona 150" si no es 2h)."""
+    s = medida or _cm
+    texto = f"Viga {s(b)}x{s(h)} {n}#{barra}"
+    if bastones_inf:
+        texto += f"+{bastones_inf} ({s(largo_inf)})"
+    texto += f" sup {n_sup}#{barra_sup}"
+    if bastones_i and bastones_i == bastones_j and abs(largo_i - largo_j) < TOL:
+        texto += f"+{bastones_i} apoyos" + (f" ({s(largo_i)})" if largo_i else "")
+    else:
+        for k, lado, largo in ((bastones_i, "i", largo_i), (bastones_j, "j", largo_j)):
+            if k:
+                texto += f" +{k} {lado}" + (f" ({s(largo)})" if largo else "")
     if estribo:
-        nombre += f" E#{estribo}@{_cm(s_estribo)}"
+        texto += f" E#{estribo}@{s(s_estribo)}"
         if s_centro and abs(s_centro - s_estribo) > TOL:
-            nombre += f"/{_cm(s_centro)}"
+            texto += f"/{s(s_centro)}"
             if zona_extremo and abs(zona_extremo - 2 * h) > TOL:
-                nombre += f" zona {_cm(zona_extremo)}"
+                texto += f" zona {s(zona_extremo)}"
         if ramas != 2:
-            nombre += f" {ramas} ramas"
+            texto += f" {ramas} ramas"
+    return texto
+
+
+def nombre_seccion_viga(b, h, n, barra, n_sup, barra_sup, fy=FY_DEFECTO, **otros):
+    """Nombre automático, siempre en cm y MPa (texto_viga), con el fy si no es Grado 60:
+    "Viga 40x70 5#8 sup 8#8 E#4@10/20 zona 150 3 ramas fy 276 MPa"."""
+    nombre = texto_viga(b, h, n, barra, n_sup, barra_sup, **otros)
     return nombre if abs(fy - FY_DEFECTO) < 1e-6 * FY_DEFECTO else f"{nombre} fy {round(fy / 1000):g} MPa"
 
 
-def concreto_viga(fc, b, h, n, barra, n_sup, barra_sup, rec, estribo=0, s_estribo=0.0, ramas=2, n_corridas=None,
-                  s_centro=0.0, zona_extremo=0.0, fy=FY_DEFECTO, acero=None, acero_estribo=None, fyt=None):
+def concreto_viga(fc, b, h, n, barra, n_sup, barra_sup, rec, estribo=0, s_estribo=0.0, ramas=2, s_centro=0.0,
+                  zona_extremo=0.0, bastones_i=0, bastones_j=0, largo_i=0.0, largo_j=0.0, bastones_inf=0,
+                  largo_inf=0.0, fy=FY_DEFECTO, acero=None, acero_estribo=None, fyt=None):
     """El Concreto de una viga (sin validar). d = rec + d_estribo + db/2 (de abajo a la capa de afuera).
-    Sin estribos no hay separación ni ramas; n_corridas igual a n_sup (o más) es None: todas corridas.
-    s_centro igual a s_estribo (o 0) es uniforme: s_centro = zona_extremo = 0; una zona de 2h se guarda
-    como 0 (el valor por defecto), así sigue a h si la viga cambia de alto."""
+    Sin estribos no hay separación ni ramas. s_centro igual a s_estribo (o 0) es uniforme: s_centro =
+    zona_extremo = 0; una zona de 2h se guarda como 0 (el valor por defecto), así sigue a h si la viga
+    cambia de alto. Sin bastones, su largo es 0."""
     if not estribo:
         estribo, s_estribo, ramas, s_centro, zona_extremo = 0, 0.0, 2, 0.0, 0.0
     if s_centro <= 0 or abs(s_centro - s_estribo) < TOL:
         s_centro, zona_extremo = 0.0, 0.0
     elif abs(zona_extremo - 2 * h) < TOL:
         zona_extremo = 0.0
-    if n_corridas is not None and n_corridas >= n_sup:
-        n_corridas = None
+    largo_i, largo_j = (largo_i if bastones_i else 0.0), (largo_j if bastones_j else 0.0)
+    largo_inf = largo_inf if bastones_inf else 0.0
     return Concreto(forma="viga", fc=fc, d=rec + _d_estribo(estribo) + diametro_barra(barra) / 2, barra=barra,
                     b=b, h=h, nx=n, ny=1, fy=fy, barra_sup=barra_sup, n_sup=n_sup, recubrimiento=rec,
                     estribo=estribo, s_estribo=s_estribo, acero=acero, acero_estribo=acero_estribo,
-                    fyt=fy if fyt is None else fyt, ramas=int(ramas), n_corridas=n_corridas, s_centro=s_centro,
-                    zona_extremo=zona_extremo)
+                    fyt=fy if fyt is None else fyt, ramas=int(ramas), s_centro=s_centro, zona_extremo=zona_extremo,
+                    bastones_i=int(bastones_i), bastones_j=int(bastones_j), largo_i=float(largo_i),
+                    largo_j=float(largo_j), bastones_inf=int(bastones_inf), largo_inf=float(largo_inf))
 
 
 def datos_viga(c):
     """Los datos de una viga por nombre (CAMPOS_VIGA y sus aceros), para crear otra igual o cambiarla."""
     return {"b": c.b, "h": c.h, "n": c.nx, "barra": c.barra, "n_sup": c.n_sup, "barra_sup": c.barra_sup,
             "rec": c.recubrimiento, "estribo": c.estribo, "s_estribo": c.s_estribo, "ramas": c.ramas,
-            "n_corridas": c.n_corridas, "s_centro": c.s_centro, "zona_extremo": c.zona_extremo,
-            "acero": c.acero, "acero_estribo": c.acero_estribo}
+            "s_centro": c.s_centro, "zona_extremo": c.zona_extremo, "bastones_i": c.bastones_i,
+            "bastones_j": c.bastones_j, "largo_i": c.largo_i, "largo_j": c.largo_j, "bastones_inf": c.bastones_inf,
+            "largo_inf": c.largo_inf, "acero": c.acero, "acero_estribo": c.acero_estribo}
+
+
+def migrar_corridas(concreto):
+    """Un Concreto de viga de un archivo anterior a la versión 14 (un diccionario): "n_sup" eran todas las
+    barras de arriba y "n_corridas" las que seguían en todo el claro (None = todas). Pasan a n_sup = las
+    corridas (al menos 2) y el resto, bastones en los dos apoyos con largo 0 (ℓn/3)."""
+    concreto = dict(concreto)
+    k = concreto.pop("n_corridas", None)
+    if concreto.get("forma") == "viga" and k is not None and k < concreto.get("n_sup", 0):
+        total = concreto["n_sup"]
+        corridas = min(total, max(int(k), 2))
+        concreto["n_sup"] = corridas
+        concreto["bastones_i"] = concreto["bastones_j"] = total - corridas
+    return concreto
 
 
 def zona_extremo(c):
@@ -431,8 +472,90 @@ def zonas_viga(c, xi, xj):
 
 
 def corridas(c):
-    """Cuántas barras de arriba de una viga van corridas en todo el claro (las de ρ')."""
-    return c.n_sup if c.n_corridas is None else min(c.n_corridas, c.n_sup)
+    """Cuántas barras de arriba de una viga van corridas en todo el claro (las de ρ' a media luz)."""
+    return c.n_sup
+
+
+def tiene_bastones(c):
+    """True si la viga tiene acero por partes (bastones arriba o abajo)."""
+    return c is not None and c.forma == "viga" and bool(c.bastones_i or c.bastones_j or c.bastones_inf)
+
+
+def en_tramo(c, abajo, arriba):
+    """La viga con abajo barras #barra y arriba barras #barra_sup y sin bastones: la sección de un tramo
+    (corridas más los bastones que llegan ahí), para usar peraltes_viga, capas_viga y las áreas."""
+    from dataclasses import replace
+    return replace(c, nx=int(abajo), n_sup=int(arriba), bastones_i=0, bastones_j=0, largo_i=0.0, largo_j=0.0,
+                   bastones_inf=0, largo_inf=0.0)
+
+
+def en_cara(c, lado):
+    """La sección en la cara del apoyo lado ("i" o "j"): las corridas y los bastones de ese apoyo arriba,
+    y abajo solo las corridas (los bastones de abajo no llegan a los apoyos)."""
+    return en_tramo(c, c.nx, c.n_sup + (c.bastones_i if lado == "i" else c.bastones_j))
+
+
+def mayor(c):
+    """La sección con más barras en cada cara: abajo las corridas y sus bastones, arriba las corridas y los
+    bastones del apoyo que más tiene (para revisar que quepan y para dibujar la sección)."""
+    return en_tramo(c, c.nx + c.bastones_inf, c.n_sup + max(c.bastones_i, c.bastones_j))
+
+
+def largos_bastones(c, xi, xj):
+    """(largo_i, largo_j, largo_inf) de los bastones de una viga con caras en xi y xj (m desde el nodo i):
+    los dados, o ℓn/3 para un bastón de arriba con largo 0. Sin bastones, 0."""
+    ln = max(xj - xi, 0.0)
+    li = (c.largo_i or FRACCION_BASTON * ln) if c.bastones_i else 0.0
+    lj = (c.largo_j or FRACCION_BASTON * ln) if c.bastones_j else 0.0
+    return li, lj, (min(c.largo_inf, ln) if c.bastones_inf else 0.0)
+
+
+def cortes_bastones(c, xi, xj):
+    """{"i": x, "j": x, "inf": (x0, x1)}: dónde terminan los bastones (m desde el nodo i), solo los que hay.
+    Los de arriba van desde la cara (y siguen dentro de la columna) hasta la cara ± su largo; el de abajo,
+    centrado entre las caras. Un bastón de arriba con largo ≥ ℓn llega a la otra cara (llega_al_otro): ahí
+    cuenta también, y se ancla en ese nudo (el anclaje no se revisa)."""
+    li, lj, linf = largos_bastones(c, xi, xj)
+    cortes = {}
+    if c.bastones_i:
+        cortes["i"] = xi + li
+    if c.bastones_j:
+        cortes["j"] = xj - lj
+    if c.bastones_inf:
+        medio = (xi + xj) / 2
+        cortes["inf"] = (medio - linf / 2, medio + linf / 2)
+    return cortes
+
+
+def llega_al_otro(c, lado, xi, xj):
+    """True si los bastones de arriba del apoyo lado ("i" o "j") llegan hasta la cara del otro apoyo."""
+    li, lj, _ = largos_bastones(c, xi, xj)
+    return bool(c.bastones_i if lado == "i" else c.bastones_j) and (li if lado == "i" else lj) >= xj - xi - TOL
+
+
+def barras_en(c, x, xi, xj, cortes=None):
+    """(abajo, arriba): cuántas barras hay en x (m desde el nodo i) en una viga con caras en xi y xj. Un
+    bastón cuenta en su tramo sin la punta donde se corta (ahí ya no está desarrollado: en el corte cuentan
+    solo las corridas, del lado seguro). Si los bastones de arriba de los dos apoyos se cruzan, en el cruce
+    están los dos."""
+    cortes = cortes_bastones(c, xi, xj) if cortes is None else cortes
+    abajo, arriba = c.nx, c.n_sup
+    if "i" in cortes and (x < cortes["i"] - TOL or cortes["i"] >= xj - TOL):      # o llega a la cara j
+        arriba += c.bastones_i
+    if "j" in cortes and (x > cortes["j"] + TOL or cortes["j"] <= xi + TOL):
+        arriba += c.bastones_j
+    if "inf" in cortes and cortes["inf"][0] + TOL < x < cortes["inf"][1] - TOL:
+        abajo += c.bastones_inf
+    return abajo, arriba
+
+
+def bordes_acero(c, xi, xj):
+    """Los x (m desde el nodo i) donde cambia el acero de la viga entre sus caras: los cortes de sus
+    bastones que caen entre xi y xj."""
+    xs = []
+    for clave, valor in cortes_bastones(c, xi, xj).items():
+        xs += list(valor) if clave == "inf" else [valor]
+    return sorted(x for x in xs if xi + TOL < x < xj - TOL)
 
 
 def capas_viga(c, arriba=False):
@@ -445,7 +568,8 @@ def capas_viga(c, arriba=False):
 
 def peraltes_viga(c, arriba=False):
     """(dt, d) de una viga desde el borde comprimido: del momento positivo (las barras de abajo en
-    tracción) o, con arriba=True, del negativo. dt llega a la capa de afuera (εt) y d al centroide (Mn)."""
+    tracción) o, con arriba=True, del negativo. dt llega a la capa de afuera (εt) y d al centroide (Mn).
+    Con las corridas: para un tramo con bastones, en_tramo o en_cara."""
     db = diametro_barra(c.barra_sup if arriba else c.barra)
     return peraltes(c.h, c.recubrimiento, _d_estribo(c.estribo), db, c.n_sup if arriba else c.nx,
                     capas_viga(c, arriba)[0])
@@ -460,28 +584,66 @@ def _sobre(k, m):
     return sorted({int(i * (m - 1) / (k - 1) + 0.5) for i in range(k)})
 
 
-def barras_viga(c):
+def barras_viga(c, con_tipo=False):
     """[(y, z, #)]: centros de las barras de una viga, en m desde la esquina inferior izquierda (a lo ancho
-    b, a lo alto h). Las de abajo y las de arriba, cada grupo en capas llenas desde afuera: la de afuera
-    repartida entre las esquinas del estribo y las de adentro sobre barras de la de afuera (§25.2.2),
-    de forma simétrica (dos: sobre las esquinas)."""
+    b, a lo alto h), con todas sus barras (la sección mayor: corridas y bastones). Cada grupo en capas llenas
+    desde afuera: la de afuera repartida entre las esquinas del estribo y las de adentro sobre barras de la
+    de afuera (§25.2.2), de forma simétrica (dos: sobre las esquinas).
+
+    con_tipo: (y, z, #, tipo), con tipo "corrida", "baston_i", "baston_j" o "baston_inf" (para el 3D). Las
+    corridas toman primero las esquinas y la capa de afuera, repartidas (así una barra está en el mismo lugar
+    en toda la viga); los bastones, los lugares que quedan. Si los dos apoyos tienen bastones distintos, los
+    del que tiene menos ocupan una parte de los lugares del otro."""
     puntos = []
     for arriba in (False, True):
-        numero, n = (c.barra_sup, c.n_sup) if arriba else (c.barra, c.nx)
-        por_capa = capas_viga(c, arriba)[0]
+        numero = c.barra_sup if arriba else c.barra
+        corr = c.n_sup if arriba else c.nx
+        extra = max(c.bastones_i, c.bastones_j) if arriba else c.bastones_inf
+        n = corr + extra
+        por_capa = barras_por_capa(c.b, c.recubrimiento, _d_estribo(c.estribo), diametro_barra(numero))
         if n < 1 or por_capa < 1:
             continue
         db = diametro_barra(numero)
         borde = c.recubrimiento + _d_estribo(c.estribo) + db / 2
         afuera = _a_lo_ancho(min(n, por_capa), borde, c.b)
-        quedan, capa = n, 0
+        lugares, quedan, capa = [], n, 0
         while quedan > 0:
             k = min(quedan, por_capa)
             z = borde + capa * (db + SEPARACION_LIBRE)
-            puntos += [(afuera[i], c.h - z if arriba else z, numero) for i in _sobre(k, len(afuera))]
+            lugares += [(y, c.h - z if arriba else z) for y in _en_capa(k, afuera, c.b)]
             quedan -= k
             capa += 1
+        # Las corridas: primero en la capa de afuera (repartidas sobre ella), después en las de adentro
+        m = min(n, por_capa)
+        de_afuera = _sobre(min(corr, m), m)
+        indices = de_afuera + [i for i in range(m, n)][:max(0, corr - m)]
+        resto = [i for i in range(n) if i not in indices]
+        tipos = {i: "corrida" for i in indices}
+        if arriba:
+            mas = "baston_i" if c.bastones_i >= c.bastones_j else "baston_j"
+            menos = "baston_j" if mas == "baston_i" else "baston_i"
+            pocos = min(c.bastones_i, c.bastones_j)
+            elegidos = [resto[i] for i in _sobre(pocos, len(resto))] if pocos and resto else []
+            for i in resto:
+                tipos[i] = f"{mas}+{menos}" if i in elegidos else mas
+        else:
+            for i in resto:
+                tipos[i] = "baston_inf"
+        for i, (y, z) in enumerate(lugares):
+            puntos.append((y, z, numero, tipos[i]) if con_tipo else (y, z, numero))
     return puntos
+
+
+def _en_capa(k, afuera, ancho):
+    """Posiciones a lo ancho de k barras de una capa, sobre las de la capa de afuera (sus posiciones), de forma
+    simétrica. Si k es impar, una va al centro de la viga (pedido del usuario, 2026-12-08), aunque la capa de
+    afuera tenga un número par de barras y no haya una debajo (§25.2.2 las quiere directamente encima)."""
+    m = len(afuera)
+    if k >= m:
+        return list(afuera)
+    if k % 2 == 1 and m % 2 == 0:
+        return sorted([afuera[i] for i in (_sobre(k - 1, m) if k > 1 else [])] + [ancho / 2])
+    return [afuera[i] for i in _sobre(k, m)]
 
 
 def _a_lo_ancho(n, borde, ancho):
@@ -492,7 +654,7 @@ def _a_lo_ancho(n, borde, ancho):
 def ramas_viga(c):
     """Posiciones a lo ancho (m, desde la cara izquierda, ordenadas) de las ramas de los estribos de una
     viga: las dos del estribo cerrado (su eje, a rec + d_estribo/2 de cada cara) y las de sus ganchos
-    (ramas − 2), sobre barras de la capa de afuera de abajo repartidas de forma simétrica. Vacía sin
+    (ramas − 2), sobre barras corridas de la capa de afuera de abajo repartidas de forma simétrica. Vacía sin
     estribos. La mayor distancia entre dos vecinas es la separación a lo ancho de la Tabla 9.7.6.2.2."""
     if not c.estribo:
         return []
@@ -511,10 +673,18 @@ def _validar_viga(modelo, material, c):
         raise ValueError("Elige un material de concreto")
     _positivos(b=c.b, h=c.h, recubrimiento=c.recubrimiento, fy=c.fy)
     if c.nx < 2 or c.n_sup < 2:
-        raise ValueError("Pon al menos dos barras abajo y dos arriba (las esquinas del estribo)")
+        raise ValueError("Pon al menos dos barras corridas abajo y dos arriba (las esquinas del estribo y las dos "
+                         "continuas de §18.6.3.1)")
+    if min(c.bastones_i, c.bastones_j, c.bastones_inf) < 0:
+        raise ValueError("La cantidad de bastones no puede ser negativa")
+    if min(c.largo_i, c.largo_j, c.largo_inf) < 0:
+        raise ValueError("El largo de un bastón no puede ser negativo")
+    if c.bastones_inf and c.largo_inf <= 0:
+        raise ValueError("Da el largo de los bastones de abajo (centrados entre las caras)")
+    toda = mayor(c)                     # que quepan las corridas con sus bastones
     capas = {}
     for arriba, texto in ((False, "abajo"), (True, "arriba")):
-        capas[arriba] = capas_viga(c, arriba)
+        capas[arriba] = capas_viga(toda, arriba)
         if capas[arriba][0] < 2:
             raise ValueError(f"Las barras de {texto} no caben: ni dos por capa en el ancho (§25.2.1)")
     # Las capas de adentro de abajo y de arriba deben quedar separadas (1 in libre, como entre capas)
@@ -530,37 +700,37 @@ def _validar_viga(modelo, material, c):
             raise ValueError("Un estribo tiene al menos dos ramas")
         afuera = min(min(c.nx, capas[False][0]), min(c.n_sup, capas[True][0]))
         if c.ramas > afuera:
-            raise ValueError(f"Cada rama abraza una barra: con {c.ramas} ramas hacen falta {c.ramas} barras en la "
-                             f"capa de afuera, abajo y arriba (hay {afuera})")
+            raise ValueError(f"Cada rama abraza una barra corrida: con {c.ramas} ramas hacen falta {c.ramas} barras "
+                             f"corridas en la capa de afuera, abajo y arriba (hay {afuera})")
         if c.s_centro and c.s_centro < c.s_estribo - TOL:
             raise ValueError("La separación del centro no puede ser menor que la de los extremos (ahí el cortante "
                              "es mayor)")
         if c.zona_extremo < 0:
             raise ValueError("El largo de la zona de extremos debe ser positivo")
-    if c.n_corridas is not None and not 0 <= c.n_corridas <= c.n_sup:
-        raise ValueError("Las barras corridas de arriba van de 0 a las que hay arriba")
     return mat
 
 
 def _igual_viga(c, otra):
     return (c is not None and c.forma == "viga"
             and all(getattr(c, k) == getattr(otra, k) for k in ("barra", "nx", "barra_sup", "n_sup", "estribo",
-                                                                  "ramas", "n_corridas"))
+                                                                  "ramas", "bastones_i", "bastones_j", "bastones_inf"))
             and all(abs(getattr(c, k) - getattr(otra, k)) < TOL
-                    for k in ("b", "h", "recubrimiento", "s_estribo", "s_centro", "zona_extremo"))
+                    for k in ("b", "h", "recubrimiento", "s_estribo", "s_centro", "zona_extremo", "largo_i",
+                              "largo_j", "largo_inf"))
             and abs(c.fy - otra.fy) < 1e-6 * otra.fy and abs(c.fyt - otra.fyt) < 1e-6 * otra.fyt
             and _mismo_acero(c, otra.acero)
             and (otra.acero_estribo is None or c.acero_estribo is None or c.acero_estribo == otra.acero_estribo))
 
 
 def _nombre_de_viga(c):
-    return nombre_seccion_viga(c.b, c.h, c.nx, c.barra, c.n_sup, c.barra_sup, c.estribo, c.s_estribo, c.ramas,
-                               c.n_corridas, c.s_centro, c.zona_extremo, c.fy)
+    return nombre_seccion_viga(c.b, c.h, c.nx, c.barra, c.n_sup, c.barra_sup, fy=c.fy,
+                               **{k: v for k, v in datos_viga(c).items() if k not in ("b", "h", "n", "barra",
+                                                                                     "n_sup", "barra_sup")})
 
 
 def _viga(modelo, material, datos, crear=True):
-    """El Concreto validado de una viga: datos son los de CAMPOS_VIGA (n_corridas, ramas, estribo y
-    s_estribo pueden faltar) más acero y acero_estribo. Sin acero, el del modelo con fy (datos["fy"],
+    """El Concreto validado de una viga: datos son los de CAMPOS_VIGA (ramas, estribo, s_estribo y los
+    bastones pueden faltar) más acero y acero_estribo. Sin acero, el del modelo con fy (datos["fy"],
     Grado 60 si falta): crear=False no lo crea (para buscar)."""
     mat = modelo.materiales.get(material)
     if mat is None or mat.fc is None:

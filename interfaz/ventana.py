@@ -35,6 +35,7 @@ V, M y T), en los ejes locales de cada barra, que se dibujan sobre la barra sele
 deformada a la vista, para que no se confundan con los globales).
 La lógica de cada herramienta está en herramientas.py; la de la rejilla 3D y el snap, en vista3d/rejilla.py.
 """
+import copy
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
@@ -67,11 +68,11 @@ from interfaz.historial import Historial
 from interfaz.herramientas import (AgregarColumna, AgregarElemento, AgregarLosa, AgregarNodo, Asignar, AsignarApoyo,
                                    AsignarLiberaciones,
                                    AsignarCargaBarra, AsignarCargaNodo, AsignarCargasArea, AsignarGiro, AsignarSeccion,
-                                   Mano, Seleccionar)
+                                   Seleccionar)
 from interfaz.vista3d.losas import cargas_de_area, cortes_superiores, resumenes as resumenes_losas
 from interfaz.vista3d.vista_modelo import VistaModelo
 from interfaz.vista3d.planos import (TIPOS_VISIBLES, TRES_D, Visibilidad, direccion_camara, filtro as filtro_de,
-                                     planos_de, plantas, tipo_de_barra)
+                                     planos_de, plantas, tipo_de_barra, vecino)
 from interfaz.iconos import icono
 from interfaz.paneles.comunes import BotonMenu, Lista, ListaDosColumnas, MenuPersistente, poner_titulo, sin_tooltip
 from interfaz.vista3d.rejilla import (Candidato, candidato, ejes_por_defecto, geometria_rejilla, interpretar,
@@ -85,16 +86,29 @@ from modelo import Modelo, archivo
 from modelo import combinaciones as comb
 from modelo import concreto as cc
 from modelo import losas as ml
+from modelo import vigas_continuas as vc
 from modelo.analisis import (FUERZAS_GLOBALES, analizar, cargas_de_losas, combinar, demandas_columna, envolvente,
                              geometria, preparar_deformadas)
 from modelo.apoyos import TIPOS
 from modelo.diseno_vigueta import disenar_losa
-from modelo.diseno_viga import disenar_vigas, relaciones
+from modelo.diseno_viga import curvas_dc, disenar_vigas, relaciones
 from modelo.interaccion import relaciones_columnas, seccion_columna
 from modelo.ejes import desde_nodos
 
-# Ver → Ventanas: cuántas vistas y en qué ranuras del mosaico (0 y 1 arriba, 2 y 3 abajo)
+# Vistas en mosaico (Configuración → Interfaz): cuántas vistas y en qué ranuras del mosaico (0 y 1 arriba, 2 y 3 abajo)
 DISTRIBUCIONES = {"Una": (0,), "Dos lado a lado": (0, 1), "Dos arriba y abajo": (0, 2), "Cuatro": (0, 1, 2, 3)}
+# Menú Etiquetas: (clave, texto); y el parámetro de ui donde se guarda cómo quedó cada casilla (preferencias, "Estado")
+ETIQUETAS = (("etiquetas", "Números de nodo"), ("numeros_barras", "Números de barra"),
+             ("valores_cargas", "Valores de las cargas"), ("valores_resultados", "Valores de los resultados"),
+             ("valores_reacciones", "Valores de las reacciones"),
+             ("ejes_locales", "Ejes locales de la barra seleccionada"))
+ETIQUETAS_GUARDADAS = {"etiquetas": "ETIQUETAS_VISIBLES", "numeros_barras": "NUMEROS_BARRAS_VISIBLES",
+                       "valores_cargas": "VALORES_CARGAS_VISIBLES", "valores_resultados": "VALORES_RESULTADOS_VISIBLES",
+                       "valores_reacciones": "VALORES_REACCIONES_VISIBLES", "ejes_locales": "EJES_LOCALES_VISIBLES"}
+CARGAS_GUARDADAS = {"barras": "CARGAS_BARRAS_VISIBLES", "areas": "CARGAS_AREAS_VISIBLES",
+                    "losas": "CARGAS_LOSAS_VISIBLES"}
+PANELES_GUARDADOS = {"explorador": "EXPLORADOR_VISIBLE", "propiedades": "PROPIEDADES_VISIBLE",
+                     "diagrama": "DIAGRAMA_VISIBLE"}
 ENVOLVENTE = "ENV"            # clave de la envolvente de diseño en la lista Combinación (y en la caché _combinados)
 DISENO_VIGAS = ("diseño", "vigas")          # en la caché _combinados: {ID de barra: DisenoViga}
 DC_COLUMNAS = ("diseño", "columnas")        # en la caché _combinados: {ID de barra: RelacionColumna}
@@ -170,6 +184,7 @@ class Ventana(QMainWindow):
         self._ultimo_resultado = "deformada"       # lo último que se vio: es lo que muestra ▶ al entrar
         self.factor_deformada = None               # cuánto se amplificó la deformada dibujada
         self._escala_diagrama = 0.0                # la del diagrama dibujado (para el corte del panel Diagrama)
+        self._diagrama_de = None                   # las barras cuyo diagrama se dibujó (None: todas)
         self._corte = None                         # (ID de barra, x) del corte del panel Diagrama, o None
         self._combinados = {}                      # {clave de combinación: ResultadoCaso} (caché)
         self.opacidad_concreto = 1.0               # de las cajas de la sección real (deslizador de abajo)
@@ -189,7 +204,7 @@ class Ventana(QMainWindow):
         # la que se está dibujando, la del evento del mouse que se atiende, o si no, la activa
         self._actual = None                        # la vista que se dibuja ahora (redibujar recorre todas)
         self._evento = None                        # la vista de donde viene el evento del mouse que se atiende
-        # El mosaico (Ver → Ventanas): dos filas de dos ranuras en QSplitter; cada vista nace en su ranura y no
+        # El mosaico (Configuración → Interfaz): dos filas de dos ranuras en QSplitter; cada vista nace en su ranura y no
         # se mueve de ahí (cambiar de padre un widget de VTK puede romper su ventana nativa): se muestra o se esconde
         self._filas = QSplitter(Qt.Vertical)
         self._filas.setChildrenCollapsible(False)
@@ -210,6 +225,12 @@ class Ventana(QMainWindow):
         self.setCentralWidget(centro)
         self.ventana_matriz = VentanaMatriz(self)
         self.ventana_derivas = VentanaDerivas(self)
+        # Las casillas de la vista se guardan en las preferencias al cambiarlas (_recordar): un momento después,
+        # para escribir una sola vez si cambian varias seguidas
+        self._reloj_preferencias = QTimer(self)
+        self._reloj_preferencias.setSingleShot(True)
+        self._reloj_preferencias.setInterval(500)
+        self._reloj_preferencias.timeout.connect(self._guardar_preferencias)
 
         self._crear_paneles()
         self._crear_menus()
@@ -290,10 +311,10 @@ class Ventana(QMainWindow):
     def _titular(self, vista):
         """El título de una vista en el mosaico: "3D", "Planta · Nivel 1" o "Elevación · Eje B"."""
         p = vista.plano
-        vista.poner_titulo("3D" if p.es_3d else f"{'Planta' if p.tipo == 'planta' else 'Elevación'} · {p.nombre}")
+        vista.poner_titulo("3D" if p.es_3d else f"{'Planta' if p.tipo == 'planta' else 'Elevación'} · {p.titulo}")
 
     def poner_distribucion(self, nombre, guardar=True):
-        """Ver → Ventanas: una vista, dos (lado a lado o arriba y abajo) o cuatro, en mosaico (como ETABS). Las
+        """Configuración → Interfaz → Vistas del modelo: una vista, dos (lado a lado o arriba y abajo) o cuatro, en mosaico (como ETABS). Las
         vistas nuevas abren en la planta del primer nivel, en la elevación del primer eje o en 3D; cada una
         tiene su cámara, su plano y su Mostrar. Una sola selección se ve en todas."""
         if nombre not in DISTRIBUCIONES:
@@ -332,8 +353,6 @@ class Ventana(QMainWindow):
                 fila.setSizes([1000] * fila.count())
         self._filas.setSizes([1000, 1000])
         self._llenar_planos()
-        if hasattr(self, "acciones_ventanas"):
-            self.acciones_ventanas[nombre].setChecked(True)
         if guardar:
             from configuracion import preferencias
             ui.DISTRIBUCION_VISTAS = nombre
@@ -410,7 +429,13 @@ class Ventana(QMainWindow):
             panel.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable)
             poner_titulo(panel)                                            # la x sola, sin recuadro
         self.resizeDocks([self.explorador, self.propiedades], [260, 300], Qt.Horizontal)
-        self.diagrama.setVisible(ui.DIAGRAMA_VISIBLE)                      # se cierra y se abre desde Ver
+        # Abiertos o cerrados como quedaron la última vez (Ver; preferencias, "Estado"). Lo que cambia el usuario
+        # con Ver o con la x se guarda
+        for clave, nombre in PANELES_GUARDADOS.items():
+            panel = getattr(self, clave)
+            panel.setVisible(bool(getattr(ui, nombre)))
+            # toggled: con Ver y con la x (Qt lo cambia solo cuando el panel se esconde de verdad, no al minimizar)
+            panel.toggleViewAction().toggled.connect(lambda marcada, n=nombre: self._recordar(n, bool(marcada)))
         self.diagrama.visibilityChanged.connect(lambda visible: visible and self._refrescar_diagrama())
         self.diagrama.corte.connect(self._dibujar_corte)          # el punto verde sobre la barra
         self.explorador.elegido.connect(self._elegido_en_explorador)
@@ -419,7 +444,11 @@ class Ventana(QMainWindow):
         self.propiedades.asignar_seccion.connect(self._asignar_seccion)
         self.propiedades.editar_seccion.connect(self._editar_seccion)
         self.propiedades.interaccion_a_la_vista.connect(self._ancho_propiedades)
-        self.propiedades.viga_editada.connect(self._editar_viga)
+        self.propiedades.vigas_editadas.connect(self._editar_vigas)
+        self.propiedades.unir_continua.connect(self._unir_continua)
+        self.propiedades.separar_continua.connect(self._separar_continua)
+        self.propiedades.buscar_armado.connect(self._buscar_armado)
+        self.propiedades.viga_elegida.connect(lambda eid: self.seleccionar(("barra", eid)))
         self.propiedades.fragiles_cambiado.connect(self._cambiar_fragiles)
         self.propiedades.losa_editada.connect(self._editar_losa)
         self.propiedades.pano_editado.connect(self._editar_pano)
@@ -593,13 +622,36 @@ class Ventana(QMainWindow):
                                           if clave is not None else relaciones(vigas, columnas, que))
         return self._combinados[guardada]
 
+    def _curvas_dc(self):
+        """{ID de barra: (x, D/C)} a lo largo de cada barra, para pintarlas en degradado (diseno_viga.curvas_dc),
+        o None si no se pintan (_que_dc): de la combinación de resistencia a la vista o, si no, el mayor de las
+        13 en cada punto. Se calcula en otro hilo y se guarda con las combinaciones."""
+        que = self._que_dc()
+        if que is None:
+            return None
+        clave = self._combinacion_a_la_vista()
+        if clave not in comb.aplicables(self.modelo):
+            clave = None
+        guardada = ("curvas D/C", que, clave)
+        if guardada not in self._combinados:
+            try:
+                vigas = self._disenos_vigas()
+                columnas = self._relaciones_columnas() if que == "flexion" else {}
+                resultados = [self._rc()] if clave is not None else list(self._combinados_norma().values())
+                self._combinados[guardada] = ocupado.ejecutar(curvas_dc, vigas, columnas, que, self.modelo, resultados,
+                                                              mensaje="Calculando el D/C a lo largo de las barras…")
+            except (ValueError, KeyError) as e:
+                self.mensaje(f"No se pudo calcular el D/C: {e}")
+                return None
+        return self._combinados[guardada]
+
     def _titulo_dc(self):
-        """El título de la escala: qué D/C es y de dónde sale."""
+        """Qué D/C se pinta y de dónde sale (va en el mensaje de abajo: la escala no lleva título)."""
         clave = self._combinacion_a_la_vista()
         fuente = (comb.todas(self.modelo)[clave].nombre if clave in comb.aplicables(self.modelo)
                   else "diseño: el mayor de las 13 combinaciones")
         que = "flexión: vigas y columnas (P–M)" if self._que_dc() == "flexion" else "cortante: vigas"
-        return f"D/C de {que} · {fuente}"     # sin φ: la letra de VTK no la tiene
+        return f"D/C de {que} · {fuente}"
 
     def _diseno_de_viga(self, eid):
         """(DisenoViga de la barra o None, qué decir si no hay): para la pestaña Diseño."""
@@ -900,8 +952,6 @@ class Ventana(QMainWindow):
                     accion.triggered.connect(lambda *_, c=componente: self.ver_resultado(c))
                 if clave == "deformada":
                     self._opciones_escala(menu)
-                elif clave in ("V", "M"):
-                    self._opcion_dc(menu)
                 boton.setMenu(menu)
             else:
                 boton.setToolTip(texto)
@@ -916,32 +966,25 @@ class Ventana(QMainWindow):
         # Vistas: 3D, Planta (un nivel) y Elevación (un eje), con la lista del nivel o del eje y ▲ ▼
         grupo_vistas = QActionGroup(self)
         self.acciones_vista = {}
-        for tipo, nombre_icono, texto, ayuda in (
-                ("3d", "vista_3d", "3D", "Vista 3D: todo el modelo, con la cámara libre (el cubo la gira)"),
-                ("planta", "planta", "Planta", "Planta: un nivel visto desde arriba (sus vigas, losas y las columnas "
-                                               "que llegan a él). Para dibujar y elegir en ese nivel"),
-                ("elevacion", "elevacion", "Elevación", "Elevación: un eje visto de frente (sus columnas y vigas). "
-                                                        "Para dibujar y elegir en ese pórtico")):
-            accion = self._accion(nombre_icono, texto, ayuda, activable=True, activa=tipo == "3d")
+        # Sus tooltips dicen solo el nombre (pedido del usuario, 2026-12-10)
+        for tipo, nombre_icono, texto in (("3d", "vista_3d", "3D"), ("planta", "planta", "Planta"),
+                                          ("elevacion", "elevacion", "Elevación")):
+            accion = self._accion(nombre_icono, texto, texto, activable=True, activa=tipo == "3d")
             accion.triggered.connect(lambda *_, t=tipo: self.cambiar_vista(t))
             grupo_vistas.addAction(accion)
             self.barra_definir.addAction(accion)
             self.acciones_vista[tipo] = accion
         self.selector_plano = Lista()
-        self.selector_plano.setToolTip("El nivel (en planta) o el eje (en elevación) que se ve")
         self.selector_plano.currentIndexChanged.connect(self._cambio_plano)
         self._accion_selector_plano = self.barra_definir.addWidget(self.selector_plano)
-        self.accion_subir = self._accion("subir", "Siguiente", "El nivel de arriba (o el eje siguiente)")
-        self.accion_bajar = self._accion("bajar", "Anterior", "El nivel de abajo (o el eje anterior)")
+        self.accion_subir = self._accion("subir", "Siguiente", "Siguiente")
+        self.accion_bajar = self._accion("bajar", "Anterior", "Anterior")
         self.accion_subir.triggered.connect(lambda *_: self._mover_plano(1))
         self.accion_bajar.triggered.connect(lambda *_: self._mover_plano(-1))
         for accion in (self.accion_subir, self.accion_bajar):
             self.barra_definir.addAction(accion)
         self.barra_definir.addSeparator()
-        self.accion_medir = self._accion(
-            "medir", "Medir", "Medir: distancia entre dos puntos, con snap a nodos, esquinas, puntos medios, la "
-            "perpendicular (la distancia libre entre caras de vigas) y los ejes. Dos clics; Esc la borra",
-            activable=True)
+        self.accion_medir = self._accion("medir", "Medir", "Medir", activable=True)
         self.accion_medir.toggled.connect(self._cambio_medir)
         self.barra_definir.addAction(self.accion_medir)
         self.addToolBar(Qt.TopToolBarArea, self.barra_definir)
@@ -964,29 +1007,6 @@ class Ventana(QMainWindow):
         menu.addAction("Otra escala fija…").triggered.connect(self._pedir_escala)
         menu.setToolTipsVisible(True)
         menu.aboutToShow.connect(lambda: self.accion_escala_automatica.setChecked(ui.DEFORMADA_AUTOMATICA))
-
-    def _opcion_dc(self, menu):
-        """Al final de Cortante ▾ y Momento ▾: pintar las barras por demanda/capacidad, como ETABS (lo mismo
-        que Configuración → Vista; se guarda en las preferencias)."""
-        menu.addSeparator()
-        accion = menu.addAction("Pintar por demanda/capacidad")
-        accion.setCheckable(True)
-        accion.setChecked(ui.COLOREAR_DC)
-        accion.setToolTip("Con Momento, cada viga con el color de su D/C de flexión y cada columna con el de su D/C "
-                          "P–M; con Cortante, cada viga con el de su D/C de cortante. La escala va abajo de la vista")
-        accion.triggered.connect(self._poner_colorear_dc)
-        menu.setToolTipsVisible(True)
-        menu.aboutToShow.connect(lambda a=accion: a.setChecked(ui.COLOREAR_DC))
-
-    def _poner_colorear_dc(self, marcada):
-        from configuracion import preferencias
-        ui.COLOREAR_DC = bool(marcada)
-        try:
-            preferencias.guardar()
-        except OSError as e:
-            self.mensaje(f"No se pudieron guardar las preferencias: {e}")
-        self.redibujar()
-        self._aviso_deformada()
 
     def _pedir_escala(self, *_):
         from PySide6.QtWidgets import QInputDialog
@@ -1022,17 +1042,13 @@ class Ventana(QMainWindow):
         return planos_de(self.modelo, tipo)
 
     def _texto_plano(self, plano):
-        """"Nivel 1 (z = 3.00 m)" o "Eje B (x = 7.60 m)", en las unidades vigentes."""
-        return f"{plano.nombre} ({'xyz'[plano.eje]} = {formato.cantidad(plano.valor, 'longitud')})"
+        """"Nivel 1 | z = 3.000 m" o "B | x = 7.600 m" (pedido del usuario), en las unidades vigentes."""
+        return f"{plano.nombre} | {'xyz'[plano.eje]} = {formato.cantidad(plano.valor, 'longitud')}"
 
     def _vecino(self, paso):
-        """El plano de al lado (el nivel de arriba o de abajo; el eje siguiente o el anterior, de la misma
-        dirección), o None."""
-        planos = [p for p in self._planos(self.plano.tipo) if p.eje == self.plano.eje]
-        if self.plano not in planos:
-            return None
-        i = planos.index(self.plano) + paso
-        return planos[i] if 0 <= i < len(planos) else None
+        """El plano de al lado en la lista (planos.vecino): el nivel de arriba o de abajo; en elevación, el eje
+        siguiente o el anterior, también de una dirección a la otra. None si no hay."""
+        return vecino(self._planos(self.plano.tipo), self.plano, paso)
 
     def _llenar_planos(self):
         """La lista de la vista (los niveles en planta, los ejes en elevación) y los botones: en 3D la lista y
@@ -1128,7 +1144,8 @@ class Ventana(QMainWindow):
         if plano.es_3d:
             self.mensaje("Vista 3D")
         else:
-            self.mensaje(f"{'Planta' if plano.tipo == 'planta' else 'Elevación'}: {self._texto_plano(plano)}")
+            self.mensaje(f"{'Planta' if plano.tipo == 'planta' else 'Elevación'}: {plano.titulo} "
+                         f"({'xyz'[plano.eje]} = {formato.cantidad(plano.valor, 'longitud')})")
 
     def _camara_plano(self, encuadrar=True):
         """La cámara de la planta o la elevación: paralela, de frente al plano (planos.direccion_camara). Con
@@ -1407,13 +1424,14 @@ class Ventana(QMainWindow):
         for widget in (self.accion_cargas, self.boton_cargas):
             widget.setEnabled(not resultados)                # las cargas se ven al editar
         self.accion_reacciones.setEnabled(resultados and not self.viendo_envolvente())   # sin envolvente
+        self.boton_resultados.setEnabled(resultados)          # Diagramas y Colores D/C
         # Herramientas: con el modelo bloqueado (un análisis vigente, con ▶ marcado o no) quedan en gris las
-        # que cambian el modelo; Seleccionar y la Mano sirven siempre (no lo cambian). En el caso automático
+        # que cambian el modelo; Seleccionar sirve siempre (no lo cambia). En el caso automático
         # (peso propio) no se ponen cargas a mano. Un sistema de vigueta no se edita: como bloqueado
         bloqueado = self.bloqueado
         automatico = self.modelo.es_automatico(self.caso_activo())
         for nombre, (accion, _h) in self._por_nombre.items():
-            accion.setEnabled(nombre in ("seleccionar", "mano") or (
+            accion.setEnabled(nombre == "seleccionar" or (
                 not bloqueado and not en_sistema and not (automatico and nombre in HERRAMIENTAS_DE_CARGA)))
         for accion in (self.accion_ejes, self.accion_material, self.accion_seccion, self.accion_casos):
             accion.setEnabled(not en_sistema and not bloqueado)
@@ -1576,8 +1594,8 @@ class Ventana(QMainWindow):
                 tipo = ("columna, P–M" if self.modelo.es_columna(eid)
                         else "viga, flexión" if self._que_dc() == "flexion" else "viga, cortante")
                 fallan = sum(1 for r in finitos.values() if r > 1 + 1e-9)
-                self.mensaje(f"{antes}D/C máx {mayor:.2f} · Elemento {eid} ({tipo}) · {fallan} de {len(finitos)} "
-                             f"barras pasan de 1.0")
+                self.mensaje(f"{antes}{self._titulo_dc()} · máx {mayor:.2f} en el Elemento {eid} ({tipo}) · "
+                             f"{fallan} de {len(finitos)} barras pasan de 1.0")
                 return
         if self.resultado_visible in DEFORMADAS and self._rc() is not None:
             cual = NOMBRE_DEFORMADA[self.resultado_visible]
@@ -1611,15 +1629,16 @@ class Ventana(QMainWindow):
         self.addToolBar(Qt.LeftToolBarArea, self.herramientas)
 
         grupo = QActionGroup(self)                 # una sola herramienta activa a la vez
+        # Opcional: con Medir prendido no queda ninguna marcada (Medir y las herramientas se excluyen, pedido
+        # del usuario, 2026-12-10). usar_herramienta vuelve a marcar la que se elige con un clic
+        grupo.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
+        self._grupo_herramientas = grupo
         self._herramientas = []                    # (acción, herramienta)
         self._por_nombre = {}                      # nombre -> (acción, herramienta)
         for nombre, texto, ayuda, clase in (
                 ("seleccionar", "Seleccionar", "Seleccionar: clic sobre un nodo, un apoyo, una barra o un paño (otro "
                  "clic lo quita); arrastrando, una ventana: de izquierda a derecha elige lo que queda adentro y de "
                  "derecha a izquierda lo que toca. Esc deselecciona", Seleccionar),
-                ("mano", "Mano", "Mano: arrastra para girar la vista (en planta y elevación, para desplazarla). "
-                 "Con cualquier herramienta: Shift + botón del medio gira, el del medio desplaza y la rueda "
-                 "acerca", Mano),
                 ("nodo", "Nodo", "Agregar nodo: clic sobre un punto de la rejilla o escribe x, y, z", AgregarNodo),
                 ("elemento", "Elemento", "Agregar elemento: elige su sección en Propiedades; clic en el punto "
                  "inicial y en el final (o escribe sus coordenadas)", AgregarElemento),
@@ -1679,8 +1698,8 @@ class Ventana(QMainWindow):
         menu = QMenu("Seleccionar", self)
         menu.setToolTipsVisible(True)
 
-        def agregar(m, texto, funcion, atajo=None, ayuda=None):
-            accion = m.addAction(texto)
+        def agregar(m, texto, funcion, atajo=None, ayuda=None, nombre_icono=None):
+            accion = m.addAction(icono(nombre_icono), texto) if nombre_icono else m.addAction(texto)
             accion.triggered.connect(lambda *_, f=funcion: f())
             if atajo:
                 accion.setShortcut(QKeySequence(atajo))
@@ -1689,21 +1708,24 @@ class Ventana(QMainWindow):
             return accion
 
         self.accion_todo = agregar(menu, "Todo", self.seleccionar_todo, "Ctrl+A", "Todo lo que se ve en la vista activa")
-        agregar(menu, "Ninguno", lambda: self.seleccionar(None), ayuda="Esc también")
         agregar(menu, "Invertir", self.invertir_seleccion, ayuda="Lo que se ve y no estaba elegido")
-        agregar(menu, "Anterior", self.seleccion_anterior, ayuda="Vuelve a elegir lo que estaba elegido antes")
         menu.addSeparator()
-        agregar(menu, "Por sección…", lambda: self._elegir_por("seccion"), ayuda="Las barras con las secciones que marques")
+        # Los que abren una lista ("…") llevan su ícono (pedido del usuario, 2026-12-10); Ninguno (Esc) y
+        # Anterior se quitaron
+        agregar(menu, "Por sección…", lambda: self._elegir_por("seccion"), ayuda="Las barras con las secciones que marques",
+                nombre_icono="seccion_viga")
         agregar(menu, "Por material…", lambda: self._elegir_por("material"),
-                ayuda="Las barras con los materiales que marques")
+                ayuda="Las barras con los materiales que marques", nombre_icono="material_simple")
         tipos = menu.addMenu("Por tipo")
         for clave, texto in (("columnas", "Columnas"), ("vigas", "Vigas"), ("inclinadas", "Barras inclinadas"),
                              ("nodos", "Nodos"), ("apoyos", "Apoyos"), ("panos", "Paños de losa")):
             agregar(tipos, texto, lambda c=clave: self._elegir_tipo(c))
         agregar(menu, "Por nivel…", lambda: self._elegir_por("nivel"),
-                ayuda="Lo de los niveles que marques: nodos, vigas y paños del nivel y las columnas que llegan a él")
+                ayuda="Lo de los niveles que marques: nodos, vigas y paños del nivel y las columnas que llegan a él",
+                nombre_icono="nivel")
         agregar(menu, "Por eje…", lambda: self._elegir_por("eje"),
-                ayuda="Lo que está en el plano de los ejes que marques (sus columnas, vigas y nodos)")
+                ayuda="Lo que está en el plano de los ejes que marques (sus columnas, vigas y nodos)",
+                nombre_icono="eje")
         barra.insertMenu(self.accion_configuracion, menu)
 
         asignar = QMenu("Asignar", self)
@@ -1732,16 +1754,8 @@ class Ventana(QMainWindow):
         self.menu_mostrar.aboutToShow.connect(self._llenar_mostrar)
         self.menu_ver.addSeparator()
         self.menu_ver.addMenu(self.menu_mostrar)
-        ventanas = self.menu_ver.addMenu("Ventanas")
-        grupo = QActionGroup(self)
-        self.acciones_ventanas = {}
-        for nombre in DISTRIBUCIONES:
-            accion = ventanas.addAction(nombre)
-            accion.setCheckable(True)
-            accion.setChecked(nombre == self.distribucion)
-            accion.triggered.connect(lambda *_, n=nombre: self.poner_distribucion(n))
-            grupo.addAction(accion)
-            self.acciones_ventanas[nombre] = accion
+        # Ver → Ventanas se quitó (pedido del usuario, 2026-12-10): las vistas en mosaico se eligen en
+        # Configuración → Interfaz
 
     def _visibles(self):
         """(nodos, barras, paños) que se ven y se eligen en la vista activa."""
@@ -1765,13 +1779,6 @@ class Ventana(QMainWindow):
         antes = set(self.elegidos)
         self.seleccionar_varios([i for i in todo if i not in antes], agregar=False)
         self.mensaje(f"{len(self.elegidos)} elegidos")
-
-    def seleccion_anterior(self):
-        anterior = getattr(self, "_anterior", [])
-        if not anterior:
-            self.mensaje("No hay una selección anterior")
-            return
-        self.seleccionar_varios(anterior, agregar=False)
 
     def _elegir_tipo(self, clave):
         """Seleccionar → Por tipo: agrega a lo elegido todo lo de ese tipo que se ve en la vista activa."""
@@ -1888,10 +1895,13 @@ class Ventana(QMainWindow):
         self._actualizar_puntero()
 
     def usar_herramienta(self, herramienta):
-        """Cambia la herramienta activa (desde su botón o desde el código)."""
+        """Cambia la herramienta activa (desde su botón o desde el código). Elegir una apaga Medir (se
+        excluyen)."""
         for accion, h in self._herramientas:
             if h is herramienta:
                 accion.setChecked(True)
+        if hasattr(self, "accion_medir") and self.accion_medir.isChecked():
+            self.accion_medir.setChecked(False)
         if herramienta is self.herramienta:
             return
         self.herramienta.cancelar()
@@ -1968,15 +1978,31 @@ class Ventana(QMainWindow):
         self._actualizar_puntero()
 
     def _cambio_medir(self, activa):
-        """Medir prendido: los clics miden (no seleccionan ni editan). Apagado: se borra la medición."""
+        """Medir prendido: los clics miden (no seleccionan ni editan) y ninguna herramienta queda marcada (se
+        excluyen: lo que estaba a medias se cancela y, al apagar Medir, vuelve Seleccionar). Apagado: se borra
+        la medición."""
         if activa:
+            seleccionar = self._por_nombre["seleccionar"][1]
+            if self.herramienta is not seleccionar:
+                self.herramienta.cancelar()
+                self.herramienta = seleccionar
+                self.comando.clear()
+                self._mostrar_propiedades(self.seleccion)
+                self.actualizar_indicacion()
+            self.resaltado = None
+            for accion, _h in self._herramientas:
+                accion.setChecked(False)
             for vista in self.vistas:
                 vista.previsualizacion.ocultar()
+            self.pintar()
             self.mensaje("Medir: clic en el primer punto y en el segundo (con snap). Esc borra; otro Esc apaga Medir")
         else:
             for vista in self.vistas:
                 with self._en(vista):
                     vista.medicion.cancelar()
+            for accion, h in self._herramientas:
+                if h is self.herramienta:
+                    accion.setChecked(True)
             self._actualizar_puntero()
 
     def cancelar(self):
@@ -2021,14 +2047,31 @@ class Ventana(QMainWindow):
         tamano = QSize(ui.TAMANO_ICONO_INFERIOR, ui.TAMANO_ICONO_INFERIOR)
         barra.setIconSize(tamano)
 
-        self.accion_rejilla = self._accion("rejilla", "Ejes", f"Ejes ({ui.ATAJO_REJILLA}): muestra u oculta los ejes y "
-                                           "niveles del modelo (Definir → Ejes y niveles)",
-                                           activable=True, activa=ui.REJILLA_VISIBLE, atajo=ui.ATAJO_REJILLA)
-        self.accion_rejilla.toggled.connect(lambda *_: self._aplicar_visibilidad())
+        # Ejes y niveles (pedido del usuario, 2026-12-10): el botón de la rejilla abre un menú con dos casillas,
+        # como Cargas. Los ejes se ven en 3D (en la base), en planta y en elevación; los niveles, solo en
+        # elevación. F7 apaga los dos si alguno se ve y, si no, prende los dos
+        self.boton_rejilla = BotonMenu()
+        self.boton_rejilla.setIcon(icono("rejilla"))
+        self.boton_rejilla.setIconSize(tamano)
+        menu_rejilla = MenuPersistente(self.boton_rejilla)
+        self.accion_ver_ejes = menu_rejilla.addAction(icono("eje"), "Ejes")
+        self.accion_ver_niveles = menu_rejilla.addAction(icono("nivel"), "Niveles (en elevación)")
+        for accion, nombre in ((self.accion_ver_ejes, "REJILLA_VISIBLE"),
+                               (self.accion_ver_niveles, "NIVELES_VISIBLES")):
+            accion.setCheckable(True)
+            accion.setChecked(getattr(ui, nombre))
+            accion.toggled.connect(lambda marcada, n=nombre: self._cambio_rejilla(n, marcada))
+        self.boton_rejilla.setMenu(menu_rejilla)
+        self.boton_rejilla.setChecked(ui.REJILLA_VISIBLE or ui.NIVELES_VISIBLES)
+        self.accion_rejilla = QAction("Ejes y niveles", self)
+        self.accion_rejilla.setShortcut(QKeySequence(ui.ATAJO_REJILLA))
+        self.accion_rejilla.triggered.connect(self._alternar_rejilla)
+        self.addAction(self.accion_rejilla)
         self.accion_snap = self._accion("snap", "Snap",
                                         f"Snap ({ui.ATAJO_SNAP}): pega el punto a nodos y a la rejilla",
                                         activable=True, activa=ui.SNAP_ACTIVO, atajo=ui.ATAJO_SNAP)
-        self.accion_snap.toggled.connect(lambda *_: self._actualizar_puntero())
+        self.accion_snap.toggled.connect(lambda marcada: (self._recordar("SNAP_ACTIVO", bool(marcada)),
+                                                          self._actualizar_puntero()))
         self.boton_etiquetas = QToolButton()
         self.boton_etiquetas.setIcon(icono("etiqueta"))
         self.boton_etiquetas.setIconSize(tamano)
@@ -2037,17 +2080,12 @@ class Ventana(QMainWindow):
         self.boton_etiquetas.setPopupMode(QToolButton.InstantPopup)
         menu = MenuPersistente(self.boton_etiquetas)
         self.etiquetas = {}
-        for nombre, texto, activa in (("etiquetas", "Números de nodo", ui.ETIQUETAS_VISIBLES),
-                                      ("numeros_barras", "Números de barra", False),
-                                      ("valores_cargas", "Valores de las cargas", True),
-                                      ("valores_resultados", "Valores de los resultados", True),
-                                      ("valores_reacciones", "Valores de las reacciones", True),
-                                      ("ejes_locales", "Ejes locales de la barra seleccionada",
-                                       ui.EJES_LOCALES_VISIBLES)):
+        for nombre, texto in ETIQUETAS:
             accion = menu.addAction(texto)
             accion.setCheckable(True)
-            accion.setChecked(activa)
-            accion.toggled.connect(lambda *_: self._aplicar_visibilidad())
+            accion.setChecked(getattr(ui, ETIQUETAS_GUARDADAS[nombre]))
+            accion.toggled.connect(lambda marcada, n=nombre: (self._recordar(ETIQUETAS_GUARDADAS[n], bool(marcada)),
+                                                              self._aplicar_visibilidad()))
             self.etiquetas[nombre] = accion
         self.boton_etiquetas.setMenu(menu)
         self.accion_seccion_real = self._accion("seccion_real", "Sección real",
@@ -2059,7 +2097,10 @@ class Ventana(QMainWindow):
         self.deslizador_transparencia = QSlider(Qt.Horizontal)
         self.deslizador_transparencia.setRange(0, round((1 - ui.OPACIDAD_MINIMA) * 100))
         self.deslizador_transparencia.setFixedWidth(ui.ANCHO_DESLIZADOR_PX)
-        self.deslizador_transparencia.setToolTip("0 %")      # solo su valor (sin descripción, pedido del usuario)
+        transparencia = min(max(int(ui.TRANSPARENCIA), 0), self.deslizador_transparencia.maximum())
+        self.deslizador_transparencia.setValue(transparencia)          # la que quedó la última vez
+        self.opacidad_concreto = 1.0 - transparencia / 100
+        self.deslizador_transparencia.setToolTip(f"{transparencia} %")  # solo su valor (pedido del usuario)
         self.deslizador_transparencia.valueChanged.connect(self._cambio_transparencia)
         self.deslizador_transparencia.setEnabled(ui.SECCION_REAL_VISIBLE)
         # Cargas: como Etiquetas, un botón que abre un menú que no se cierra al marcar (decisión del usuario,
@@ -2087,9 +2128,10 @@ class Ventana(QMainWindow):
                                                       "apoyo y la franja de cada lateral (no se guarda)")):
             accion = menu_cargas.addAction(texto)
             accion.setCheckable(True)
-            accion.setChecked(True)
+            accion.setChecked(getattr(ui, CARGAS_GUARDADAS[nombre]))
             accion.setToolTip(ayuda)
-            accion.toggled.connect(lambda *_: self.redibujar())
+            accion.toggled.connect(lambda marcada, n=nombre: (self._recordar(CARGAS_GUARDADAS[n], bool(marcada)),
+                                                              self.redibujar()))
             self.cargas_tipo[nombre] = accion
         menu_cargas.setToolTipsVisible(True)
         self.boton_cargas.setMenu(menu_cargas)
@@ -2097,7 +2139,26 @@ class Ventana(QMainWindow):
                                               "Reacciones: muestra las reacciones de los apoyos para el caso o la "
                                               "combinación que se ve (con resultados a la vista)",
                                               activable=True, activa=ui.REACCIONES_VISIBLES)
-        self.accion_reacciones.toggled.connect(lambda *_: self._aplicar_visibilidad())
+        self.accion_reacciones.toggled.connect(lambda marcada: (self._recordar("REACCIONES_VISIBLES", bool(marcada)),
+                                                                self._aplicar_visibilidad()))
+        # Resultados (pedido del usuario, 2026-12-10): ver los diagramas (y la deformada) y las barras pintadas
+        # por D/C, las dos cosas, una o ninguna. Como Cargas: un clic abre el menú; sombreado si algo se ve
+        self.boton_resultados = BotonMenu()
+        self.boton_resultados.setIcon(icono("diagrama"))
+        self.boton_resultados.setIconSize(tamano)
+        menu_resultados = MenuPersistente(self.boton_resultados)
+        menu_resultados.setToolTipsVisible(True)
+        self.accion_diagramas = menu_resultados.addAction("Diagramas")
+        self.accion_diagramas.setToolTip("Los diagramas de Axial, Cortante, Momento y Torsión, y la deformada")
+        self.accion_colores_dc = menu_resultados.addAction("Colores D/C")
+        self.accion_colores_dc.setToolTip("Con Momento, cada viga en degradado por su D/C de flexión y cada columna "
+                                          "por su D/C P–M; con Cortante, cada viga por su D/C de cortante")
+        for accion, nombre in ((self.accion_diagramas, "DIAGRAMAS_VISIBLES"), (self.accion_colores_dc, "COLOREAR_DC")):
+            accion.setCheckable(True)
+            accion.setChecked(getattr(ui, nombre))
+            accion.toggled.connect(lambda marcada, n=nombre: self._cambio_resultados(n, marcada))
+        self.boton_resultados.setMenu(menu_resultados)
+        self.boton_resultados.setChecked(ui.DIAGRAMAS_VISIBLES or ui.COLOREAR_DC)
         self.accion_encuadre = self._accion("encuadre", "Encuadre", "Encuadre: ajusta la vista al modelo")
         self.accion_encuadre.triggered.connect(self.encuadre)
 
@@ -2108,19 +2169,20 @@ class Ventana(QMainWindow):
         self.selector_niveles.setEnabled(False)
         barra.addWidget(self.selector_niveles)
         barra.addSeparator()
-        barra.addAction(self.accion_rejilla)
+        barra.addWidget(self.boton_rejilla)
         barra.addAction(self.accion_snap)
         barra.addWidget(self.boton_etiquetas)
         barra.addAction(self.accion_seccion_real)
         barra.addWidget(self.deslizador_transparencia)
         barra.addWidget(self.boton_cargas)
         barra.addAction(self.accion_reacciones)
+        barra.addWidget(self.boton_resultados)
         barra.addSeparator()                       # a la izquierda, estados; a la derecha, una acción
         barra.addAction(self.accion_encuadre)
         # Sin tooltips en los botones de abajo (pedido del usuario): se reconocen por su ícono. Las opciones
         # de sus menús (Etiquetas, Cargas) sí conservan su ayuda
-        sin_tooltip(self.boton_etiquetas, self.boton_cargas,
-                    *(barra.widgetForAction(a) for a in (self.accion_rejilla, self.accion_snap, self.accion_seccion_real,
+        sin_tooltip(self.boton_etiquetas, self.boton_cargas, self.boton_rejilla, self.boton_resultados,
+                    *(barra.widgetForAction(a) for a in (self.accion_snap, self.accion_seccion_real,
                                                          self.accion_reacciones, self.accion_encuadre)))
 
         estado = self.statusBar()
@@ -2137,7 +2199,74 @@ class Ventana(QMainWindow):
     def _cambio_cargas(self, visibles):
         """Mostrar las cargas (menú del botón Cargas): el botón queda sombreado mientras se ven."""
         self.boton_cargas.setChecked(bool(visibles))
+        self._recordar("CARGAS_VISIBLES", bool(visibles))
         self._aplicar_visibilidad()
+
+    def _cambio_rejilla(self, nombre, visible):
+        """Ejes o Niveles (menú del botón de la rejilla): el botón queda sombreado si alguno se ve."""
+        self.boton_rejilla.setChecked(self.accion_ver_ejes.isChecked() or self.accion_ver_niveles.isChecked())
+        self._recordar(nombre, bool(visible))
+        self._aplicar_visibilidad()
+
+    def _alternar_rejilla(self, *_):
+        """F7: si se ve algo de la rejilla, la apaga entera; si no, prende los ejes y los niveles."""
+        prender = not (self.accion_ver_ejes.isChecked() or self.accion_ver_niveles.isChecked())
+        for accion in (self.accion_ver_ejes, self.accion_ver_niveles):
+            accion.setChecked(prender)
+
+    def _cambio_resultados(self, nombre, visible):
+        """Diagramas o Colores D/C (menú del botón Resultados): se guarda y se redibuja."""
+        self.boton_resultados.setChecked(self.accion_diagramas.isChecked() or self.accion_colores_dc.isChecked())
+        self._recordar(nombre, bool(visible))
+        if self.modo_resultados:
+            self.redibujar()
+            self._aviso_deformada()
+
+    def _recordar(self, nombre, valor):
+        """Guarda en las preferencias cómo quedó una casilla de la vista (ui.<nombre>), para que al volver a abrir
+        el programa quede igual (pedido del usuario, 2026-12-10: los números de los nodos, por ejemplo). Solo si
+        cambió; se escribe un momento después (varios cambios seguidos, una sola vez) y al cerrar."""
+        if getattr(ui, nombre) == valor:
+            return
+        setattr(ui, nombre, valor)
+        self._reloj_preferencias.start()
+
+    def _guardar_preferencias(self):
+        """Escribe las preferencias (lo que _recordar dejó pendiente)."""
+        self._reloj_preferencias.stop()
+        from configuracion import preferencias
+        try:
+            preferencias.guardar()
+        except OSError as e:
+            self.mensaje(f"No se pudieron guardar las preferencias: {e}")
+
+    def _poner_estado_vista(self):
+        """Las casillas de la vista, como dicen ui.* (después de Restablecer o Importar en Configuración)."""
+        casillas = [(self.accion_ver_ejes, "REJILLA_VISIBLE"), (self.accion_ver_niveles, "NIVELES_VISIBLES"),
+                    (self.accion_snap, "SNAP_ACTIVO"), (self.accion_cargas, "CARGAS_VISIBLES"),
+                    (self.accion_reacciones, "REACCIONES_VISIBLES"), (self.accion_diagramas, "DIAGRAMAS_VISIBLES"),
+                    (self.accion_colores_dc, "COLOREAR_DC")]
+        casillas += [(self.etiquetas[n], ETIQUETAS_GUARDADAS[n]) for n in self.etiquetas]
+        casillas += [(self.cargas_tipo[n], CARGAS_GUARDADAS[n]) for n in self.cargas_tipo]
+        for accion, nombre in casillas:
+            accion.blockSignals(True)
+            accion.setChecked(bool(getattr(ui, nombre)))
+            accion.blockSignals(False)
+        self.boton_rejilla.setChecked(ui.REJILLA_VISIBLE or ui.NIVELES_VISIBLES)
+        self.boton_cargas.setChecked(ui.CARGAS_VISIBLES)
+        self.boton_resultados.setChecked(ui.DIAGRAMAS_VISIBLES or ui.COLOREAR_DC)
+        for clave, nombre in PANELES_GUARDADOS.items():
+            panel = getattr(self, clave)
+            if panel.isHidden() == bool(getattr(ui, nombre)):
+                panel.setVisible(bool(getattr(ui, nombre)))
+        if self._seccion_real_antes is None:       # editando (con resultados, la apagó el programa)
+            self._poner_seccion_real(bool(ui.SECCION_REAL_VISIBLE))
+            self.deslizador_transparencia.setEnabled(bool(ui.SECCION_REAL_VISIBLE))
+        self.deslizador_transparencia.blockSignals(True)
+        self.deslizador_transparencia.setValue(int(ui.TRANSPARENCIA))
+        self.deslizador_transparencia.blockSignals(False)
+        self.opacidad_concreto = 1.0 - self.deslizador_transparencia.value() / 100
+        self.deslizador_transparencia.setToolTip(f"{self.deslizador_transparencia.value()} %")
 
     def _mostrar(self, nombre, visible):
         """Muestra u oculta un actor de la vista ("rejilla", "etiquetas"...), sin redibujar."""
@@ -2150,8 +2279,8 @@ class Ventana(QMainWindow):
         """Rejilla, etiquetas, cargas y reacciones, según sus botones. Los valores de las cargas y de
         las reacciones se ven solo si se ven sus flechas."""
         cargas, reacciones = self.accion_cargas.isChecked(), self.accion_reacciones.isChecked()
-        visibles = {nombre: self.accion_rejilla.isChecked() for nombre in ("rejilla", "rejilla_burbujas",
-                                                                           "rejilla_niveles")}
+        visibles = {nombre: self.accion_ver_ejes.isChecked() for nombre in ("ejes", "ejes_burbujas")}
+        visibles.update({nombre: self.accion_ver_niveles.isChecked() for nombre in ("niveles", "niveles_nombres")})
         visibles["reacciones"] = reacciones
         visibles.update({nombre: cargas for nombre in ("cargas", "cargas_lineas", "cargas_solidas", "cargas_area",
                                                         "cargas_capa")})
@@ -2166,9 +2295,12 @@ class Ventana(QMainWindow):
             self.vista.render()
 
     def _cambio_seccion_real(self, activa):
-        """Sección real: las barras como cajas b × h o como líneas. La transparencia es de las cajas."""
+        """Sección real: las barras como cajas b × h o como líneas. La transparencia es de las cajas. Lo que
+        elige el usuario se guarda; lo que hace el programa al analizar (y al volver), no."""
         self.deslizador_transparencia.setEnabled(bool(activa))
         if not self._cambiando_seccion_real:
+            if self._seccion_real_antes is None:   # editando: es la que queda al abrir
+                self._recordar("SECCION_REAL_VISIBLE", bool(activa))
             self.redibujar()
 
     def _poner_seccion_real(self, activa):
@@ -2191,6 +2323,7 @@ class Ventana(QMainWindow):
         aparece poco a poco, sin saltos."""
         self.opacidad_concreto = 1.0 - porcentaje / 100
         self.deslizador_transparencia.setToolTip(f"{porcentaje} %")
+        self._recordar("TRANSPARENCIA", int(porcentaje))
         for nombre in ("solidos", "losas"):
             actor = self.dibujado.actores.get(nombre)
             if actor is not None:
@@ -2248,8 +2381,10 @@ class Ventana(QMainWindow):
         cortes = cortes_superiores(self._sv.franja, self.modelo) if self._sv is not None else None
         # En planta o en elevación se dibuja (y se elige) solo lo de ese plano
         self.filtro = filtro_de(self.modelo, self.plano, self._vista_actual().ver)
+        # Con Momento o Cortante, las barras en degradado por su D/C a lo largo (pedido del usuario, 2026-12-10)
+        curvas = self._curvas_dc()
         self.dibujado = dibujar_modelo(self.vista, self.modelo, real, self.opacidad_concreto if real else 1.0,
-                                       losas=losas, cortes=cortes, filtro=self.filtro)
+                                       losas=losas, cortes=cortes, filtro=self.filtro, degradado=curvas)
         self.rejilla = geometria_rejilla(self.modelo)
         dos_d = not self.plano.es_3d
         self.dibujado.actores.update(dibujar_rejilla(self.vista, self.rejilla,
@@ -2273,31 +2408,25 @@ class Ventana(QMainWindow):
                                                         con_barras=self.cargas_tipo["barras"].isChecked(),
                                                         filtro=filtro, capa=self._vista_actual().capa))
         elif rc is not None:
-            if self.resultado_visible in DEFORMADAS:
+            if self.resultado_visible in DEFORMADAS and ui.DIAGRAMAS_VISIBLES:
                 faltan = [eid for eid in self.modelo.elementos if eid not in rc.curvas]
                 if faltan:                          # numpy puro: en otro hilo, con el anillo si tarda
                     ocupado.ejecutar(preparar_deformadas, self.modelo, rc, faltan, mensaje="Calculando la deformada…")
                 actores, self.factor_deformada = dibujar_deformada(self.vista, self.modelo, rc, tamano,
                                                                    self.resultado_visible, filtro=filtro)
                 self.dibujado.actores.update(actores)
-            elif self.resultado_visible:
-                actores, self._escala_diagrama = dibujar_diagrama(self.vista, self.modelo, rc, self.resultado_visible,
-                                                                  tamano, filtro=filtro)
-                self.dibujado.actores.update(actores)
+            else:
+                self._dibujar_diagramas(tamano)
             self.dibujado.actores.update(dibujar_reacciones(self.vista, self.modelo, rc, tamano, filtro=filtro))
-        elif self._env() is not None and self.resultado_visible and self.resultado_visible not in DEFORMADAS:
-            actores, self._escala_diagrama = dibujar_envolvente(self.vista, self.modelo, self._env(),
-                                                                self.resultado_visible, tamano, filtro=filtro)
-            self.dibujado.actores.update(actores)
+        else:
+            self._dibujar_diagramas(tamano)
         boton = self.botones_resultado["deformada"]
         boton.setToolTip("Deformada: total, Δx, Δy o Δz (ejes globales), con la inercia bruta Ig. Las fuerzas "
                          "internas y las reacciones van con la agrietada del concreto (0.70·Ig columnas, 0.35·Ig vigas)"
                          + (f". Ahora, ×{_factor_texto(self.factor_deformada)} el tamaño real"
                             if self.factor_deformada is not None else ""))
-        dc = self._relaciones_dc()
-        if dc:                                     # cada barra con el color de su D/C, y la escala abajo
-            self.dibujado.colorear_barras({eid: colores.color_dc(r) for eid, r in dc.items() if np.isfinite(r)})
-            self.dibujado.actores.update(dibujar_escala_dc(self.vista, self._titulo_dc()))
+        if curvas:                                 # la escala vertical, debajo del cubo
+            self.dibujado.actores.update(dibujar_escala_dc(self.vista))
         self.elegidos = [e for e in map(self._vigente, self.elegidos) if e is not None]
         self.resaltado = self._vigente(self.resaltado)
         self._dibujar_ejes_locales()
@@ -2313,6 +2442,42 @@ class Ventana(QMainWindow):
             else:
                 self._camara_plano(encuadrar=True)
         self.vista.renderer.ResetCameraClippingRange()
+        self.vista.render()
+
+    def _barras_elegidas(self):
+        """IDs de las barras elegidas (en el orden en que se eligieron)."""
+        return [e[1] for e in self.elegidos if e[0] == "barra"]
+
+    def _dibujar_diagramas(self, tamano):
+        """El diagrama prendido arriba (N, V, M o T, de un caso, una combinación o la envolvente), en la vista
+        que se dibuja. Con barras elegidas, solo el de ellas, con su propia escala (pedido del usuario,
+        2026-12-10); sin ninguna, el de todas. Con Resultados → Diagramas apagado, ninguno."""
+        self._escala_diagrama = 0.0
+        visible = self.resultado_visible
+        self._diagrama_de = None
+        if not self.modo_resultados or not visible or visible in DEFORMADAS or not ui.DIAGRAMAS_VISIBLES:
+            return
+        solo = set(self._barras_elegidas()) or None
+        self._diagrama_de = solo
+        rc, env = self._rc(), self._env()
+        if rc is not None:
+            actores, self._escala_diagrama = dibujar_diagrama(self.vista, self.modelo, rc, visible, tamano,
+                                                              filtro=self.filtro, solo=solo)
+        elif env is not None:
+            actores, self._escala_diagrama = dibujar_envolvente(self.vista, self.modelo, env, visible, tamano,
+                                                                filtro=self.filtro, solo=solo)
+        else:
+            return
+        self.dibujado.actores.update(actores)
+
+    @_por_vista
+    def _redibujar_diagramas(self):
+        """Cambiaron las barras elegidas: vuelve a dibujar solo el diagrama (sin rehacer el modelo) y el corte."""
+        for nombre in [n for n in self.dibujado.actores if n.startswith("diagrama") or n == "valores_resultados"]:
+            self.vista.remove_actor(self.dibujado.actores.pop(nombre), render=False)
+        self._dibujar_diagramas(self._tamano())
+        self._aplicar_visibilidad(dibujar=False)
+        self._dibujar_corte(self._corte, dibujar=False)
         self.vista.render()
 
     @_por_vista
@@ -2597,7 +2762,6 @@ class Ventana(QMainWindow):
     def _editar(self, funcion, aviso):
         """Hace una edición del modelo: se prueba en una copia (si no sirve, se avisa y nada cambia) y se aplica
         en un paso de Deshacer. aviso: texto, o función del resultado que da el texto. Devuelve el resultado."""
-        import copy
         if self.sistema is not None:
             self.mensaje("Un sistema de vigueta no se edita: vuelve al Modelo 3D (lista Sistema)")
             return None
@@ -2776,26 +2940,108 @@ class Ventana(QMainWindow):
         nombre = textos.nombre(self.modelo.secciones[sid], self.modelo) if sid is not None else "sin sección"
         self.modelo_cambiado(f"Elemento {eid}: {nombre}")
 
-    def _editar_viga(self, eid, datos):
-        """Acero nuevo desde la pestaña Diseño: otra sección de viga (o una igual que ya exista) solo para esa
-        barra, un paso de Deshacer. No borra el análisis: b y h no cambian y el acero no entra en la rigidez
-        (la inercia agrietada es 0.35Ig, fija), así que solo se vuelve a diseñar: la única excepción a "un
-        cambio borra el análisis" (se permite con el modelo bloqueado)."""
-        el = self.modelo.elementos.get(eid)
-        sec = self.modelo.secciones.get(el.seccion) if el is not None else None
-        if sec is None or sec.concreto is None or sec.concreto.forma != "viga":
+    def _editar_vigas(self, datos, texto=None):
+        """Acero nuevo desde la pestaña Diseño ({ID de barra: datos de viga}): otra sección de viga (o una igual
+        que ya exista) para cada una, con lo que pide su viga continua (las corridas a todos sus claros y los
+        bastones de un apoyo compartido al vecino: vigas_continuas.con_continuidad), en un paso de Deshacer. No
+        borra el análisis: b y h no cambian y el acero no entra en la rigidez (la inercia agrietada es 0.35Ig,
+        fija), así que solo se vuelve a diseñar: la única excepción a "un cambio borra el análisis" (se permite
+        con el modelo bloqueado)."""
+        if self.sistema is not None:
             return
+        datos = {e: d for e, d in datos.items() if vc._es_viga(self.modelo, e)}
+        if not datos:
+            return
+        prueba = copy.deepcopy(self.modelo)
         try:
-            cc.buscar_seccion_viga(self.modelo, sec.material, **datos)      # valida sin crear nada
+            todos = vc.con_continuidad(prueba, datos)
+            cambiadas = vc.aplicar(prueba, todos)
         except ValueError as e:
             self.mensaje(f"No se pudo: {e}")
             self._mostrar_propiedades(self._en_propiedades)      # vuelven los valores anteriores
             return
+        if not cambiadas:
+            self.mensaje("El acero no cambió")
+            self._mostrar_propiedades(self._en_propiedades)
+            return
         self.antes_de_cambiar()
-        sid, nueva = cc.buscar_o_crear_seccion_viga(self.modelo, sec.material, **datos)
-        self.modelo.asignar_seccion(eid, sid)
-        texto = f"Elemento {eid}: {textos.nombre(self.modelo.secciones[sid], self.modelo)}"
-        self.modelo_cambiado(texto + (" (sección nueva)" if nueva else "") + ": se vuelve a diseñar", invalida=False)
+        vc.aplicar(self.modelo, vc.con_continuidad(self.modelo, datos))
+        if texto is None:
+            eid = next(iter(datos))
+            sec = self.modelo.secciones[self.modelo.elementos[eid].seccion]
+            texto = f"Elemento {eid}: {textos.nombre(sec, self.modelo)}"
+            otras = [e for e in cambiadas if e != eid]
+            if otras:
+                texto += f" (y su viga continua: {', '.join(map(str, otras))})"
+        self.modelo_cambiado(texto + ": se vuelve a diseñar", invalida=False)
+
+    def _unir_continua(self, barras):
+        """Une las vigas elegidas en una viga continua (despiece continuo) y les deja el acero como lo pide la
+        continuidad. Un paso de Deshacer; no borra el análisis (el acero no entra en la rigidez)."""
+        if self.sistema is not None:
+            return
+        prueba = copy.deepcopy(self.modelo)
+        try:
+            vc.unir(prueba, barras)
+        except ValueError as e:
+            self.mensaje(f"No se pudo unir: {e}")
+            return
+        self.antes_de_cambiar()
+        gid, cambiadas = vc.unir(self.modelo, barras)
+        orden = self.modelo.vigas_continuas[gid]
+        texto = f"Viga continua {gid}: elementos {', '.join(map(str, orden))}"
+        if cambiadas:
+            texto += f" (acero unificado en {', '.join(map(str, cambiadas))})"
+        self.modelo_cambiado(texto, invalida=False)
+
+    def _separar_continua(self, eid):
+        """Separa la viga continua de la barra eid: cada claro queda suelto, con su acero."""
+        gid = vc.grupo_de(self.modelo, eid) if self.sistema is None else None
+        if gid is None:
+            return
+        self.antes_de_cambiar()
+        barras = list(self.modelo.vigas_continuas.pop(gid))
+        self.modelo_cambiado(f"Viga continua {gid} separada: {', '.join(map(str, barras))} quedan sueltas",
+                             invalida=False)
+
+    def _buscar_armado(self, barras, barra_maxima):
+        """Busca el acero más económico que resiste (modelo/armado_viga.buscar_armado) en las vigas elegidas y sus
+        vigas continuas, con el anillo de carga, y lo aplica en un paso de Deshacer (sin borrar el análisis)."""
+        from modelo.armado_viga import buscar_armado
+        if not self.resultados or self.sistema is not None:
+            self.mensaje("Analiza (▶) primero: la búsqueda usa las demandas de las 13 combinaciones")
+            return
+        try:
+            disenos = self._disenos_vigas()
+            armados = ocupado.ejecutar(buscar_armado, self.modelo, disenos, list(barras), barra_maxima,
+                                       mensaje="Buscando el acero que resiste…")
+        except (ValueError, KeyError) as e:
+            self.mensaje(f"No se pudo buscar: {e}")
+            return
+        datos = {e: d for a in armados if not a.error for e, d in a.datos.items()}
+        errores = [f"{', '.join(map(str, a.barras))}: {a.error}" for a in armados if a.error]
+        avisos = [x for a in armados for x in a.avisos]
+        if not datos:
+            self.mensaje("No se encontró un armado. " + " · ".join(errores))
+            return
+        prueba = copy.deepcopy(self.modelo)
+        try:
+            vc.aplicar(prueba, datos)
+        except ValueError as e:
+            self.mensaje(f"No se pudo aplicar el armado: {e}")
+            return
+        self.antes_de_cambiar()
+        cambiadas = vc.aplicar(self.modelo, datos)
+        texto = (f"Acero que resiste en {len(datos)} vigas (hasta #{barra_maxima})" if cambiadas
+                 else f"El acero de las {len(datos)} vigas ya era el más económico que resiste")
+        if errores:
+            texto += " · sin armado: " + " · ".join(errores)
+        if avisos:
+            texto += " · sigue sin cumplir: " + "; ".join(avisos)
+        if cambiadas:
+            self.modelo_cambiado(texto, invalida=False)
+        else:
+            self.mensaje(texto)
 
     def _cambiar_fragiles(self, fragiles):
         """Desde la pestaña Diseño: si las vigas sostienen elementos que se dañan (ℓn/480) o no (ℓn/240). Un
@@ -2846,7 +3092,6 @@ class Ventana(QMainWindow):
         """Aplica funcion(modelo 3D), un cambio de una losa, con un paso de Deshacer. Se prueba antes en
         una copia: si no sirve, se avisa y nada cambia. Con un sistema de vigueta a la vista, se vuelve a
         abrir (la vigueta cambió) y, si se veían resultados, se vuelve a analizar."""
-        import copy
         if self.bloqueado:
             self.mensaje(BLOQUEADO)
             self._mostrar_propiedades(self._en_propiedades)
@@ -3047,11 +3292,9 @@ class Ventana(QMainWindow):
             self.pintar()
 
     def _izquierdo_a_vtk(self, vista, x, y):
-        """True si el botón izquierdo debe llegar a VTK (girar o desplazar la cámara): con la Mano, o sobre
-        el cubo de vistas (que se atiende solo)."""
-        if isinstance(self.herramienta, Mano):
-            self.activar_vista(vista)
-            return True
+        """True si el botón izquierdo debe llegar a VTK: solo sobre el cubo de vistas (que se atiende solo).
+        La cámara se mueve con el botón del medio (desplaza) y Shift + medio (gira); la Mano se quitó a pedido
+        del usuario (2026-12-10)."""
         return vista.cubo is not None and vista.cubo.contiene(x, y)
 
     def _presionar(self, x, y):
@@ -3205,13 +3448,12 @@ class Ventana(QMainWindow):
         self._seleccion_cambiada()
 
     def _seleccion_cambiada(self):
-        """Lo elegido cambió: 3D, Explorador, Propiedades, Diagrama y el pulso. Lo de antes queda para
-        Seleccionar → Anterior."""
-        ultima = getattr(self, "_ultima", [])
-        if ultima and ultima != self.elegidos:
-            self._anterior = list(ultima)
-        self._ultima = list(self.elegidos)
+        """Lo elegido cambió: 3D, Explorador, Propiedades, Diagrama y el pulso. Con un diagrama a la vista, si
+        cambiaron las barras elegidas, se dibuja el de ellas (o el de todas, sin ninguna)."""
         self.marcados = []                         # una selección nueva quita lo marcado por una sección
+        if (self.modo_resultados and self.resultado_visible and self.resultado_visible not in DEFORMADAS
+                and ui.DIAGRAMAS_VISIBLES and (set(self._barras_elegidas()) or None) != self._diagrama_de):
+            self._redibujar_diagramas()
         self._dibujar_ejes_locales()
         self.pintar()
         self._marcar_explorador()
@@ -3322,6 +3564,7 @@ class Ventana(QMainWindow):
             return False
         for dialogo in self._dialogos_definir.values():   # Materiales y Secciones son ventanas aparte
             dialogo.close()
+        self._guardar_preferencias()               # cómo quedó la vista
         m = Modelo()
         cc.acero_por_defecto(m)
         m.ejes = ejes_por_defecto()
@@ -3393,8 +3636,9 @@ class Ventana(QMainWindow):
             boton.setIconSize(QSize(ui.TAMANO_ICONO, ui.TAMANO_ICONO))
         inferior = QSize(ui.TAMANO_ICONO_INFERIOR, ui.TAMANO_ICONO_INFERIOR)
         self.barra_inferior.setIconSize(inferior)
-        for boton in (self.boton_etiquetas, self.boton_cargas):
+        for boton in (self.boton_etiquetas, self.boton_cargas, self.boton_rejilla, self.boton_resultados):
             boton.setIconSize(inferior)
+        self._poner_estado_vista()                 # después de Restablecer o Importar, las casillas como ui.*
         for vista in self.vistas:
             vista.cubo.actualizar_colores()
         if ui.DISTRIBUCION_VISTAS != self.distribucion:
@@ -3434,6 +3678,7 @@ class Ventana(QMainWindow):
             evento.ignore()
             return
         self._cerrando = True
+        self._guardar_preferencias()               # cómo quedó la vista (por si quedó algo pendiente)
         for ventana in list(self.diagramas):
             ventana.close()
         self.ventana_matriz.close()

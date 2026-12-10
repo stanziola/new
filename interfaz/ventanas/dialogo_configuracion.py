@@ -99,7 +99,8 @@ class DialogoConfiguracion(QDialog):
         formularios["Ejes"].addRow(nota)
 
         for p in preferencias.PARAMETROS:
-            if p.grupo != "Unidades":
+            if p.grupo in formularios:              # "Estado" (cómo quedó la vista) no sale aquí: lo guardan
+                #                                     los botones de abajo, sus menús y Ver
                 etiqueta = QLabel(p.etiqueta)
                 formularios[p.grupo].addRow(etiqueta, self._registrar(p))
                 self._etiquetas[p] = etiqueta

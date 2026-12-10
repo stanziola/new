@@ -14,13 +14,12 @@ todas las vistas); cada vista tiene lo suyo:
 Los eventos del mouse llegan a la ventana con la vista de donde vienen (ventana._en_evento): así un clic en
 una vista elige con su cámara y su plano, aunque no sea la activa (y la vuelve activa).
 
-El mouse (decisión del usuario, noviembre de 2026, como en Civil 3D y ETABS):
+El mouse (decisión del usuario, noviembre de 2026, como en Civil 3D y ETABS; sin la Mano desde el 2026-12-10):
 - botón izquierdo: lo atiende la ventana (no VTK): un clic es de la herramienta y, con Seleccionar, arrastrar
   dibuja la ventana de selección (de izquierda a derecha, lo que queda entero adentro; de derecha a
-  izquierda, lo que toca). Solo con la herramienta **Mano** (o sobre el cubo) el arrastre llega a VTK y gira
-  (en planta y en elevación, desplaza);
-- botón del medio: desplaza; **Shift + medio** gira (en planta y elevación también desplaza); la rueda acerca;
-  el derecho acerca arrastrando.
+  izquierda, lo que toca). Solo sobre el cubo llega a VTK (lo atiende el cubo);
+- botón del medio (la rueda): desplaza; **Shift + medio** gira (en planta y elevación también desplaza); la
+  rueda acerca; el derecho acerca arrastrando.
 """
 from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
@@ -116,7 +115,7 @@ class VistaModelo(QFrame):
         capa.setContentsMargins(0, 0, 0, 0)
         capa.setSpacing(0)
         self._capa = capa
-        # El título ("3D", "Planta · Nivel 1"): solo con varias vistas (Ver → Ventanas)
+        # El título ("3D", "Planta · Nivel 1"): solo con varias vistas (mosaico)
         self.titulo = QLabel("3D")
         self.titulo.setObjectName("titulo_vista")
         self.titulo.hide()
@@ -176,9 +175,9 @@ class VistaModelo(QFrame):
         iren.add_observer("LeaveEvent", lambda *_: v._en_evento(self, v._al_salir))
 
     def poner_estilo(self, tres_d):
-        """Qué hace cada botón en VTK. El izquierdo solo le llega con la Mano (o sobre el cubo): en 3D gira (con
-        Shift desplaza), en planta y elevación desplaza. El del medio desplaza y, con Shift, gira en 3D. El
-        derecho acerca. En planta y elevación nada gira; la cámara es paralela."""
+        """Qué hace cada botón en VTK. El izquierdo solo le llega sobre el cubo (que lo atiende solo). El del medio
+        desplaza y, con Shift, gira en 3D. El derecho acerca. En planta y elevación nada gira; la cámara es
+        paralela."""
         p = self.plotter
         if tres_d:
             p.disable_parallel_projection()
@@ -241,8 +240,8 @@ class VistaModelo(QFrame):
         return round(p.x() * escala), round((self.plotter.height() - p.y() - 1) * escala)
 
     def _boton_izquierdo(self, evento):
-        """El botón izquierdo: lo atiende la ventana (clic y ventana de selección) y VTK no lo ve; salvo con
-        la Mano o sobre el cubo, que giran la cámara. True si se usó."""
+        """El botón izquierdo: lo atiende la ventana (clic y ventana de selección) y VTK no lo ve; salvo sobre
+        el cubo, que gira la cámara. True si se usó."""
         v, tipo = self.ventana, evento.type()
         if tipo in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick) and evento.button() == Qt.LeftButton:
             x, y = self._pixeles(evento)

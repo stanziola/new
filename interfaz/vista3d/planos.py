@@ -28,13 +28,18 @@ COORDENADAS = {0: ("y", "z"), 1: ("x", "z"), 2: ("x", "y")}   # las dos que se e
 @dataclass(frozen=True)
 class Plano:
     tipo: str = "3d"                   # "3d", "planta" o "elevacion"
-    nombre: str = ""                   # "Nivel 1", "Eje B"
+    nombre: str = ""                   # el del nivel ("Nivel 1") o el del eje ("B")
     eje: int = 2                       # la coordenada fija: 2 (z) en planta; 0 (x) o 1 (y) en elevación
     valor: float = 0.0                 # su valor (m)
 
     @property
     def es_3d(self):
         return self.tipo == "3d"
+
+    @property
+    def titulo(self):
+        """Para leer en una frase: "Nivel 1" o "Eje B"."""
+        return f"Eje {self.nombre}" if self.tipo == "elevacion" else self.nombre
 
     def contiene(self, punto, tolerancia=TOL_PLANO):
         """True si el punto está en el plano (en 3D, siempre)."""
@@ -72,14 +77,24 @@ def elevaciones(modelo):
     ejes = getattr(modelo, "ejes", None)
     if ejes is None:
         return []
-    return ([Plano("elevacion", f"Eje {e.nombre}", 0, float(e.coordenada))
+    return ([Plano("elevacion", e.nombre, 0, float(e.coordenada))
              for e in sorted(ejes.x, key=lambda e: e.coordenada)]
-            + [Plano("elevacion", f"Eje {e.nombre}", 1, float(e.coordenada))
+            + [Plano("elevacion", e.nombre, 1, float(e.coordenada))
                for e in sorted(ejes.y, key=lambda e: e.coordenada)])
 
 
 def planos_de(modelo, tipo):
     return plantas(modelo) if tipo == "planta" else elevaciones(modelo) if tipo == "elevacion" else [TRES_D]
+
+
+def vecino(planos, plano, paso):
+    """El plano de al lado en la lista (▲ ▼): el nivel de arriba o de abajo; en elevación, el eje siguiente o el
+    anterior en el orden de la lista (los de X y después los de Y: así ▲ ▼ pasan de una dirección a la otra).
+    None si no hay."""
+    if plano not in planos:
+        return None
+    i = planos.index(plano) + paso
+    return planos[i] if 0 <= i < len(planos) else None
 
 
 @dataclass

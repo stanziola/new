@@ -13,13 +13,15 @@ propias: lo que cambia lo que se ve es siempre la barra de arriba.
   juntos (Total) o solo el elegido arriba.
 - El título es corto ("Elemento 2 — Momento en el plano Y–Z"); el detalle (nodos, en qué plano o ejes va el
   resultado y de qué caso o combinación es) sale al pasar el mouse sobre él.
-- A la derecha, solo el valor de lo que se está viendo en el corte. El máximo y el mínimo no se
-  listan: se ven en la curva, y el corte se lleva hasta ahí.
+- A la derecha, solo el valor de lo que se está viendo en el corte, con nombres cortos (pedido del usuario,
+  2026-12-10): M (o M máx y M mín con la envolvente; la combinación de cada uno, en el tooltip), +φMn, −φMn (o
+  φVn) y D/C, nada más. El máximo y el mínimo de la barra no se listan: se ven en la curva.
 - Con el momento o la cortante del plano de flexión fuerte de una viga diseñada (modelo/diseno_viga.py: el
   x–z local, analisis.eje_fuerte), o con el momento de un plano que contiene a una columna con diagrama de
-  interacción, DOS gráficas lado a lado: a la izquierda la de resistencia (el diagrama con
-  φMn+ y −φMn−, o ±φVn, y las caras de las columnas) y a la derecha la de demanda/capacidad a lo largo de
-  la barra (Mu/φMn, Vu/φVn o el D/C P–M radial de la columna), pintada por bandas como el 3D, con el 1.0.
+  interacción, DOS gráficas lado a lado: a la izquierda «Resistencia» (el diagrama con +φMn y −φMn, en escalón
+  con los bastones, o ±φVn, en líneas a trazos y sin rótulos, y las caras de las columnas) y a la derecha «D/C» a
+  lo largo de la barra (Mu/φMn, Vu/φVn o el D/C P–M radial de la columna), pintada con el degradado del 3D
+  (colores.degradado_dc), con el 1.0.
   En una viga, el D/C solo entre las caras (lo que se diseña); con la envolvente de diseño, el mayor de
   las 13 combinaciones. En el corte se lee también la capacidad y el D/C.
 - Un deslizador (o el campo x) mueve el corte a lo largo de la barra. En una carga puntual justo en
@@ -43,6 +45,7 @@ from interfaz.textos import EJES_FUERZA, NOMBRE_FUERZA, SIMBOLO_FUERZA
 from interfaz.vista3d.resultados import DEFORMADAS
 from modelo.analisis import (contiene, desplazamientos_globales, eje_fuerte, envolvente_en_x, fuerzas_en,
                              fuerzas_en_x, geometria)
+from modelo import concreto as cc
 from modelo.diseno_viga import curva_dc, dc_a_lo_largo
 from modelo.interaccion import dc_columna_en
 
@@ -56,6 +59,11 @@ SIMBOLO = dict(GLOBALES)
 
 def magnitud_de(componente):
     return "fuerza" if componente == "N" or componente.startswith("V") else "momento"
+
+
+def letra(resultado):
+    """El nombre corto de lo que se ve: "M" o "V" (sin el plano: va en el título), "N" o "T"."""
+    return resultado[0] if resultado[:2] in ("M_", "V_") else SIMBOLO_FUERZA[resultado]
 
 
 def _texto_dc(valor):
@@ -74,21 +82,22 @@ def _sin_ruido(valores):
 
 
 def pintar_dc(ax, x, dc):
-    """La curva D/C a lo largo de x, rellena por tramos con el color de su banda (colores.color_dc), y la
-    recta del 1.0. Los NaN (fuera de las caras de una viga) quedan sin pintar."""
-    poligonos, pintura = [], []
+    """La curva D/C a lo largo de x, rellena por tramos con el color del degradado (colores.degradado_dc, el
+    mismo de las barras en 3D), y la recta del 1.0. Los NaN (fuera de las caras de una viga) quedan sin
+    pintar."""
+    poligonos, medios = [], []
     for k in range(len(x) - 1):
         if x[k + 1] <= x[k] or not (np.isfinite(dc[k]) and np.isfinite(dc[k + 1])):
             continue
         poligonos.append([(x[k], 0), (x[k], dc[k]), (x[k + 1], dc[k + 1]), (x[k + 1], 0)])
-        pintura.append(colores.color_dc(max(dc[k], dc[k + 1])))
+        medios.append((dc[k] + dc[k + 1]) / 2)
+    pintura = [tuple(c / 255) for c in colores.degradado_dc(medios)] if medios else []
     # El borde del mismo color tapa las rayas blancas que deja el suavizado entre dos tramos vecinos
     ax.add_collection(PolyCollection(poligonos, facecolors=pintura, edgecolors=pintura, linewidths=0.5, alpha=0.85))
     ax.plot(x, dc, color=colores.DIAGRAMA_BORDE, linewidth=1)
     ax.axhline(1.0, color=colores.DC_5, linewidth=1, linestyle="--")
     finitos = dc[np.isfinite(dc)]
     ax.set_ylim(0, max(1.15, 1.1 * float(finitos.max())) if len(finitos) else 1.15)
-    ax.set_ylabel("D/C", fontsize=8)
 
 
 def _color_global(clave):
@@ -130,7 +139,7 @@ class PanelDiagrama(QDockWidget):
         self.x = CampoNumero("longitud", 0.0, 1e6)
         self.x.setToolTip("Distancia del corte desde el nodo i (eje x local)")
         self.x.terminado.connect(self._x_escrito)
-        self.etiqueta_corte = QLabel("Corte en x =")
+        self.etiqueta_corte = QLabel("x =")
         abajo.addWidget(self.etiqueta_corte)
         abajo.addWidget(self.deslizador, 1)
         abajo.addWidget(self.x)
@@ -207,6 +216,7 @@ class PanelDiagrama(QDockWidget):
         for w in (self.deslizador, self.x, self.etiqueta_corte):
             w.setEnabled(False)
         self.lectura.setText("")
+        self.lectura.setToolTip("")
         self.corte.emit(None)
 
     def _x_actual(self):
@@ -252,7 +262,7 @@ class PanelDiagrama(QDockWidget):
                 ax.fill_between(x, y, 0, where=y < 0, color=colores.DIAGRAMA_NEGATIVO, alpha=0.55, interpolate=True)
             if resultado.startswith("M"):           # momentos: del lado de la tracción (positivo abajo)
                 ax.invert_yaxis()
-            ax.set_ylabel(f"{SIMBOLO_FUERZA[resultado]} ({unidades.simbolo(magnitud)})", fontsize=8)
+            ax.set_ylabel(f"{letra(resultado)} ({unidades.simbolo(magnitud)})", fontsize=8)
             self.titulo.setText(f"<b>Elemento {eid}</b> — {self._env.nombre}: {NOMBRE[resultado]}")
         else:
             magnitud = magnitud_de(resultado)
@@ -263,14 +273,13 @@ class PanelDiagrama(QDockWidget):
             ax.fill_between(x, y, 0, where=y < 0, color=colores.DIAGRAMA_NEGATIVO, alpha=0.8, interpolate=True)
             if resultado.startswith("M"):           # momentos: del lado de la tracción (positivo abajo)
                 ax.invert_yaxis()
-            ax.set_ylabel(f"{SIMBOLO_FUERZA[resultado]} ({unidades.simbolo(magnitud)})", fontsize=8)
+            ax.set_ylabel(f"{letra(resultado)} ({unidades.simbolo(magnitud)})", fontsize=8)
         ax.axhline(0, color=colores.INTERFAZ_DESHABILITADO, linewidth=0.8)
         ejes = [ax] if ax_dc is None else [ax, ax_dc]
         if ax_dc is not None:
             self._dibujar_revision(ax, ax_dc, rev, fl)
-        for eje in ejes:
+        for eje in ejes:                       # sin rótulo en x (decía el ID del nodo i: se leía como metros)
             eje.set_xlim(0, self._largo / fl)
-            eje.set_xlabel(f"x: distancia desde el nodo {el.ni} ({unidades.simbolo('longitud')})", fontsize=8)
             eje.tick_params(labelsize=7)
         self._lineas = [eje.axvline(self._x_actual() / fl, color=colores.SELECCIONADO, linewidth=1) for eje in ejes]
         self.lienzo.draw_idle()
@@ -300,22 +309,28 @@ class PanelDiagrama(QDockWidget):
         return None
 
     def _dibujar_revision(self, ax, ax_dc, rev, fl):
-        """A la izquierda, sobre el diagrama, la resistencia (φMn+ y −φMn−, o ±φVn, y las caras de las
-        columnas); a la derecha, el D/C a lo largo de la barra."""
+        """A la izquierda, sobre el diagrama, la resistencia (+φMn y −φMn, o ±φVn, a trazos y sin rótulos, y las
+        caras de las columnas), con el título «Resistencia»; a la derecha, el D/C a lo largo de la barra, con el
+        título «D/C» (pedido del usuario, 2026-12-10)."""
         resultado = self._resultado
         if rev[0] == "viga":
             d = rev[1]
             local, s = self._local
             f = unidades.factor(magnitud_de(resultado))
             if local == "My":                 # en el plano se ve s × My: φMn+ va del lado de s
-                capacidades = ((s * d.flexion_pos.phi_mn, "φMn+"), (-s * d.flexion_neg.phi_mn, "−φMn−"))
-                titulo = "D/C = Mu/φMn (entre las caras)"
+                medio = (d.xi + d.xj) / 2
+                pos, neg = (float(v[0]) for v in d.phi_mn_en([medio]))
+                capacidades = (s * pos, -s * neg)
             else:
-                capacidades = ((d.phi_vn, "φVn"), (-d.phi_vn, "−φVn"))
-                titulo = "D/C = Vu/φVn (entre las caras)"
+                capacidades = (d.phi_vn, -d.phi_vn)
             escalon = local != "My" and len(d.zonas) > 1      # estribos en zonas: ±φVn de cada zona
-            for valor, nombre in capacidades:
-                if escalon:
+            bastones = local == "My" and cc.tiene_bastones(d.concreto)     # φMn en escalón: cada tramo con sus barras
+            for k, valor in enumerate(capacidades):
+                if bastones:
+                    xs, ys = self._escalon_flexion(d, k == 0)
+                    ax.plot(xs / fl, s * ys * (1 if k == 0 else -1) / f, color=colores.DC_5, linewidth=1,
+                            linestyle="--")
+                elif escalon:
                     signo = 1 if valor > 0 else -1
                     for zona in d.zonas:
                         for x0, x1 in zona.tramos:        # dentro de la columna, el de la cara
@@ -328,22 +343,30 @@ class PanelDiagrama(QDockWidget):
                                   color=colores.DC_5, linewidth=1, linestyle="--")
                 else:
                     ax.axhline(valor / f, color=colores.DC_5, linewidth=1, linestyle="--")
-                ax.annotate(nombre, (0.99, valor / f), xycoords=("axes fraction", "data"), ha="right",
-                            va="top" if (valor > 0) != ax.yaxis_inverted() else "bottom", fontsize=7,
-                            color=colores.DC_5)
             for eje in (ax, ax_dc):
                 for cara in (d.xi, d.xj):
                     eje.axvline(cara / fl, color=colores.INTERFAZ_DESHABILITADO, linewidth=0.8, linestyle=":")
             ax_dc.axvspan(0, d.xi / fl, color=colores.INTERFAZ_BORDE, alpha=0.7, linewidth=0)
             ax_dc.axvspan(d.xj / fl, d.largo / fl, color=colores.INTERFAZ_BORDE, alpha=0.7, linewidth=0)
-            ax.set_title("Resistencia: demanda y capacidad φ", fontsize=8)
+            ax.set_title("Resistencia", fontsize=8)
             x, dc = dc_a_lo_largo(d, local, list(rev[2]().values()) if self._env is not None else [self._rc])
         else:
-            ax.set_title("Demanda", fontsize=8)
-            titulo = "D/C P–M (radial)"
-            x, dc = self._dc_columna(rev[1])
+            x, dc = self._dc_columna(rev[1])               # la columna: sin capacidad dibujada a la izquierda
         pintar_dc(ax_dc, np.asarray(x) / fl, dc)
-        ax_dc.set_title(titulo, fontsize=8)
+        ax_dc.set_title("D/C", fontsize=8)
+
+    @staticmethod
+    def _escalon_flexion(d, positivo):
+        """(x, φMn) de la viga en escalón (m desde el nodo i): φMn+ (positivo) o φMn− de cada tramo entre los
+        cortes de sus bastones, con las barras que tiene (en el corte mismo, ya no cuentan)."""
+        bordes = sorted({0.0, d.largo, *[x for x in cc.bordes_acero(d.concreto, d.xi, d.xj)]})
+        xs, ys = [], []
+        for a, b in zip(bordes, bordes[1:]):
+            pos, neg = d.phi_mn_en([(a + b) / 2])
+            valor = float((pos if positivo else neg)[0])
+            xs += [a, b]
+            ys += [valor, valor]
+        return np.array(xs), np.array(ys)
 
     def _dc_columna(self, combinados, x=None):
         """(x, D/C P–M) de la columna: de lo que se ve o, con la envolvente, el mayor de las 13
@@ -361,23 +384,22 @@ class PanelDiagrama(QDockWidget):
         return np.asarray(x, dtype=float), dc
 
     def _lectura_revision(self, x, valores):
-        """Las filas de la capacidad y el D/C en el corte x. valores: los de la fuerza que se ve (uno, o el
-        máximo y el mínimo de la envolvente)."""
-        rev, resultado = self._rev, self._resultado
+        """Las filas de la capacidad y el D/C en el corte x: +φMn y −φMn (con las barras que hay en x; −φMn con
+        su signo) o φVn, y el D/C ("—" dentro de la columna, donde no se diseña). valores: los de la fuerza que
+        se ve (uno, o el máximo y el mínimo de la envolvente)."""
+        rev = self._rev
         if rev[0] == "columna":
-            return [("D/C P–M", _texto_dc(float(self._dc_columna(rev[1], [x])[1][0])))]
+            return [("D/C", _texto_dc(float(self._dc_columna(rev[1], [x])[1][0])))]
         d = rev[1]
         local, s = self._local
         valores = [s * v for v in valores]                   # de lo que se ve en el plano a los ejes locales
         if local == "My":
-            capacidad = (f"{formato.cantidad(d.flexion_pos.phi_mn, 'momento')} / "
-                         f"{formato.cantidad(d.flexion_neg.phi_mn, 'momento')}") if len(valores) > 1 else \
-                formato.cantidad(d.flexion_pos.phi_mn if valores[0] >= 0 else d.flexion_neg.phi_mn, "momento")
-            filas = [("φMn+ / φMn−" if len(valores) > 1 else ("φMn+" if valores[0] >= 0 else "φMn−"), capacidad)]
+            pos, neg = (float(v[0]) for v in d.phi_mn_en([x]))      # con las barras que hay en x
+            filas = [("+φMn", formato.cantidad(pos, "momento")), ("−φMn", formato.cantidad(-neg, "momento"))]
         else:
             filas = [("φVn", formato.cantidad(float(d.phi_vn_en(x)), "fuerza"))]
         if not d.xi - 1e-9 <= x <= d.xj + 1e-9:
-            return filas + [("D/C", "—"), ("", "dentro de la columna: no se diseña")]
+            return filas + [("D/C", "—")]
         return filas + [("D/C", _texto_dc(float(max(curva_dc(d, local, valores, x)))))]
 
     def _leer(self, x):
@@ -385,6 +407,7 @@ class PanelDiagrama(QDockWidget):
         if self._eid is None:
             return
         self.x.poner(x)
+        ayuda = ""
         if self._resultado in DEFORMADAS:
             d = desplazamientos_globales(self._modelo, self._rc, self._eid, x=[x])
             valores = {clave: float(d[clave][0]) for clave, _ in GLOBALES}
@@ -396,25 +419,23 @@ class PanelDiagrama(QDockWidget):
                 filas = [(SIMBOLO[self._resultado], formato.cantidad(valores[self._resultado], "desplazamiento"))]
         elif self._env is not None:
             vmax, vmin, cmax, cmin = envolvente_en_x(self._env, self._eid, self._resultado, x)
-            magnitud, simbolo = magnitud_de(self._resultado), SIMBOLO_FUERZA[self._resultado]
-            filas = [(f"{simbolo} máx", formato.cantidad(vmax, magnitud)), ("", cmax),
-                     (f"{simbolo} mín", formato.cantidad(vmin, magnitud)), ("", cmin)]
+            magnitud, nombre = magnitud_de(self._resultado), letra(self._resultado)
+            filas = [(f"{nombre} máx", formato.cantidad(vmax, magnitud)),
+                     (f"{nombre} mín", formato.cantidad(vmin, magnitud))]
+            ayuda = f"{nombre} máx: {cmax}\n{nombre} mín: {cmin}"     # la combinación de cada uno
             if self._rev is not None:
                 filas += self._lectura_revision(x, [vmax, vmin])
         else:
             valor = fuerzas_en_x(self._modelo, self._rc, self._eid, x)[self._resultado]
-            filas = [(SIMBOLO_FUERZA[self._resultado], formato.cantidad(valor, magnitud_de(self._resultado)))]
+            filas = [(letra(self._resultado), formato.cantidad(valor, magnitud_de(self._resultado)))]
             if self._rev is not None:
                 filas += self._lectura_revision(x, [valor])
 
-        gris = colores.INTERFAZ_DESHABILITADO
-
         def fila(nombre, valor):
-            if not nombre:                                   # la combinación que da el valor de arriba
-                return f"<tr><td colspan=2 style='color:{gris}'>{valor}</td></tr>"
             return f"<tr><td><b>{nombre}</b>&nbsp;&nbsp;</td><td align='right'><b>{valor}</b></td></tr>"
 
         self.lectura.setText("<table>" + "".join(fila(n, v) for n, v in filas) + "</table>")
+        self.lectura.setToolTip(ayuda)
         if self._lineas:
             corte = x / unidades.factor("longitud")
             for linea in self._lineas:

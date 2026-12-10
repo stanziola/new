@@ -84,49 +84,6 @@ def _arco(camino, cx, cy, r, inicio, barrido):
     camino.arcTo(QRectF(cx - r, cy - r, 2 * r, 2 * r), inicio, barrido)
 
 
-def _mano(p, color):
-    """Mano: la mano abierta (girar y desplazar la vista con el botón izquierdo). Cuatro dedos separados,
-    de punta redonda (el del medio, el más alto), el pulgar abierto hacia abajo a la izquierda y la palma
-    redonda abajo. Cada dedo es un trazo que empieza en la línea que lo separa del de la derecha, así las
-    líneas entre dedos se dibujan una sola vez (decisión del usuario, 2026-12-06: la silueta de antes,
-    con los dedos unidos, parecía una manopla)."""
-    r = 1.45                                         # medio ancho de los dedos
-    x = (7.9, 10.8, 13.7, 16.6, 19.5)                # bordes: índice, medio, anular y meñique
-    puntas = (5.4, 3.4, 4.4, 6.9)                    # y de la punta de cada dedo
-    nudillo = (11.2, 10.6, 11.4)                     # hasta dónde baja la línea entre dos dedos
-    pulgar = (4.75, 14.45)                           # centro de la punta del pulgar
-    u = (-math.sqrt(0.5), -math.sqrt(0.5))           # hacia donde apunta el pulgar
-    n = (math.sqrt(0.5), -math.sqrt(0.5))            # su lado de adentro
-    adentro = (pulgar[0] + r * n[0], pulgar[1] + r * n[1])
-    afuera = (pulgar[0] - r * n[0], pulgar[1] - r * n[1])
-    union = (x[0], adentro[1] + u[1] * (x[0] - adentro[0]) / u[0])     # el pulgar llega al lado del índice
-    camino = QPainterPath()
-    camino.moveTo(x[1], nudillo[0])                                   # índice, hasta el pulgar
-    camino.lineTo(x[1], puntas[0] + r)
-    _arco(camino, (x[0] + x[1]) / 2, puntas[0] + r, r, 0, 180)
-    camino.lineTo(*union)
-    camino.moveTo(x[2], nudillo[1])                                   # medio, hasta la punta del índice
-    camino.lineTo(x[2], puntas[1] + r)
-    _arco(camino, (x[1] + x[2]) / 2, puntas[1] + r, r, 0, 180)
-    camino.lineTo(x[1], puntas[0] + r)
-    camino.moveTo(x[3], nudillo[2])                                   # anular, hasta el medio
-    camino.lineTo(x[3], puntas[2] + r)
-    _arco(camino, (x[2] + x[3]) / 2, puntas[2] + r, r, 0, 180)
-    camino.moveTo(x[3], puntas[3] + r)                                # meñique, la palma y el pulgar
-    _arco(camino, (x[3] + x[4]) / 2, puntas[3] + r, r, 180, -180)
-    abajo, radio = 20.9, 6.0
-    camino.lineTo(x[4], abajo - radio)
-    _arco(camino, x[4] - radio, abajo - radio, radio, 0, -90)
-    camino.lineTo(12.1, abajo)
-    base = (afuera[0] - u[0] * 3.6, afuera[1] - u[1] * 3.6)            # el pulgar sale de la palma
-    camino.cubicTo(QPointF(9.9, abajo), QPointF(base[0] - 1.3 * u[0], base[1] - 1.3 * u[1]), QPointF(*base))
-    camino.lineTo(*afuera)
-    inicio = math.degrees(math.atan2(pulgar[1] - afuera[1], afuera[0] - pulgar[0]))
-    _arco(camino, pulgar[0], pulgar[1], r, inicio, -180)
-    camino.lineTo(*union)
-    p.drawPath(camino)
-
-
 def _nodo(p, color):
     _punto(p, color, (9.5, 14.5), 3.2)                      # el nodo
     p.drawLine(QPointF(17.5, 3.5), QPointF(17.5, 11.5))     # el "+" de agregar
@@ -689,10 +646,9 @@ def _elevacion(p, color):
 
 
 def _subir(p, color):
-    """Pasar al nivel (o al eje) siguiente: la flecha hacia arriba hasta una línea."""
-    p.drawLine(QPointF(5, 5), QPointF(19, 5))
-    p.drawLine(QPointF(12, 20), QPointF(12, 8.5))
-    _punta(p, 12, 8.5, 0, -1, 4.0)
+    """Pasar al nivel (o al eje) siguiente: solo la flecha hacia arriba (sin la raya, pedido del usuario)."""
+    p.drawLine(QPointF(12, 20), QPointF(12, 4.5))
+    _punta(p, 12, 4.5, 0, -1, 5.0)
 
 
 def _bajar(p, color):
@@ -702,9 +658,33 @@ def _bajar(p, color):
     _subir(p, color)
 
 
+def _eje(p, color):
+    """Un eje de los planos (como ETABS): la burbuja, un círculo con la letra A."""
+    p.drawEllipse(QPointF(12, 12), 9, 9)
+    p.drawPolyline(_poligono([(8.4, 16.8), (12, 6.6), (15.6, 16.8)]))
+    p.drawLine(QPointF(9.7, 13.3), QPointF(14.3, 13.3))
+
+
+def _nivel(p, color):
+    """Un nivel (piso): la línea del piso con el triángulo de cota de los planos y la línea del nombre."""
+    p.drawLine(QPointF(2.5, 17), QPointF(21.5, 17))
+    p.drawPolygon(_poligono([(4.5, 10.5), (11.5, 10.5), (8, 17)]))
+    p.drawLine(QPointF(13.5, 10.5), QPointF(21.5, 10.5))
+
+
+def _diagrama(p, color):
+    """Resultados en la vista: una viga con su diagrama de momento relleno (rayado)."""
+    p.drawLine(QPointF(3, 7), QPointF(21, 7))
+    camino = QPainterPath(QPointF(3, 7))
+    camino.quadTo(QPointF(12, 27), QPointF(21, 7))
+    p.drawPath(camino)
+    for x in (7.5, 12, 16.5):                      # el relleno: unas rayas hasta la curva
+        y = 7 + 20 * (1 - ((x - 12) / 9) ** 2) / 2
+        p.drawLine(QPointF(x, 7), QPointF(x, y))
+
+
 _DIBUJOS = {
     "seleccionar": _seleccionar,
-    "mano": _mano,
     "columna": _columna,
     "nodo": _nodo,
     "elemento": _elemento,
@@ -775,6 +755,9 @@ _DIBUJOS = {
     "elevacion": _elevacion,
     "subir": _subir,
     "bajar": _bajar,
+    "eje": _eje,
+    "nivel": _nivel,
+    "diagrama": _diagrama,
 }
 
 

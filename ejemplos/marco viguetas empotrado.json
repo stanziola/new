@@ -1,6 +1,6 @@
 {
   "programa": "Análisis estructural 3D",
-  "version_formato": 13,
+  "version_formato": 14,
   "unidades": {
     "fuerza": "kN",
     "longitud": "m"
@@ -259,6 +259,15 @@
       "gamma": 0.0,
       "fy": 413685.4375901016,
       "norma": "A615"
+    },
+    "3": {
+      "nombre": "Acero Grado 40",
+      "e": 199947961.50188246,
+      "g": 76903062.11610864,
+      "fc": null,
+      "gamma": 0.0,
+      "fy": 275790.29172673443,
+      "norma": "A615"
     }
   },
   "secciones": {
@@ -291,154 +300,19 @@
         "acero_estribo": 2,
         "fyt": 413685.4375901016,
         "ramas": 2,
-        "n_corridas": null,
         "s_centro": 0.0,
-        "zona_extremo": 0.0
+        "zona_extremo": 0.0,
+        "bastones_i": 0,
+        "bastones_j": 0,
+        "largo_i": 0.0,
+        "largo_j": 0.0,
+        "bastones_inf": 0,
+        "largo_inf": 0.0
       },
       "material": 1
     },
     "2": {
-      "nombre": "Viga 35x40 2#6 sup 3#5 E#3@8/17",
-      "a": 0.13999999999999999,
-      "iy": 0.0018666666666666669,
-      "iz": 0.0014291666666666663,
-      "j": 0.002719290960947672,
-      "concreto": {
-        "forma": "viga",
-        "fc": 27579.029172673443,
-        "d": 0.05714999999999999,
-        "barra": 6,
-        "b": 0.35,
-        "h": 0.4,
-        "nx": 2,
-        "ny": 1,
-        "D": 0.0,
-        "nbarras": 0,
-        "fy": 413685.4375901016,
-        "bf": 0.0,
-        "hf": 0.0,
-        "barra_sup": 5,
-        "n_sup": 3,
-        "recubrimiento": 0.038099999999999995,
-        "estribo": 3,
-        "s_estribo": 0.08,
-        "acero": 2,
-        "acero_estribo": 2,
-        "fyt": 413685.4375901016,
-        "ramas": 2,
-        "n_corridas": null,
-        "s_centro": 0.17,
-        "zona_extremo": 0.0
-      },
-      "material": 1
-    },
-    "3": {
-      "nombre": "Viga 35x35 3#4 sup 3#5 (2 corridas) E#3@7/14",
-      "a": 0.12249999999999998,
-      "iy": 0.0012505208333333329,
-      "iz": 0.0012505208333333329,
-      "j": 0.0021133802083333326,
-      "concreto": {
-        "forma": "viga",
-        "fc": 27579.029172673443,
-        "d": 0.053974999999999995,
-        "barra": 4,
-        "b": 0.35,
-        "h": 0.35,
-        "nx": 3,
-        "ny": 1,
-        "D": 0.0,
-        "nbarras": 0,
-        "fy": 413685.4375901016,
-        "bf": 0.0,
-        "hf": 0.0,
-        "barra_sup": 5,
-        "n_sup": 3,
-        "recubrimiento": 0.038099999999999995,
-        "estribo": 3,
-        "s_estribo": 0.07,
-        "acero": 2,
-        "acero_estribo": 2,
-        "fyt": 413685.4375901016,
-        "ramas": 2,
-        "n_corridas": 2,
-        "s_centro": 0.14,
-        "zona_extremo": 0.0
-      },
-      "material": 1
-    },
-    "4": {
-      "nombre": "Viga 30x75 5#6 sup 10#6 (3 corridas) E#3@11/27 3 ramas",
-      "a": 0.22499999999999998,
-      "iy": 0.010546874999999999,
-      "iz": 0.0016874999999999998,
-      "j": 0.005052628799999999,
-      "concreto": {
-        "forma": "viga",
-        "fc": 27579.029172673443,
-        "d": 0.05714999999999999,
-        "barra": 6,
-        "b": 0.3,
-        "h": 0.75,
-        "nx": 5,
-        "ny": 1,
-        "D": 0.0,
-        "nbarras": 0,
-        "fy": 413685.4375901016,
-        "bf": 0.0,
-        "hf": 0.0,
-        "barra_sup": 6,
-        "n_sup": 10,
-        "recubrimiento": 0.038099999999999995,
-        "estribo": 3,
-        "s_estribo": 0.11,
-        "acero": 2,
-        "acero_estribo": 2,
-        "fyt": 413685.4375901016,
-        "ramas": 3,
-        "n_corridas": 3,
-        "s_centro": 0.27,
-        "zona_extremo": 0.0
-      },
-      "material": 1
-    },
-    "5": {
-      "nombre": "Viga 30x65 10#5 sup 10#6 (3 corridas) E#3@9 3 ramas",
-      "a": 0.195,
-      "iy": 0.006865625,
-      "iz": 0.0014625,
-      "j": 0.00415543212772662,
-      "concreto": {
-        "forma": "viga",
-        "fc": 27579.029172673443,
-        "d": 0.055562499999999994,
-        "barra": 5,
-        "b": 0.3,
-        "h": 0.65,
-        "nx": 10,
-        "ny": 1,
-        "D": 0.0,
-        "nbarras": 0,
-        "fy": 413685.4375901016,
-        "bf": 0.0,
-        "hf": 0.0,
-        "barra_sup": 6,
-        "n_sup": 10,
-        "recubrimiento": 0.038099999999999995,
-        "estribo": 3,
-        "s_estribo": 0.09,
-        "acero": 2,
-        "acero_estribo": 2,
-        "fyt": 413685.4375901016,
-        "ramas": 3,
-        "n_corridas": 3,
-        "s_centro": 0.0,
-        "zona_extremo": 0.0
-      },
-      "material": 1
-    },
-    "6": {
-      "nombre": "Viga 60x75 6#6 sup 7#8 (3 corridas) E#3@11/34 4 ramas",
+      "nombre": "Viga 60x75 5#7 sup 3#8+3 apoyos (140) E#4@13/30",
       "a": 0.44999999999999996,
       "iy": 0.021093749999999998,
       "iz": 0.013499999999999998,
@@ -446,45 +320,10 @@
       "concreto": {
         "forma": "viga",
         "fc": 27579.029172673443,
-        "d": 0.05714999999999999,
-        "barra": 6,
-        "b": 0.6,
-        "h": 0.75,
-        "nx": 6,
-        "ny": 1,
-        "D": 0.0,
-        "nbarras": 0,
-        "fy": 413685.4375901016,
-        "bf": 0.0,
-        "hf": 0.0,
-        "barra_sup": 8,
-        "n_sup": 7,
-        "recubrimiento": 0.038099999999999995,
-        "estribo": 3,
-        "s_estribo": 0.11,
-        "acero": 2,
-        "acero_estribo": 2,
-        "fyt": 413685.4375901016,
-        "ramas": 4,
-        "n_corridas": 3,
-        "s_centro": 0.34,
-        "zona_extremo": 0.0
-      },
-      "material": 1
-    },
-    "7": {
-      "nombre": "Viga 60x60 5#7 sup 7#8 (3 corridas) E#3@13 4 ramas",
-      "a": 0.36,
-      "iy": 0.010799999999999997,
-      "iz": 0.010799999999999997,
-      "j": 0.018251999999999997,
-      "concreto": {
-        "forma": "viga",
-        "fc": 27579.029172673443,
-        "d": 0.05873749999999999,
+        "d": 0.061912499999999995,
         "barra": 7,
         "b": 0.6,
-        "h": 0.6,
+        "h": 0.75,
         "nx": 5,
         "ny": 1,
         "D": 0.0,
@@ -493,68 +332,38 @@
         "bf": 0.0,
         "hf": 0.0,
         "barra_sup": 8,
-        "n_sup": 7,
+        "n_sup": 3,
         "recubrimiento": 0.038099999999999995,
-        "estribo": 3,
+        "estribo": 4,
         "s_estribo": 0.13,
         "acero": 2,
         "acero_estribo": 2,
         "fyt": 413685.4375901016,
-        "ramas": 4,
-        "n_corridas": 3,
-        "s_centro": 0.0,
-        "zona_extremo": 0.0
+        "ramas": 2,
+        "s_centro": 0.3,
+        "zona_extremo": 0.0,
+        "bastones_i": 3,
+        "bastones_j": 3,
+        "largo_i": 1.4,
+        "largo_j": 1.4,
+        "bastones_inf": 0,
+        "largo_inf": 0.0
       },
       "material": 1
     },
-    "8": {
-      "nombre": "Viga 30x70 6#6 sup 10#6 (3 corridas) E#3@11/25 3 ramas",
-      "a": 0.21,
-      "iy": 0.008574999999999998,
-      "iz": 0.0015749999999999998,
-      "j": 0.004603782069970844,
+    "3": {
+      "nombre": "Viga 60x75 5#7 sup 3#8+3 apoyos (115) E#4@13/30",
+      "a": 0.44999999999999996,
+      "iy": 0.021093749999999998,
+      "iz": 0.013499999999999998,
+      "j": 0.027712972799999996,
       "concreto": {
         "forma": "viga",
         "fc": 27579.029172673443,
-        "d": 0.05714999999999999,
-        "barra": 6,
-        "b": 0.3,
-        "h": 0.7,
-        "nx": 6,
-        "ny": 1,
-        "D": 0.0,
-        "nbarras": 0,
-        "fy": 413685.4375901016,
-        "bf": 0.0,
-        "hf": 0.0,
-        "barra_sup": 6,
-        "n_sup": 10,
-        "recubrimiento": 0.038099999999999995,
-        "estribo": 3,
-        "s_estribo": 0.11,
-        "acero": 2,
-        "acero_estribo": 2,
-        "fyt": 413685.4375901016,
-        "ramas": 3,
-        "n_corridas": 3,
-        "s_centro": 0.25,
-        "zona_extremo": 0.0
-      },
-      "material": 1
-    },
-    "9": {
-      "nombre": "Viga 30x60 5#6 sup 10#6 (3 corridas) E#3@11 3 ramas",
-      "a": 0.18,
-      "iy": 0.0053999999999999986,
-      "iz": 0.0013499999999999996,
-      "j": 0.003707859374999999,
-      "concreto": {
-        "forma": "viga",
-        "fc": 27579.029172673443,
-        "d": 0.05714999999999999,
-        "barra": 6,
-        "b": 0.3,
-        "h": 0.6,
+        "d": 0.061912499999999995,
+        "barra": 7,
+        "b": 0.6,
+        "h": 0.75,
         "nx": 5,
         "ny": 1,
         "D": 0.0,
@@ -562,22 +371,27 @@
         "fy": 413685.4375901016,
         "bf": 0.0,
         "hf": 0.0,
-        "barra_sup": 6,
-        "n_sup": 10,
+        "barra_sup": 8,
+        "n_sup": 3,
         "recubrimiento": 0.038099999999999995,
-        "estribo": 3,
-        "s_estribo": 0.11,
+        "estribo": 4,
+        "s_estribo": 0.13,
         "acero": 2,
         "acero_estribo": 2,
         "fyt": 413685.4375901016,
-        "ramas": 3,
-        "n_corridas": 3,
-        "s_centro": 0.0,
-        "zona_extremo": 0.0
+        "ramas": 2,
+        "s_centro": 0.3,
+        "zona_extremo": 0.0,
+        "bastones_i": 3,
+        "bastones_j": 3,
+        "largo_i": 1.15,
+        "largo_j": 1.15,
+        "bastones_inf": 0,
+        "largo_inf": 0.0
       },
       "material": 1
     },
-    "10": {
+    "4": {
       "nombre": "Viga 25x55 2#6 sup 2#6 E#3@11/24",
       "a": 0.1375,
       "iy": 0.0034661458333333345,
@@ -603,12 +417,17 @@
         "estribo": 3,
         "s_estribo": 0.11,
         "acero": 2,
-        "acero_estribo": 2,
-        "fyt": 413685.4375901016,
+        "acero_estribo": 3,
+        "fyt": 275790.29172673443,
         "ramas": 2,
-        "n_corridas": null,
         "s_centro": 0.24,
-        "zona_extremo": 0.0
+        "zona_extremo": 0.0,
+        "bastones_i": 0,
+        "bastones_j": 0,
+        "largo_i": 0.0,
+        "largo_j": 0.0,
+        "bastones_inf": 0,
+        "largo_inf": 0.0
       },
       "material": 1
     }
@@ -716,77 +535,77 @@
       "ni": 4,
       "nj": 5,
       "material": 1,
-      "seccion": 4,
+      "seccion": 2,
       "alfa": 0.0
     },
     "16": {
       "ni": 5,
       "nj": 6,
       "material": 1,
-      "seccion": 5,
+      "seccion": 3,
       "alfa": 0.0
     },
     "17": {
       "ni": 7,
       "nj": 8,
       "material": 1,
-      "seccion": 6,
+      "seccion": 2,
       "alfa": 0.0
     },
     "18": {
       "ni": 8,
       "nj": 9,
       "material": 1,
-      "seccion": 7,
+      "seccion": 3,
       "alfa": 0.0
     },
     "19": {
       "ni": 10,
       "nj": 11,
       "material": 1,
-      "seccion": 8,
+      "seccion": 2,
       "alfa": 0.0
     },
     "20": {
       "ni": 11,
       "nj": 12,
       "material": 1,
-      "seccion": 9,
+      "seccion": 3,
       "alfa": 0.0
     },
     "21": {
       "ni": 13,
       "nj": 14,
       "material": 1,
-      "seccion": 10,
+      "seccion": 4,
       "alfa": 0.0
     },
     "22": {
       "ni": 14,
       "nj": 15,
       "material": 1,
-      "seccion": 10,
+      "seccion": 4,
       "alfa": 0.0
     },
     "23": {
       "ni": 16,
       "nj": 15,
       "material": 1,
-      "seccion": 10,
+      "seccion": 4,
       "alfa": 0.0
     },
     "24": {
       "ni": 17,
       "nj": 16,
       "material": 1,
-      "seccion": 10,
+      "seccion": 4,
       "alfa": 0.0
     },
     "25": {
       "ni": 18,
       "nj": 17,
       "material": 1,
-      "seccion": 10,
+      "seccion": 4,
       "alfa": 0.0
     }
   },
@@ -1071,7 +890,7 @@
       "nodo": 4,
       "fuerzas": [
         0.0,
-        69.76841024303114,
+        71.21541507775996,
         0.0,
         0.0,
         0.0,
@@ -1084,7 +903,7 @@
       "nodo": 7,
       "fuerzas": [
         0.0,
-        160.70936045362,
+        155.4308626838436,
         0.0,
         0.0,
         0.0,
@@ -1097,7 +916,7 @@
       "nodo": 10,
       "fuerzas": [
         0.0,
-        240.3428626945346,
+        246.25222002376785,
         0.0,
         0.0,
         0.0,
@@ -1110,7 +929,7 @@
       "nodo": 14,
       "fuerzas": [
         0.0,
-        54.341629962294625,
+        52.22446526426909,
         0.0,
         0.0,
         0.0,
@@ -1120,7 +939,7 @@
   },
   "combinaciones": {},
   "sismo": {
-    "sds": 0.6022848000000001,
+    "sds": 0.8195733333333334,
     "rho": 1.3,
     "portico_especial": true,
     "r": 5.0,
@@ -1132,6 +951,31 @@
     "fragiles": true
   },
   "losas": {},
+  "vigas_continuas": {
+    "1": [
+      13,
+      14
+    ],
+    "2": [
+      15,
+      16
+    ],
+    "3": [
+      17,
+      18
+    ],
+    "4": [
+      19,
+      20
+    ],
+    "5": [
+      21,
+      22,
+      23,
+      24,
+      25
+    ]
+  },
   "ejes": {
     "x": [
       [
@@ -1179,13 +1023,14 @@
   "siguiente_id": {
     "nodo": 19,
     "elem": 26,
-    "mat": 3,
-    "sec": 11,
+    "mat": 4,
+    "sec": 5,
     "caso": 6,
     "carga": 27,
     "combo": 1,
     "losa": 1,
-    "pano": 1
+    "pano": 1,
+    "continua": 6
   },
   "vista": {}
 }

@@ -79,6 +79,13 @@ def _reemplazar_en_panos(modelo, viejas, nuevas):
                     setattr(pano, lado, salida)
 
 
+def _reemplazar_en_continuas(modelo, viejas, nuevas):
+    """Las vigas continuas que tenían las barras `viejas` pasan a tener `nuevas` en su lugar (modelo/vigas_continuas.py)."""
+    if getattr(modelo, "vigas_continuas", None):
+        from modelo.vigas_continuas import reemplazar
+        reemplazar(modelo, viejas, nuevas)
+
+
 def revisar_losas(modelo):
     """ValueError si alguna losa ya no se puede armar (después de mover, dividir o unir)."""
     from modelo import losas as ml
@@ -281,6 +288,7 @@ def dividir(modelo, eid, distancias):
         _repartir(modelo, c, partes, xs)
     _reemplazar_en_panos(modelo, [eid], partes)
     del modelo.elementos[eid]
+    _reemplazar_en_continuas(modelo, [eid], partes)
     return partes
 
 
@@ -456,6 +464,7 @@ def unir(modelo, e1, e2):
     del modelo.elementos[e1]
     del modelo.elementos[e2]
     del modelo.nodos[m]
+    _reemplazar_en_continuas(modelo, [e1, e2], [nueva])
     return nueva
 
 

@@ -51,13 +51,15 @@ def factor_deformada(mayor, tamano):
     return ui.FACTOR_DEFORMADA
 
 
-def _barras(modelo, filtro, con_contexto=False):
+def _barras(modelo, filtro, con_contexto=False, solo=None):
     """Las barras que se dibujan: todas, o en una planta o una elevación las de ese plano (y, si se pide, las
-    columnas de contexto)."""
+    columnas de contexto); con solo (un conjunto de IDs), solo esas."""
     if filtro is None:
-        return list(modelo.elementos)
-    elegidas = filtro.dibujadas() if con_contexto else filtro.barras
-    return [eid for eid in modelo.elementos if eid in elegidas]
+        barras = list(modelo.elementos)
+    else:
+        elegidas = filtro.dibujadas() if con_contexto else filtro.barras
+        barras = [eid for eid in modelo.elementos if eid in elegidas]
+    return barras if solo is None else [eid for eid in barras if eid in solo]
 
 
 def dibujar_deformada(vista, modelo, rc, tamano, componente="deformada", filtro=None):
@@ -98,12 +100,13 @@ def direccion_dibujo(modelo, eid, componente):
     return direccion_global(modelo, eid, componente)
 
 
-def dibujar_diagrama(vista, modelo, rc, componente, tamano, con_valores=True, filtro=None):
+def dibujar_diagrama(vista, modelo, rc, componente, tamano, con_valores=True, filtro=None, solo=None):
     """Diagrama de `componente` ("N", "T" o una fuerza por plano global: "V_YZ"…, "M_YZ"…) en todas las barras (en una planta o
-    una elevación, en las de ese plano: filtro). Devuelve (actores, escala): la escala (m de dibujo por
-    unidad de fuerza) sirve para el corte del panel Diagrama; 0 si no hay nada que dibujar."""
+    una elevación, en las de ese plano: filtro; con solo, en esas barras: las elegidas, pedido del usuario del
+    2026-12-10, con su propia escala). Devuelve (actores, escala): la escala (m de dibujo por unidad de fuerza)
+    sirve para el corte del panel Diagrama; 0 si no hay nada que dibujar."""
     series = {}
-    for eid in _barras(modelo, filtro):
+    for eid in _barras(modelo, filtro, solo=solo):
         if direccion_dibujo(modelo, eid, componente) is None:
             continue                                 # perpendicular al plano: no tiene ese diagrama
         d = fuerzas_en(modelo, rc, eid)
@@ -111,13 +114,13 @@ def dibujar_diagrama(vista, modelo, rc, componente, tamano, con_valores=True, fi
     return _dibujar_series(vista, modelo, series, componente, tamano, con_valores)
 
 
-def dibujar_envolvente(vista, modelo, env, componente, tamano, con_valores=True, filtro=None):
+def dibujar_envolvente(vista, modelo, env, componente, tamano, con_valores=True, filtro=None, solo=None):
     """Envolvente de `componente`: en cada barra, la curva de los máximos y la de los mínimos entre
     todas las combinaciones, cada una rellena como un diagrama (positivo y negativo con sus colores).
     Con las etiquetas, el máximo de los máximos y el mínimo de los mínimos de cada barra. Devuelve
-    (actores, escala), como dibujar_diagrama. filtro: como en dibujar_diagrama."""
+    (actores, escala), como dibujar_diagrama. filtro y solo: como en dibujar_diagrama."""
     series = {}
-    elegidas = set(_barras(modelo, filtro))
+    elegidas = set(_barras(modelo, filtro, solo=solo))
     for eid, d in env.barras.items():
         if eid not in elegidas or direccion_dibujo(modelo, eid, componente) is None:
             continue
@@ -196,44 +199,54 @@ def _dibujar_series(vista, modelo, series, componente, tamano, con_valores):
     return actores, escala
 
 
-def textos_bandas_dc():
-    """Los rangos de las bandas de D/C: "< 0.50", "0.50 – 0.70"… "> 1.00"."""
-    limites = colores.DC_LIMITES
-    return ([f"< {limites[0]:.2f}"] + [f"{a:.2f} – {b:.2f}" for a, b in zip(limites, limites[1:])]
-            + [f"> {limites[-1]:.2f}"])
-
-
-def dibujar_escala_dc(vista, titulo):
-    """La escala de colores del D/C, abajo al centro de la vista, como la de ETABS: un recuadro por banda
-    con su rango (colores.colores_dc). Un actor 2D: redibujar lo quita como a lo demás. La letra de VTK no
-    tiene φ: el título va sin ella."""
+def dibujar_escala_dc(vista):
+    """La escala del D/C (pedido del usuario, 2026-12-10): una barra VERTICAL en degradado (colores.degradado_dc,
+    de 0 a DC_MAXIMO_ESCALA), a la derecha y debajo del cubo, que ocupa ~45 % del alto de la vista (en
+    coordenadas normalizadas: crece con la ventana). Sin título ni rangos: solo los números de los bordes de
+    las bandas (0.5, 0.7, 0.9 y 1.0). Un actor 2D: redibujar lo quita como a lo demás."""
     import vtk
+    from interfaz.vista3d.cubo import FACTOR_RECUADRO
+    ancho, alto = vista.ren_win.GetSize() if vista.ren_win is not None else (0, 0)
+    ancho, alto = max(ancho, 1), max(alto, 1)
+    pasos = 240
     tabla = vtk.vtkLookupTable()
-    tabla.IndexedLookupOn()
-    tabla.SetNumberOfTableValues(len(colores.colores_dc()))
-    for i, (color, texto) in enumerate(zip(colores.colores_dc(), textos_bandas_dc())):
-        tabla.SetTableValue(i, *(c / 255 for c in colores.rgb(color)), 1.0)
-        tabla.SetAnnotation(vtk.vtkVariant(i), texto)
+    tabla.SetNumberOfTableValues(pasos)
+    tabla.SetRange(0.0, colores.DC_MAXIMO_ESCALA)
+    valores = (np.arange(pasos) + 0.5) / pasos * colores.DC_MAXIMO_ESCALA
+    for i, rgb in enumerate(colores.degradado_dc(valores)):
+        tabla.SetTableValue(i, *(c / 255 for c in rgb), 1.0)
+    tabla.Build()
     escala = vtk.vtkScalarBarActor()
     escala.SetLookupTable(tabla)
-    escala.SetOrientationToHorizontal()
-    escala.SetTitle(titulo)
-    escala.DrawAnnotationsOn()
-    escala.SetDrawTickLabels(False)
-    escala.SetAnnotationLeaderPadding(4)
-    escala.SetTextPositionToSucceedScalarBar()
+    escala.SetOrientationToVertical()
+    escala.SetTitle("")
+    etiquetas = vtk.vtkDoubleArray()
+    for limite in colores.DC_LIMITES:
+        etiquetas.InsertNextValue(limite)
+    escala.SetUseCustomLabels(True)
+    escala.SetCustomLabels(etiquetas)
+    escala.SetLabelFormat("%.1f")
+    escala.SetTextPositionToPrecedeScalarBar()        # los números a la izquierda: la barra va contra el borde
+    escala.SetMaximumNumberOfColors(pasos)
+    # Debajo del cubo (con su anillo, si lo tiene), contra el borde derecho
+    margen = ui.MARGEN_ESQUINA_PX
+    cubo = ui.CUBO_TAMANO * (FACTOR_RECUADRO if ui.CUBO_ANILLO else 1.0)
+    ancho_px = 46
+    arriba = 1.0 - margen / alto - cubo - 0.02
+    alto_barra = min(0.45, arriba - 0.05)
     escala.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
-    escala.SetPosition(0.25, 0.035)                  # con lugar abajo para los rangos
-    escala.SetWidth(0.5)
-    escala.SetHeight(0.09)
-    escala.SetBarRatio(0.3)
-    for propiedad in (escala.GetTitleTextProperty(), escala.GetAnnotationTextProperty()):
-        propiedad.SetColor(*(c / 255 for c in colores.rgb(colores.ETIQUETA)))
-        propiedad.SetFontFamilyToArial()
-        propiedad.ShadowOff()
-        propiedad.ItalicOff()
-        propiedad.SetFontSize(max(9, ui.TAMANO_LETRA - 2))
-    escala.GetTitleTextProperty().BoldOn()
+    escala.SetPosition(max(0.0, 1.0 - (margen + ancho_px) / ancho), arriba - alto_barra)
+    escala.SetWidth(ancho_px / ancho)
+    escala.SetHeight(alto_barra)
+    escala.SetBarRatio(0.35)
+    propiedad = escala.GetLabelTextProperty()
+    propiedad.SetColor(*(c / 255 for c in colores.rgb(colores.ETIQUETA)))
+    propiedad.SetFontFamilyToArial()
+    propiedad.ShadowOff()
+    propiedad.ItalicOff()
+    propiedad.BoldOff()
+    propiedad.SetFontSize(max(9, ui.TAMANO_LETRA - 2))
+    escala.UnconstrainedFontSizeOn()
     escala.SetPickable(False)
     vista.add_actor(escala, reset_camera=False, name="escala_dc", pickable=False, render=False)
     return {"escala_dc": escala}

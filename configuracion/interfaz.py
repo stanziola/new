@@ -62,7 +62,11 @@ FRACCION_DIAGRAMA = 0.12              # fija
 # Derivados y fijos
 ANCHO_SEPARADOR = 4                   # línea entre la vista y los paneles, en píxeles
 OPACIDAD_PREVISUALIZACION = 0.35      # el gris normal, transparente, antes de colocar
-ETIQUETAS_VISIBLES = True             # números de nodo al abrir
+ETIQUETAS_VISIBLES = True             # números de nodo al abrir (menú Etiquetas; se guarda: ver preferencias, "Estado")
+NUMEROS_BARRAS_VISIBLES = False       # números de barra
+VALORES_CARGAS_VISIBLES = True        # valores de las cargas
+VALORES_RESULTADOS_VISIBLES = True    # valores de los resultados (extremos de los diagramas)
+VALORES_REACCIONES_VISIBLES = True    # valores de las reacciones
 TAMANO_LETRA = 14
 SEPARACION_ETIQUETA = 0.04            # fracción del tamaño del modelo, hacia arriba
 
@@ -76,7 +80,8 @@ REJILLA_DISTANCIA_Z = 3.0             # altura de cada piso
 REJILLA_LINEAS_X = 4                  # ejes en X: A, B, C, D
 REJILLA_LINEAS_Y = 4                  # ejes en Y: 1, 2, 3, 4
 REJILLA_LINEAS_Z = 4                  # niveles, contando la Base: 0, 3, 6 y 9 m
-REJILLA_VISIBLE = True                # los ejes a la vista al abrir (botón Ejes, F7)
+REJILLA_VISIBLE = True                # los ejes a la vista al abrir (botón de la rejilla → Ejes; F7)
+NIVELES_VISIBLES = True               # los niveles en las elevaciones (botón de la rejilla → Niveles)
 GROSOR_REJILLA = 1
 
 # ---------- Mouse y snap (fijos) ----------
@@ -86,7 +91,8 @@ TOL_SELECCION_PX = 8                  # distancia para resaltar y seleccionar
 TOL_CLIC_PX = 4                       # si el mouse se mueve más que esto, es arrastre (ventana o giro), no clic
 
 # ---------- Resultados ----------
-COLOREAR_DC = True                    # personalización base: con Momento o Cortante, las barras por D/C (como ETABS)
+COLOREAR_DC = True                    # con Momento o Cortante, las barras en degradado por su D/C (botón Resultados)
+DIAGRAMAS_VISIBLES = True             # los diagramas y la deformada en 3D (botón Resultados)
 
 # ---------- Selección ----------
 PULSO_SELECCION = True                # personalización base: lo seleccionado late suavemente (en grises)
@@ -94,7 +100,7 @@ PERIODO_PULSO_MS = 1200               # personalización base: duración de un l
 INTERVALO_PULSO_MS = 80               # tiempo entre cuadros del latido (~12 por segundo: no carga la tarjeta)
 OPACIDAD_VENTANA_SELECCION = 0.12     # relleno del rectángulo de la selección con ventana
 
-# ---------- Vistas del modelo (Ver → Ventanas) ----------
+# ---------- Vistas del modelo en mosaico (Configuración → Interfaz) ----------
 DISTRIBUCION_VISTAS = "Una"            # personalización base: "Una", "Dos lado a lado", "Dos arriba y abajo" o "Cuatro"
 
 # ---------- Atajos (fijos, como en Civil 3D) ----------
@@ -117,6 +123,10 @@ HISTORIAL_MAXIMO = 50                 # personalización base: pasos que se pued
 SECCION_REAL_VISIBLE = True           # barras dibujadas con su sección (cajas b × h) al abrir
 CARGAS_VISIBLES = True                # cargas del caso activo dibujadas al abrir (botón Cargas)
 REACCIONES_VISIBLES = False           # reacciones en los apoyos, con resultados a la vista (botón Reacciones)
+CARGAS_BARRAS_VISIBLES = True         # menú Cargas: en nodos y barras
+CARGAS_AREAS_VISIBLES = True          # menú Cargas: de área (losas)
+CARGAS_LOSAS_VISIBLES = True          # menú Cargas: de las losas a las vigas
+TRANSPARENCIA = 0                     # del concreto, en % (deslizador junto a Sección real)
 OPACIDAD_MINIMA = 0.1                 # concreto con la transparencia al máximo: no llega a desaparecer
 ANCHO_DESLIZADOR_PX = 90              # deslizador de transparencia de la barra inferior
 ANCHO_MAXIMO_LISTA_PX = 240           # tope del ancho de las listas desplegables (paneles/comunes.Lista)
@@ -124,7 +134,9 @@ ANCHO_PANEL_INTERACCION = 560         # personalización base: ancho de Propieda
 EJES_LOCALES_VISIBLES = True          # ejes x, y, z locales de la barra seleccionada (menú Etiquetas)
 
 # ---------- Panel Diagrama ----------
-DIAGRAMA_VISIBLE = True               # personalización base: el panel abierto al iniciar
+DIAGRAMA_VISIBLE = True               # el panel abierto al iniciar (Ver; se guarda cómo quedó)
+EXPLORADOR_VISIBLE = True             # el Explorador abierto al iniciar (Ver; se guarda cómo quedó)
+PROPIEDADES_VISIBLE = True            # Propiedades abierto al iniciar (Ver; se guarda cómo quedó)
 PASOS_DESLIZADOR = 400                # posiciones del deslizador a lo largo de la barra
 ALTO_PANEL_DIAGRAMA = 240             # alto inicial del panel, en píxeles
 

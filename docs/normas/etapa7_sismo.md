@@ -31,7 +31,7 @@
    | E | 2.5 / 1.7 / 1.2 / 0.9 / 0.9 | 3.5 / 3.2 / 2.8 / 2.4 / 2.4 |
    | F | Espectro de sitio (11.4.7) | Espectro de sitio |
 
-   Fv se confirmó en la imagen de la p. 144. Fa no salió en el recorte; son los valores estándar de ASCE 7-05 y conviene confirmarlos en la p. 144.
+   Fa y Fv confirmados en la imagen de la p. 144 (2026-12-08).
 4. **SDS = (2/3)·SMS y SD1 = (2/3)·SM1** (Ec. 11.4-3 y 11.4-4).
 5. **Espectro de diseño** (11.4.5), con T0 = 0.2·SD1/SDS y Ts = SD1/SDS:
    - Sa = SDS(0.4 + 0.6·T/T0) si T < T0;

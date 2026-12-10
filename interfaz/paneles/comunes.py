@@ -21,13 +21,16 @@
   Diseño y Servicio).
 - a_la_izquierda: mete un control en una fila con un espacio que se estira a su derecha, para que
   dentro de una celda (un árbol, una rejilla) conserve su ancho.
+- Desplegable: una sección que se abre y se cierra con un clic en su cabecera (▸/▾, el título y, a la
+  derecha, un resumen en gris de lo que tiene adentro). Recuerda si estaba abierta por su clave: al pasar
+  de una viga a otra quedan abiertas las mismas (la pestaña Diseño de una viga).
 """
 import math
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMenu, QSizePolicy, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
+                               QMenu, QPushButton, QSizePolicy, QToolButton, QTreeWidget, QVBoxLayout, QWidget)
 
 from configuracion import colores, formato, unidades
 from configuracion import interfaz as ui
@@ -523,3 +526,63 @@ class CampoNumero(QWidget):
         self._preparar()
         if not (self._editado and self.caja.hasFocus()):
             self._escribir()
+
+
+class Desplegable(QWidget):
+    """Una sección que se despliega: la cabecera (▸ o ▾, el título y un resumen a la derecha) y el cuerpo, que
+    se muestra o se esconde con un clic en la cabecera. `cuerpo` es el QWidget donde va el contenido. Las
+    abiertas se recuerdan por su clave (ABIERTOS), mientras dure el programa."""
+    ABIERTOS = {}                              # clave -> True si quedó abierta
+    abierto_cambiado = Signal(bool)
+
+    def __init__(self, titulo, clave=None, abierto=False, parent=None):
+        super().__init__(parent)
+        self.clave = clave or titulo
+        self.cabecera = QPushButton()
+        self.cabecera.setCheckable(True)
+        self.cabecera.setFlat(True)
+        self.cabecera.setCursor(Qt.PointingHandCursor)
+        self.cabecera.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.cabecera.setStyleSheet(
+            "QPushButton { text-align: left; font-weight: bold; border: none; padding: 4px 2px; background: transparent; }"
+            f"QPushButton:hover {{ background: {colores.INTERFAZ_HOVER}; }}")
+        self.titulo = titulo
+        self.resumen = QLabel()
+        self.resumen.setTextFormat(Qt.RichText)
+        self.resumen.setStyleSheet(f"color: {colores.INTERFAZ_TEXTO_SECUNDARIO};")
+        self.resumen.setAttribute(Qt.WA_TransparentForMouseEvents)
+        fila = QHBoxLayout()
+        fila.setContentsMargins(0, 0, 4, 0)
+        fila.setSpacing(4)
+        fila.addWidget(self.cabecera, 1)
+        fila.addWidget(self.resumen)
+        linea = QFrame()
+        linea.setFrameShape(QFrame.HLine)
+        linea.setFrameShadow(QFrame.Plain)
+        linea.setStyleSheet(f"color: {colores.INTERFAZ_BORDE};")
+        self.cuerpo = QWidget()
+        caja = QVBoxLayout(self)
+        caja.setContentsMargins(0, 0, 0, 0)
+        caja.setSpacing(0)
+        caja.addLayout(fila)
+        caja.addWidget(self.cuerpo)
+        caja.addWidget(linea)
+        self.cabecera.toggled.connect(self._cambiar)
+        self.cabecera.setChecked(Desplegable.ABIERTOS.get(self.clave, abierto))
+        self._cambiar(self.cabecera.isChecked())
+
+    def _cambiar(self, abierto):
+        self.cabecera.setText(("▾  " if abierto else "▸  ") + self.titulo)
+        self.cuerpo.setVisible(abierto)
+        Desplegable.ABIERTOS[self.clave] = abierto
+        self.abierto_cambiado.emit(abierto)
+
+    def abierto(self):
+        return self.cabecera.isChecked()
+
+    def abrir(self, abierto=True):
+        self.cabecera.setChecked(abierto)
+
+    def poner_resumen(self, texto):
+        """El resumen de la cabecera (texto con formato), en gris."""
+        self.resumen.setText(texto)

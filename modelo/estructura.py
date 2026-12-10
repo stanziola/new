@@ -79,11 +79,14 @@ class Concreto:
     0 = sin estribos). En la T, d (de abajo al centro de las barras de abajo) sale del recubrimiento:
     d = rec + d_estribo + db/2. Viga (rectangular, diciembre de 2026, sin diagrama de interacción): b × h,
     nx barras `barra` abajo y n_sup barras `barra_sup` arriba, cada grupo en capas (las que quepan en el
-    ancho, §25.2), recubrimiento libre, estribo de `ramas` ramas a s_estribo y n_corridas barras de arriba
-    corridas en todo el claro (las de ρ'; None = todas); su d también sale del recubrimiento, hasta la
-    capa de afuera. Los estribos de la viga pueden ir en zonas (diciembre de 2026): s_estribo en los
-    extremos, en un largo zona_extremo desde cada cara (0 = 2h), y s_centro en el centro (0 = la misma). En todas: d (del borde al centro de las barras), f'c, el número de barra y fy del
-    refuerzo.
+    ancho, §25.2), recubrimiento libre y estribo de `ramas` ramas a s_estribo; su d también sale del
+    recubrimiento, hasta la capa de afuera. Desde el archivo versión 14 (diciembre de 2026) nx y n_sup son
+    las barras **corridas** (en todo el claro; n_sup ≥ 2) y aparte van los **bastones**, con el mismo número
+    de barra que las corridas de su cara: bastones_i y bastones_j arriba, en cada apoyo, con su largo desde
+    la cara (largo_i, largo_j; 0 = ℓn/3, el de los archivos viejos), y bastones_inf abajo, centrados entre
+    las caras, en un largo largo_inf. Los estribos de la viga pueden ir en zonas: s_estribo en los
+    extremos, en un largo zona_extremo desde cada cara (0 = 2h), y s_centro en el centro (0 = la misma).
+    En todas: d (del borde al centro de las barras), f'c, el número de barra y fy del refuerzo.
     """
     forma: str               # "rectangular", "circular", "T" o "viga"
     fc: float                # f'c, en kN/m²
@@ -107,9 +110,14 @@ class Concreto:
     acero_estribo: int = None    # ID del acero de los estribos (su fy es `fyt`)
     fyt: float = FY_DEFECTO  # fluencia de los estribos, en kN/m² (la del acero de estribos)
     ramas: int = 2           # viga: ramas (patas) de cada estribo (2 = un estribo cerrado; más, con ganchos)
-    n_corridas: int = None   # viga: barras de arriba corridas en todo el claro (None = todas)
     s_centro: float = 0.0    # viga: separación de los estribos en el centro, en m (0 = la de los extremos)
     zona_extremo: float = 0.0    # viga: largo de la zona de extremos desde cada cara, en m (0 = 2h)
+    bastones_i: int = 0      # viga: barras #barra_sup de más arriba en el apoyo i (bastones)
+    bastones_j: int = 0      # viga: lo mismo en el apoyo j
+    largo_i: float = 0.0     # viga: largo de los bastones de i desde la cara, en m (0 = ℓn/3)
+    largo_j: float = 0.0     # viga: lo mismo en j
+    bastones_inf: int = 0    # viga: barras #barra de más abajo, centradas entre las caras
+    largo_inf: float = 0.0   # viga: su largo total, en m
 
 @dataclass
 class Seccion:
@@ -227,8 +235,11 @@ class Modelo:
         self.vigas_fragiles = True   # las vigas sostienen elementos que se dañan: Δ ≤ ℓn/480 (si no, ℓn/240)
         self.losas = {}        # id -> Losa (modelo/losas.py): losas de viguetas, con sus paños
         self.ejes = Ejes()     # ejes en X e Y y niveles (modelo/ejes.py), como los de ETABS
+        # Vigas continuas (modelo/vigas_continuas.py): id -> [IDs de barra en orden, de un extremo al otro]. Su
+        # acero sigue de un claro al otro (despiece continuo); no cambia el análisis
+        self.vigas_continuas = {}
         self._sig_id = {"nodo": 1, "elem": 1, "mat": 1, "sec": 1, "caso": 4, "carga": 1, "combo": 1,
-                        "losa": 1, "pano": 1}
+                        "losa": 1, "pano": 1, "continua": 1}
 
     def _nuevo_id(self, tipo):
         i = self._sig_id[tipo]
@@ -647,6 +658,9 @@ class Modelo:
                 if eid in pano.apoyo_a or eid in pano.apoyo_b:
                     self.eliminar_pano(pid)
         del self.elementos[eid]
+        if self.vigas_continuas:
+            from modelo.vigas_continuas import revisar
+            revisar(self)
 
     def eliminar_nodo(self, nid):
         """Elimina el nodo y las barras conectadas. Devuelve los IDs de barras borradas."""
