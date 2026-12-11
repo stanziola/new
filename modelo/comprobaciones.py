@@ -49,7 +49,10 @@ PAG = {"9.8.1.2": 153, "9.8.1.3": 153, "9.8.1.4": 153, "9.8.1.5": 153, "9.8.1.6"
        "9.6.3.4": 140, "9.7.6.2.2": 149, "9.4.2.1": 132, "9.4.3.1": 132, "25.2.1": 469, "25.2.2": 469,
        "24.2.3.5": 459, "24.2.3.7": 459, "24.2.4.1.1": 460, "10.5.1.1": 159, "20.2.2.4": 378,
        "9.5.2.1": 135, "9.7.3.3": 143, "9.7.3.5": 144, "9.7.3.8.2": 144, "9.7.3.8.4": 146, "25.4.2.4": 475,
-       "18.6.3.1": 303, "18.6.3.2": 303, "18.6.4.1": 304, "18.6.4.4": 304, "18.6.4.6": 305}
+       "18.6.3.1": 303, "18.6.3.2": 303, "18.6.4.1": 304, "18.6.4.4": 304, "18.6.4.6": 305,
+       "18.7.5.1": 309, "18.7.5.2": 310, "18.7.5.3": 310, "18.7.5.4": 311, "18.7.5.5": 311, "18.7.6.1.1": 312,
+       "18.7.6.2.1": 312, "25.7.2.1": 501, "25.7.2.2": 501, "25.7.2.3": 501, "10.6.2.1": 160, "10.6.2.2": 160,
+       "10.7.6.5.2": 165, "22.5.1.11": 405}
 
 
 def cita(clausula, texto=None):
@@ -69,7 +72,7 @@ class Lista(list):
         holgura de 1e-6 del límite); las informativas sin cumple quedan en None (gris)."""
         if cumple is None and tipo != "informativa" and limite is not None and valor is not None:
             holgura = max(1e-9, 1e-6 * abs(limite))
-            cumple = valor >= limite - holgura if relacion == "≥" else valor <= limite + holgura
+            cumple = bool(valor >= limite - holgura if relacion == "≥" else valor <= limite + holgura)
         self.append(Comprobacion(grupo, nombre, valor, limite, relacion, magnitud, cumple,
                                  cita(clausula, texto_cita), detalle, tipo))
         return self[-1]

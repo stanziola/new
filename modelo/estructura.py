@@ -86,6 +86,10 @@ class Concreto:
     la cara (largo_i, largo_j; 0 = ℓn/3, el de los archivos viejos), y bastones_inf abajo, centrados entre
     las caras, en un largo largo_inf. Los estribos de la viga pueden ir en zonas: s_estribo en los
     extremos, en un largo zona_extremo desde cada cara (0 = 2h), y s_centro en el centro (0 = la misma).
+    Rectangular de columna con estribos (archivo versión 15, diciembre de 2026): estribo #estribo a
+    s_estribo en la zona confinada lo de cada extremo (zona_extremo; 0 = la mínima de §18.7.5.1) y a s_centro
+    afuera (0 = la misma), con `ramas` ramas paralelas a h y `ramas_b` paralelas a b; estribo = 0: sin
+    estribos. Su recubrimiento libre sale de d: d − db/2 − d_estribo.
     En todas: d (del borde al centro de las barras), f'c, el número de barra y fy del refuerzo.
     """
     forma: str               # "rectangular", "circular", "T" o "viga"
@@ -118,6 +122,7 @@ class Concreto:
     largo_j: float = 0.0     # viga: lo mismo en j
     bastones_inf: int = 0    # viga: barras #barra de más abajo, centradas entre las caras
     largo_inf: float = 0.0   # viga: su largo total, en m
+    ramas_b: int = 2         # columna rectangular: ramas paralelas a b (las de `ramas` van paralelas a h)
 
 @dataclass
 class Seccion:

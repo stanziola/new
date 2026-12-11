@@ -19,6 +19,7 @@ bastones de un apoyo compartido, al claro vecino. Nada de esto borra el análisi
 no entra en la rigidez (0.35Ig fija), así que solo se vuelve a diseñar.
 """
 import math
+from html import escape
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
@@ -332,7 +333,8 @@ class PestanaDisenoViga(QWidget):
                 ("Ve (por capacidad)", cantidad(d.ve.valor, "fuerza"),
                  f"(Mpr de signo contrario en las dos caras)/ℓn = {cantidad(max(d.ve_sismo), 'fuerza')} más el "
                  f"cortante de (1.2 + 0.2SDS)D + L; el de las 13 es {cantidad(float(max(d.v_max)), 'fuerza')}. "
-                 + ("Vc = 0 en los extremos: " if d.vc_cero else "Vc no se anula: ") + d.motivo_vc + " (§18.6.5.2)"),
+                 + ("Vc = 0 en los extremos: " if d.vc_cero else "Vc no se anula: ") + escape(d.motivo_vc)
+                 + " (§18.6.5.2)"),
             ]
         elif not d.entre_columnas and getattr(self._modelo, "portico_especial", False):
             filas.append(("Ve (por capacidad)", "no aplica", "a uno de sus nodos no llega una columna (alero o "

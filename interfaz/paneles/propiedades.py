@@ -37,6 +37,7 @@ from configuracion.formato import FUERZAS, GDL_PANTALLA
 from interfaz import textos
 from interfaz.iconos import icono
 from interfaz.paneles.comprobaciones import PestanaComprobaciones
+from interfaz.paneles.diseno_columna import PestanaDisenoColumna
 from interfaz.paneles.diseno_viga import PestanaDisenoViga
 from interfaz.paneles.comunes import CampoNumero, Lista, a_la_izquierda
 from interfaz.paneles.formularios import (BARRAS, FORMULARIOS, VistaSeccion, campo, campo_barras,
@@ -1267,6 +1268,7 @@ class Propiedades(QDockWidget):
         self.interaccion.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.comprobaciones = PestanaComprobaciones()
         self.diseno_viga = PestanaDisenoViga()
+        self.diseno_columna = PestanaDisenoColumna()
         self.pestanas = QTabWidget()
         self.pestanas.setDocumentMode(True)
         self.pestanas.addTab(self.panel, "Datos")
@@ -1274,13 +1276,17 @@ class Propiedades(QDockWidget):
         self.pestanas.addTab(self.interaccion, "Interacción")
         self.pestanas.addTab(self.comprobaciones, "Comprobaciones")
         self.pestanas.addTab(self.diseno_viga, "Diseño")
+        self.pestanas.addTab(self.diseno_columna, "Diseño")
         self.pestanas.setTabToolTip(1, "Diagrama de interacción (flexocompresión) de la sección de la "
                                        "columna elegida. Solo para columnas de concreto con refuerzo")
         self.pestanas.setTabToolTip(2, "Diseño de la vigueta de la losa: Mu, Vu, Ma y deflexiones de todos sus "
                                        "sistemas, y las comprobaciones del ACI 318-19 (verde cumple, rojo no)")
         self.pestanas.setTabToolTip(3, "Diseño de la viga elegida: flexión, cortante y deflexión por carga muerta con "
                                        "las 13 combinaciones (verde cumple, rojo no), y su acero editable")
-        for indice in (1, 2, 3):
+        self.pestanas.setTabToolTip(4, "Estribos de la columna elegida: cortante en las dos direcciones (con Ve por "
+                                       "capacidad en pórtico especial), confinamiento y separaciones (verde cumple, "
+                                       "rojo no). Solo muestra: los estribos se cambian en Definir → Secciones")
+        for indice in (1, 2, 3, 4):
             self.pestanas.setTabVisible(indice, False)
         self.pestanas.tabBar().hide()              # una sola pestaña: no hace falta mostrarla
         self.pestanas.currentChanged.connect(self._cambio_pestana)
@@ -1293,6 +1299,7 @@ class Propiedades(QDockWidget):
         self._cambiando = False                    # True mientras el programa (no el usuario) cambia la pestaña
         self._losa = None                          # (modelo, ID de losa, función ID -> DisenoLosa, editable) o None
         self._viga = None                          # (modelo, ID de la viga, función ID -> (DisenoViga, pista), editable)
+        self._diseno_col = None                    # (modelo, ID de la columna, función ID -> (DisenoColumna, pista))
         self._elegidas = []                        # las barras elegidas (unir una viga continua, buscar el acero)
         # Atajos al contenido (la ventana los usa como si fueran del panel acoplable)
         p = self.panel
@@ -1311,26 +1318,27 @@ class Propiedades(QDockWidget):
 
     # ---------- Lo que se muestra (siempre en la pestaña Datos, salvo una columna) ----------
     def mostrar(self, modelo, item, caso=None, rc=None, editable=True, puntos=None, activa=None, losa=None,
-                diseno=None, viga=None):
+                diseno=None, viga=None, columna=None):
         """puntos: función que da los puntos Pu–Mu de una columna (ID de barra -> lista de Demanda),
         o None si no hay resultados a la vista. Se llama solo con la pestaña Interacción abierta.
         activa: clave de la combinación que se ve arriba (sus puntos van en rojo), o None.
         losa: (modelo principal, ID de losa) cuya vigueta se revisa en la pestaña Comprobaciones, o None;
         diseno: función ID de losa -> DisenoLosa (se llama solo con esa pestaña a la vista).
         viga: (función ID de barra -> (DisenoViga o None, pista), editable) para la pestaña Diseño de una
-        viga, o None (la función se llama solo con esa pestaña a la vista)."""
+        viga, o None (la función se llama solo con esa pestaña a la vista).
+        columna: función ID de barra -> (DisenoColumna o None, pista) para la pestaña Diseño de una columna."""
         self.panel.mostrar(modelo, item, caso, rc, editable)
-        self._pestanas_de(modelo, item, editable, puntos, activa, losa, diseno, viga, [item] if item else [])
+        self._pestanas_de(modelo, item, editable, puntos, activa, losa, diseno, viga, [item] if item else [], columna)
 
     def mostrar_varios(self, modelo, items, principal=None, editable=True, puntos=None, activa=None, losa=None,
-                       diseno=None, viga=None):
+                       diseno=None, viga=None, columna=None):
         """Varias cosas elegidas: el resumen en Datos, y las pestañas Interacción, Comprobaciones y Diseño
         del principal (el último elegido), como dice `ventana.seleccion`. La selección es aditiva: un clic
         en otra columna la agrega, y antes eso escondía la pestaña con su diagrama."""
         self.panel.mostrar_varios(modelo, items)
-        self._pestanas_de(modelo, principal, editable, puntos, activa, losa, diseno, viga, items)
+        self._pestanas_de(modelo, principal, editable, puntos, activa, losa, diseno, viga, items, columna)
 
-    def _pestanas_de(self, modelo, item, editable, puntos, activa, losa, diseno, viga=None, items=()):
+    def _pestanas_de(self, modelo, item, editable, puntos, activa, losa, diseno, viga=None, items=(), columna=None):
         """Las pestañas de item (lo elegido, o el principal de varios): Interacción con una columna,
         Comprobaciones con una losa y Diseño con una viga. items: todo lo elegido (las barras van a Diseño)."""
         self._puntos, self._activa = puntos, activa
@@ -1340,11 +1348,13 @@ class Propiedades(QDockWidget):
                       else None)
         seccion = self._seccion_columna(modelo, item)
         self._barra = item[1] if seccion is not None else None
+        self._diseno_col = ((modelo, item[1], columna) if columna is not None and seccion is not None
+                            and seccion.concreto.forma == "rectangular" else None)
         self._poner_columna(seccion)
 
     def _sin_pestanas(self, *_):
         """Solo Datos: un formulario o un panel de herramienta ocupan Propiedades."""
-        self._losa = self._viga = None
+        self._losa = self._viga = self._diseno_col = None
         self._poner_columna(None)
 
     @staticmethod
@@ -1395,10 +1405,12 @@ class Propiedades(QDockWidget):
         self.panel.actualizar_unidades()
         self.comprobaciones.actualizar_unidades()
         self.diseno_viga.actualizar_unidades()
+        self.diseno_columna.actualizar_unidades()
         if self.pestanas.currentIndex() == 1:      # solo si está a la vista (si no, se calcula al abrirla)
             self._ver_interaccion()
         self._ver_comprobaciones()
         self._ver_diseno_viga()
+        self._ver_diseno_columna()
 
     # ---------- Pestaña Interacción ----------
     @staticmethod
@@ -1418,13 +1430,16 @@ class Propiedades(QDockWidget):
         la última vez, si está; si eligió una de revisión y hay otra de revisión, esa (así se recorren
         columnas, vigas y losas mirando su revisión); si no, Datos."""
         self._columna = seccion
-        visibles = {1: seccion is not None, 2: self._losa is not None, 3: self._viga is not None}
+        visibles = {1: seccion is not None, 2: self._losa is not None, 3: self._viga is not None,
+                    4: self._diseno_col is not None}
         self._cambiando = True                     # esconder la pestaña actual también la cambia
         try:
             for indice, ver in visibles.items():
                 self.pestanas.setTabVisible(indice, ver)
             self.pestanas.tabBar().setVisible(any(visibles.values()))
             preferida = self._pestana_preferida
+            if preferida in (3, 4) and not visibles.get(preferida) and visibles.get(7 - preferida):
+                preferida = 7 - preferida          # Diseño de una viga ↔ Diseño de una columna
             if preferida != 0 and not visibles.get(preferida):
                 preferida = next((i for i, ver in visibles.items() if ver), 0)
             self.pestanas.setCurrentIndex(preferida)
@@ -1449,6 +1464,15 @@ class Propiedades(QDockWidget):
         self._ver_interaccion()
         self._ver_comprobaciones()
         self._ver_diseno_viga()
+        self._ver_diseno_columna()
+
+    def _ver_diseno_columna(self):
+        """Revisa (si hace falta) los estribos de las columnas, solo con su pestaña Diseño a la vista."""
+        if self.pestanas.currentIndex() != 4 or self._diseno_col is None:
+            return
+        modelo, eid, funcion = self._diseno_col
+        if eid in modelo.elementos:
+            self.diseno_columna.mostrar(modelo, eid, funcion)
 
     def _ver_diseno_viga(self):
         """Diseña (si hace falta) las vigas, solo con la pestaña Diseño a la vista."""

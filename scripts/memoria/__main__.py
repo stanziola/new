@@ -19,12 +19,13 @@ if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
 from scripts.memoria import word                                            # noqa: E402
-from scripts.memoria.capitulos import cargas, interaccion, presentacion, rigidez, viga, vigueta    # noqa: E402
+from scripts.memoria.capitulos import (cargas, columna, interaccion, presentacion, rigidez, viga,  # noqa: E402
+                                       vigueta)
 from scripts.memoria.documento import Memoria, pedir_actualizacion_al_abrir  # noqa: E402
 
 SALIDA = RAIZ / "docs" / "memoria" / "Memoria de cálculo.docx"
 CAPITULOS = [presentacion.capitulo, rigidez.capitulo, cargas.capitulo, interaccion.capitulo,   # en orden
-             vigueta.capitulo, viga.capitulo]
+             vigueta.capitulo, viga.capitulo, columna.capitulo]
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
 AUTOR = "Luis Stanziola"

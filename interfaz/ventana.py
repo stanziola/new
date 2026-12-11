@@ -91,6 +91,7 @@ from modelo.analisis import (FUERZAS_GLOBALES, analizar, cargas_de_losas, combin
                              geometria, preparar_deformadas)
 from modelo.apoyos import TIPOS
 from modelo.diseno_vigueta import disenar_losa
+from modelo.diseno_columna import disenar_columnas
 from modelo.diseno_viga import curvas_dc, disenar_vigas, relaciones
 from modelo.interaccion import relaciones_columnas, seccion_columna
 from modelo.ejes import desde_nodos
@@ -112,6 +113,7 @@ PANELES_GUARDADOS = {"explorador": "EXPLORADOR_VISIBLE", "propiedades": "PROPIED
 ENVOLVENTE = "ENV"            # clave de la envolvente de diseño en la lista Combinación (y en la caché _combinados)
 DISENO_VIGAS = ("diseño", "vigas")          # en la caché _combinados: {ID de barra: DisenoViga}
 DC_COLUMNAS = ("diseño", "columnas")        # en la caché _combinados: {ID de barra: RelacionColumna}
+DISENO_COLUMNAS = ("diseño", "estribos")   # en la caché _combinados: {ID de barra: DisenoColumna}
 ENVOLVENTE_SERVICIO = "ENVS"  # la de servicio (las 4 combinaciones sin mayorar: de ahí sale Ma)
 ENVOLVENTES = (ENVOLVENTE, ENVOLVENTE_SERVICIO)
 DISENO, SERVICIO = 0, 1       # columnas de la lista Combinación
@@ -486,7 +488,8 @@ class Ventana(QMainWindow):
         pestanas = dict(editable=not self.bloqueado and self.sistema is None,
                         puntos=self._puntos_columna if self.modo_resultados and self.resultados else None,
                         activa=self._combinacion_a_la_vista(), losa=self._losa_de(item), diseno=self._diseno,
-                        viga=(self._diseno_de_viga, self.sistema is None and not self.bloqueado))
+                        viga=(self._diseno_de_viga, self.sistema is None and not self.bloqueado),
+                        columna=self._diseno_de_columna)
         if item is not None and item == self.seleccion and len(self.elegidos) > 1:
             self.propiedades.mostrar_varios(self.modelo, self.elegidos, item, **pestanas)
         else:
@@ -579,6 +582,31 @@ class Ventana(QMainWindow):
             self._combinados[DISENO_VIGAS] = ocupado.ejecutar(
                 disenar_vigas, self.modelo, self.resultados, combinados, mensaje="Diseñando las vigas…")
         return self._combinados[DISENO_VIGAS]
+
+    def _disenos_columnas(self):
+        """{ID de barra: DisenoColumna}: los estribos de las columnas rectangulares (modelo/diseno_columna.py), o {}
+        sin análisis vigente; se calcula una vez, como _disenos_vigas."""
+        if not self.resultados or self.sistema is not None:
+            return {}
+        if DISENO_COLUMNAS not in self._combinados:
+            combinados = self._combinados_norma()
+            self._combinados[DISENO_COLUMNAS] = ocupado.ejecutar(
+                disenar_columnas, self.modelo, self.resultados, combinados, mensaje="Revisando los estribos de las columnas…")
+        return self._combinados[DISENO_COLUMNAS]
+
+    def _diseno_de_columna(self, eid):
+        """(DisenoColumna de la barra o None, qué decir si no hay): para la pestaña Diseño de una columna."""
+        if self.sistema is not None:
+            return None, "Los sistemas de vigueta no tienen columnas"
+        if not self.resultados:
+            return None, "Analiza (▶) para revisar los estribos con las 13 combinaciones de resistencia"
+        try:
+            d = self._disenos_columnas().get(eid)
+        except (ValueError, KeyError) as e:
+            return None, f"No se pudo revisar: {e}"
+        if d is None:
+            return None, "Solo se revisan las columnas con sección rectangular de concreto"
+        return d, ""
 
     def _relaciones_columnas(self):
         """{ID de barra: RelacionColumna}: el D/C P–M de las columnas con diagrama de interacción, o {} sin
@@ -3094,8 +3122,21 @@ class Ventana(QMainWindow):
             self.mensaje(error)
             self._mostrar_propiedades(self._en_propiedades)      # vuelven los valores anteriores
             return
+        # Los estribos de la sección que tenía siguen (con las ramas que quepan en las barras nuevas)
+        actual = self.modelo.secciones.get(self.modelo.elementos[eid].seccion)
+        estribos = cc.estribos_columna(actual.concreto if actual is not None else None) or None
+        if estribos:
+            estribos.update(ramas=max(2, min(estribos["ramas"], nx)), ramas_b=max(2, min(estribos["ramas_b"], ny)))
+        prueba = copy.deepcopy(self.modelo)
+        try:
+            cc.buscar_o_crear_seccion(prueba, material, b, h, d, barra, nx, ny, fy, acero, estribos=estribos)
+        except ValueError as e:
+            self.mensaje(str(e))
+            self._mostrar_propiedades(self._en_propiedades)
+            return
         self.antes_de_cambiar()
-        sid, nueva = cc.buscar_o_crear_seccion(self.modelo, material, b, h, d, barra, nx, ny, fy, acero)
+        sid, nueva = cc.buscar_o_crear_seccion(self.modelo, material, b, h, d, barra, nx, ny, fy, acero,
+                                               estribos=estribos)
         self.modelo.asignar_seccion(eid, sid)
         texto = f"Elemento {eid}: {textos.nombre(self.modelo.secciones[sid], self.modelo)}"
         self.modelo_cambiado(texto + (" (sección nueva)" if nueva else ""))

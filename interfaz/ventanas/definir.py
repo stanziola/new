@@ -236,13 +236,14 @@ def _hacer(modelo, pedido):
         barras = cc.cambiar_seccion_T(modelo, ident, *args, **refuerzo)
     elif familia == "concreto":
         args = (v["material"], v["b"], v["h"], v["d"], v["barra"], v["nx"], v["ny"], v["fy"], v.get("acero"))
+        estribos = v.get("estribos")
         if nuevo:
-            existente = cc.buscar_seccion(modelo, *args)
+            existente = cc.buscar_seccion(modelo, *args, estribos=estribos)
             if existente is not None:
                 raise ValueError(f"Ya existe una sección igual: {nombre(modelo.secciones[existente], modelo)}")
-            sid = cc.crear_seccion(modelo, *args)
+            sid = cc.crear_seccion(modelo, *args, estribos=estribos)
             return ("seccion", sid), f"Sección {sid} agregada: {nombre(modelo.secciones[sid], modelo)}"
-        barras = cc.cambiar_seccion(modelo, ident, *args)
+        barras = cc.cambiar_seccion(modelo, ident, *args, estribos=estribos)
     else:
         args = (v["nombre"], v["a"], v["iy"], v["iz"], v["j"], v["material"])
         if nuevo:

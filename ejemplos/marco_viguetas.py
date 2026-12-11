@@ -152,8 +152,12 @@ REC = 1.5 * PULGADA
 FY_ESTRIBO = {3: 40000 * PSI, 4: 60000 * PSI}
 # Todas las columnas iguales: lado del cuadrado (m), número de barra y barras por cara (Nx = Ny): 16 #8, ρ = 1.65 %
 # (columna fuerte–viga débil sin los nudos de la base, como Emilio: mínimo 1.34 ≥ 1.2; revisando también la base
-# harían falta 32 #8, ρ = 3.31 %)
-COLUMNA = {"lado": 0.70, "barra": 8, "por_cara": 5}
+# harían falta 32 #8, ρ = 3.31 %). Estribos (2026-12-10, etapa 4, modelo/diseno_columna.py): #4 de 4 × 4 ramas a
+# 10 cm en la zona confinada lo (la mínima, 70 cm) y a 15 cm afuera; los buscó un script (el más liviano que pasa
+# todo en los dos marcos era 3 × 4, un 14 % menos, pero se dejan 4 × 4, simétricos: en el edificio también hay
+# vigas en X). Los manda Ve (con el tope de las vigas del nudo) y el confinamiento Ash de §18.7.5.4.
+ESTRIBOS_COLUMNA = {"estribo": 4, "s_estribo": 0.10, "s_centro": 0.15, "ramas": 4, "ramas_b": 4}
+COLUMNA = {"lado": 0.70, "barra": 8, "por_cara": 5, "estribos": ESTRIBOS_COLUMNA}
 # Vigas por nivel y por claro ("salon": y de 0 a 7.70; "pasillo": de 7.70 a 10.70; en el techo, cada lado con su
 # alero): los datos de modelo/concreto.crear_seccion_viga sin el material ni el recubrimiento. Estribos en dos zonas:
 # s_estribo en los extremos (2h desde cada cara, §18.6.4.4) y s_centro en el resto (≤ d/2, §18.6.4.6). Desde el
@@ -182,7 +186,7 @@ VIGAS = {
 # El mismo marco con la base empotrada (2026-12-08, pedido del usuario): las mismas reglas y el mismo optimizador.
 # Las columnas no bajan de 70 × 70 (con 65 × 65 no alcanza el cortante de los nudos, §18.8.4, y la deriva queda en
 # 0.99), pero llevan 16 #8 (ρ = 1.65 %). Las vigas de los pisos, también aquí una sola sección de 60 × 75
-COLUMNA_EMPOTRADO = {"lado": 0.70, "barra": 8, "por_cara": 5}
+COLUMNA_EMPOTRADO = {"lado": 0.70, "barra": 8, "por_cara": 5, "estribos": ESTRIBOS_COLUMNA}
 # (desde el 2026-12-10, con Ve, la misma que la del articulado: es la que pide el cortante por capacidad, que
 # depende del acero y no de los apoyos)
 VIGA_PISOS_EMPOTRADO = VIGA_PISOS
@@ -289,8 +293,11 @@ def crear_marco(columna=None, vigas=None, empotrado=False):
     concreto = cc.crear_material(m, "", fc=4000 * PSI, gamma=2.4 * 9.80665)
     # d de la columna = rec 1.5 in + aro #4 + db/2 (Tabla 20.5.1.3.1)
     lado, barra = columna["lado"], columna["barra"]
+    estribos = dict(columna.get("estribos") or {})
+    if estribos:
+        estribos["acero_estribo"] = cc.acero_para(m, FY_ESTRIBO.get(estribos["estribo"], cc.FY_DEFECTO))
     seccion_columna = cc.crear_seccion(m, concreto, lado, lado, 2.0 * PULGADA + diametro_barra(barra) / 2, barra,
-                                       columna["por_cara"], columna["por_cara"])
+                                       columna["por_cara"], columna["por_cara"], estribos=estribos or None)
     secciones = {}
 
     def seccion_viga(datos):

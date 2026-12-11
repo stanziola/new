@@ -434,23 +434,38 @@ def estribos(modelo, barras):
     abajo (modelo/concreto.ramas_viga). El primero va a PRIMER_ESTRIBO de la cara de cada apoyo
     (modelo/diseno_viga.caras: media columna) y los demás repartidos parejos entre esos dos, a no más de s;
     con los estribos en zonas (modelo/concreto.zonas_viga), cada zona repartida a no más de su s.
-    Esquemático, como el acero longitudinal: sin los ganchos de 135° ni el armado de los nudos."""
-    from modelo.concreto import ramas_viga, zonas_viga
+    Esquemático, como el acero longitudinal: sin los ganchos de 135° ni el armado de los nudos.
+    Una columna rectangular con estribos (modelo/concreto.estribos_columna) lleva su aro y los ganchos en las
+    dos direcciones (ramas_columna), entre las caras de las vigas (modelo/diseno_columna.caras_columna), con
+    s_estribo en la zona confinada lo y s_centro afuera (zonas_columna; lo = el de la sección o, si es 0, el
+    mínimo de §18.7.5.1)."""
+    from calculo.diseno.columna import lo_minima
+    from modelo.concreto import ramas_columna, ramas_viga, recubrimiento_columna, zonas_columna, zonas_viga
+    from modelo.diseno_columna import caras_columna
     from modelo.diseno_viga import caras
     por_radio = {}
     for eid, c in barras.items():
-        if c.forma not in ("viga", "T") or not c.estribo or not c.s_estribo or c.s_estribo <= 0:
+        columna = c.forma == "rectangular" and modelo.es_columna(eid)
+        if (c.forma not in ("viga", "T") and not columna) or not c.estribo or not c.s_estribo or c.s_estribo <= 0:
             continue
         de = diametro_barra(c.estribo)
-        lado = c.recubrimiento + de / 2
+        lado = (recubrimiento_columna(c) if columna else c.recubrimiento) + de / 2
         if not 0 < lado < min(c.b, c.h) / 2:
             continue
         p0, _pj, r, _largo = _ejes_barra(modelo, modelo.elementos[eid])
-        xi, xj = caras(modelo, eid)
-        xs = _posiciones_estribos(zonas_viga(c, xi, xj), xi, xj)
         zc = centroide(c)
         esquinas = [(lado, lado), (c.b - lado, lado), (c.b - lado, c.h - lado), (lado, c.h - lado)]
-        ganchos = ramas_viga(c)[1:-1] if c.forma == "viga" else []
+        if columna:
+            xi, xj = caras_columna(modelo, eid)
+            lo = c.zona_extremo or lo_minima(max(c.b, c.h), xj - xi)
+            xs = _posiciones_estribos(zonas_columna(c, xi, xj, lo), xi, xj)
+            en_b, en_h = ramas_columna(c)
+            ganchos = ([((y, lado), (y, c.h - lado)) for y in en_b[1:-1]]
+                       + [((lado, z), (c.b - lado, z)) for z in en_h[1:-1]])
+        else:
+            xi, xj = caras(modelo, eid)
+            xs = _posiciones_estribos(zonas_viga(c, xi, xj), xi, xj)
+            ganchos = [((y, lado), (y, c.h - lado)) for y in (ramas_viga(c)[1:-1] if c.forma == "viga" else [])]
         puntos, lineas = por_radio.setdefault(de / 2, ([], []))
         for x in xs:
             centro = p0 + r[0] * x
@@ -460,9 +475,9 @@ def estribos(modelo, barras):
             n = len(puntos)
             puntos += [punto(y, z) for y, z in esquinas]
             lineas += [5, n, n + 1, n + 2, n + 3, n]                # el lazo cerrado
-            for y in ganchos:
+            for (y0, z0), (y1, z1) in ganchos:
                 n = len(puntos)
-                puntos += [punto(y, lado), punto(y, c.h - lado)]
+                puntos += [punto(y0, z0), punto(y1, z1)]
                 lineas += [2, n, n + 1]
     tubos = [pv.PolyData(np.array(puntos), lines=np.array(lineas)).tube(radius=radio, n_sides=6, capping=True)
              for radio, (puntos, lineas) in por_radio.items() if puntos]

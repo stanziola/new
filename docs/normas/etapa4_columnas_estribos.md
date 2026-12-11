@@ -116,3 +116,29 @@
 - **Verificaciones:**
   - un ejemplo resuelto de un texto con ACI 318-19 (por ejemplo, Wight & MacGregor, 8.ª ed., o McCormac & Brown, 11.ª ed., capítulo de columnas);
   - casos borde: Pu = 0.3·Ag·f'c justo en el límite, y db #10/#11 para el cambio de diámetro mínimo.
+
+## Lo que hace el programa (2026-12-10)
+
+Confirmado en el PDF del ACI 318-19 para esta implementación: §18.7.5.1 (p. 309), §18.7.5.2 y §18.7.5.3 (p. 310–311),
+Tabla 18.7.5.4 (p. 311), §18.7.5.5 (p. 311), §18.7.6.1.1 y §18.7.6.2.1 (p. 312), Tabla 22.5.5.1 (p. 406) con
+§22.5.5.1.2 (p. 407), §22.5.1.10–11 (p. 404–405), §25.7.2.1–3 (p. 501), §10.6.2 (p. 160) y Tabla 10.7.6.5.2 (p. 165).
+
+- **Fórmulas** (`calculo/diseno/columna.py`, puras): `lo_minima`, `so`, `s_maxima_confinada`, `s_maxima_fuera`,
+  `s_maxima_amarres`, `estribo_minimo`, `kf`, `kn`, `ash_por_s` (Tabla 18.7.5.4, rectilínea, fyt ≤ 100 ksi) e
+  `interaccion_biaxial`. `vc` (`calculo/diseno/viga.py`) suma Nu/(6Ag) ≤ 0.05f'c a las tres ecuaciones.
+- **Sección:** los estribos son de la sección rectangular (`estribo`, `s_estribo` en lo, `s_centro` afuera,
+  `zona_extremo` = lo con 0 = el mínimo, `ramas` paralelas a h y `ramas_b` paralelas a b; archivo v15).
+- **Diseño** (`modelo/diseno_columna.py`): ℓu entre las caras de las vigas (media viga más peralta en cada nudo);
+  en cada dirección, Vu de las 13 por zona y, en pórtico especial, **Ve = (M abajo + M arriba)/ℓu** con M = el
+  menor del **Mpr de la columna** (el mayor Mn con 1.25fy en el rango de Pu de las 13, del diagrama nominal) y
+  **ΣMpr de las vigas del nudo / columnas del nudo** (el tope que permite §18.7.6.1.1; las vigas, con su
+  `diseno_viga.mpr`). Sin vigas en esa dirección en ninguno de los dos nudos (fuera del plano de un pórtico
+  plano), no hay Ve: queda el Vu del análisis. **Vc con Nu = la menor Pu de las 13** (del lado seguro). Vc = 0
+  en lo si Ve ≥ ½ del cortante de diseño y la menor Pu con sismo < Ag·f'c/20. Vs con fyt ≤ 60 ksi. Ash/s con la
+  mayor Pu con sismo y bc entre los bordes de afuera del aro.
+- **Comprobaciones:** §25.7.2.1–3, φVn ≥ Vu y Vs ≤ 8√f'c·bw·d por dirección y zona, Av,min (§10.6.2), Tabla
+  10.7.6.5.2, el cortante biaxial combinación por combinación y, en pórtico especial, lo, hx, s en lo y afuera, Ash
+  y Ve (informativa).
+- **Falta:** esbeltez, columnas circulares, §18.7.5.6 (columnas bajo muros discontinuos) y §18.7.5.7 (recubrimiento
+  > 4 in), el primer estribo a s/2 (§10.7.6.2, solo se dibuja a 5 cm de la cara), los traslapes de §18.7.4.3 y
+  los pórticos ordinario e intermedio (§18.3 y §18.4: solo se distinguen especial y no especial).

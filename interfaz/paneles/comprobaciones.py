@@ -24,6 +24,10 @@ from interfaz.paneles.formularios import campo_seccion, lista_barras
 def _texto(valor, magnitud):
     if valor is None:
         return "—"
+    if magnitud == "barra":                  # un número de barra: #4
+        return f"#{int(round(valor))}"
+    if magnitud == "si_no":
+        return "sí" if valor else "no"
     if magnitud:
         return formato.cantidad(valor, magnitud)
     return f"{valor:.4f}"

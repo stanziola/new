@@ -318,7 +318,7 @@ def comprobaciones(modelo, losa, d, geos):
                 cumple=None, cita=None):
         if cumple is None and tipo != "informativa" and limite is not None and valor is not None:
             holgura = max(1e-9, 1e-6 * abs(limite))          # que un redondeo no haga fallar una igualdad
-            cumple = valor >= limite - holgura if relacion == "≥" else valor <= limite + holgura
+            cumple = bool(valor >= limite - holgura if relacion == "≥" else valor <= limite + holgura)
         lista.append(Comprobacion(grupo, nombre, valor, limite, relacion, magnitud, cumple,
                                   _cita(clausula, cita), detalle, tipo))
 

@@ -1339,9 +1339,15 @@ def verificar_acero_por_partes():
               f"necesario = 2·(3 − x + {ext:.3f}) = {2 * medio:.4f} m (programa {nec.largo:.4f}, interpolando entre "
               f"puntos); hacen falta {nec.cantidad} bastones",
               abs(nec.largo - 2 * medio) < 0.005 and nec.cantidad == 2 and not nec.cruza)
-    fallan = [x.nombre for x in d.comprobaciones if x.cumple is False]
-    comprobar(f"Simple: con 4.00 m cumple todo (Mu = {d.mu_pos.valor:.2f} ≤ φMn {d.flexion_pos.phi_mn:.2f} kN·m en "
-              f"{d.mu_pos.lugar}): {fallan}", not fallan)
+    fallan = {x.nombre for x in d.comprobaciones if x.cumple is False}
+    # Hasta el 2026-12-10 esta prueba decía "con 4.00 m cumple todo" y pasaba porque cumple era un np.bool_ (y
+    # `is False` no lo veía): 4.00 m no llega al largo necesario de arriba (4.81 m) y la flecha de una 30 × 50
+    # simple de 6 m con 25 kN/m pasa de ℓn/480. La flexión en escalón sí cumple.
+    esperadas = {"Bastones abajo: largo ≥ el necesario", "λΔ·ΔD ≤ ℓn/480"}
+    comprobar(f"Simple: con 4.00 m la flexión en escalón cumple (Mu = {d.mu_pos.valor:.2f} ≤ φMn "
+              f"{d.flexion_pos.phi_mn:.2f} kN·m en {d.mu_pos.lugar}) y fallan solo el largo de los bastones (4.00 < "
+              f"{nec.largo:.2f} m) y la flecha: {sorted(fallan)}",
+              fallan == esperadas and d.mu_pos.valor <= d.flexion_pos.phi_mn)
     # Biempotrada de 6 m, 2 #6 corridas arriba y 2 bastones de 1.00 m en cada apoyo, 30 kN/m
     d, todas = viga(True, 30.0, n=3, n_sup=2, bastones_i=2, bastones_j=2, largo_i=1.0, largo_j=1.0)
     c, w = d.concreto, 1.4 * 30.0
@@ -1690,6 +1696,180 @@ def verificar_columna_fuerte(empotrado=False):
               pisos == 9 and base == 3 and n_barras == 16 and min(razones) >= 1.2)
     comprobar(f"Techo exento (§18.7.3.1): la columna no sigue y Pu < Ag·f'c/10 = {0.1 * col.fc * col.b * col.h:.0f} kN "
               f"en sus {len(exentos)} nudos", len(exentos) == 3 and all(exentos))
+
+
+def verificar_estribos_columna():
+    """Estribos de columnas (etapa 4, 2026-12-10): Vc con Nu (Tabla 22.5.5.1, §22.5.5.1.2), so, lo y Ash/s de
+    la Tabla 18.7.5.4 a mano, Mpr con 1.25fy del diagrama nominal, Ve con el tope de las vigas del nudo
+    (§18.7.6.1.1), Vc = 0 en lo (§18.7.6.2.1), el cortante biaxial (§22.5.1.11), las ramas y hx (§25.7.2.3 y
+    §18.7.5.2), las validaciones, el archivo v15 y uno v14, y que todas las columnas de los dos marcos cumplen."""
+    import json
+    import math
+    import tempfile
+    from dataclasses import replace
+    from pathlib import Path
+    from calculo.concreto import PSI
+    from calculo.diseno import columna as fcol
+    from calculo.diseno import viga as v
+    from ejemplos import marco_viguetas as mv
+    from modelo import archivo
+    from modelo import concreto as cc
+    from modelo.diseno_columna import _cortante, disenar_columnas, mpr_columna, mpr_vigas
+    from modelo.diseno_viga import mpr as mpr_viga
+    from modelo.diseno_viga import seccion_viga
+    from modelo.interaccion import curva_en
+    print("\n===== ESTRIBOS DE COLUMNAS (ACI 318-19 §18.7.5, §18.7.6, §25.7.2 y Tabla 22.5.5.1) =====")
+    pul = v.PULGADA
+    # ---- Vc con Nu: [2λ√f'c + Nu/(6Ag)]·bw·d, el término ≤ 0.05f'c, Vc ≥ 0 y ≤ 5√f'c·bw·d
+    fc, bw, d, ag = 4000 * PSI, 0.70, 0.624, 0.49
+    raiz = math.sqrt(4000) * PSI
+    sin, _e = v.vc(fc, bw, d, 0.0, True)
+    con, _e = v.vc(fc, bw, d, 0.0, True, nu=1000.0, ag=ag)
+    traccion, _e = v.vc(fc, bw, d, 0.0, True, nu=-10000.0, ag=ag)
+    comprobar(f"Vc con Nu = 1000 kN: (2√f'c + Nu/6Ag)·bw·d = {con:.2f} kN (a mano "
+              f"{(2 * raiz + 1000 / (6 * ag)) * bw * d:.2f}); con Nu = 0, {sin:.2f} (2√f'c·bw·d); con tracción de "
+              f"10 000 kN, {traccion:.1f} (Vc ≥ 0)",
+              abs(con - (2 * raiz + 1000 / (6 * ag)) * bw * d) < 1e-9 and abs(sin - 2 * raiz * bw * d) < 1e-9
+              and traccion == 0.0)
+    fc1 = 1000 * PSI                     # con f'c = 1000 psi el tope de 0.05f'c (50 psi) queda por debajo de 5√f'c
+    tope, _e = v.vc(fc1, bw, d, 0.0, True, nu=1e5, ag=ag)
+    comprobar(f"Nu/(6Ag) ≤ 0.05f'c (§22.5.5.1.2): con f'c = 1000 psi y Nu enorme, Vc = (2√1000 + 50) psi·bw·d = "
+              f"{tope:.2f} kN; con 4000 psi, el tope 5√f'c·bw·d",
+              abs(tope - (2 * math.sqrt(1000) + 50) * PSI * bw * d) < 1e-9
+              and abs(v.vc(fc, bw, d, 0.0, True, nu=1e5, ag=ag)[0] - 5 * raiz * bw * d) < 1e-9)
+    # ---- so, lo y el detallado
+    comprobar("so = 4 + (14 − hx)/3 in entre 4 y 6 in (Ec. 18.7.5.3): hx = 14, 11, 8 y 5 in dan 4, 5, 6 y 6",
+              all(abs(fcol.so(hx * pul) - s * pul) < 1e-12 for hx, s in ((14, 4), (11, 5), (8, 6), (5, 6))))
+    comprobar("lo = el mayor de h, ℓu/6 y 18 in (§18.7.5.1): 70 cm con ℓu 2.75 m; ℓu/6 = 60 cm con h 40 y ℓu 3.60; "
+              "18 in con h 30 y ℓu 2.00",
+              abs(fcol.lo_minima(0.70, 2.75) - 0.70) < 1e-12 and abs(fcol.lo_minima(0.40, 3.60) - 0.60) < 1e-12
+              and abs(fcol.lo_minima(0.30, 2.00) - 18 * pul) < 1e-12)
+    comprobar("Estribo mínimo (§25.7.2.2): #3 con barras #8 y #10, #4 con #11; s ≤ 16db, 48db y la menor dimensión",
+              (fcol.estribo_minimo(8), fcol.estribo_minimo(10), fcol.estribo_minimo(11)) == (3, 3, 4)
+              and abs(min(fcol.s_maxima_amarres(v.diametro_barra(8), v.diametro_barra(4), 0.70).values())
+                      - 16 * v.diametro_barra(8)) < 1e-12)
+    # ---- Ash/s de la Tabla 18.7.5.4, en la columna del marco: 70 × 70, rec libre 1.5 in, f'c 4 ksi, fyt 60 ksi
+    fyt = 60000 * PSI
+    rec = 1.5 * pul
+    bc, ach = 0.70 - 2 * rec, (0.70 - 2 * rec) ** 2
+    a = 0.3 * (ag / ach - 1) * fc / fyt * bc
+    b = 0.09 * fc / fyt * bc
+    req, partes = fcol.ash_por_s(fc, fyt, ag, ach, bc, 1000.0, 16)
+    comprobar(f"Ash/s (Tabla 18.7.5.4), 70 × 70 con bc = {bc * 100:.2f} cm: (a) 0.3(Ag/Ach − 1)f'c/fyt·bc = "
+              f"{a * 1e4:.2f} y (b) 0.09f'c/fyt·bc = {b * 1e4:.2f} cm²/m: manda (b), {req * 1e4:.2f}; sin (c) con "
+              "Pu ≤ 0.3Ag·f'c", abs(req - b) < 1e-12 and abs(partes["a"] - a) < 1e-12 and "c" not in partes)
+    pu = 0.35 * ag * fc
+    c_mano = 0.2 * 1.0 * 16 / 14 * pu / (fyt * ach) * bc          # kf = 4000/25 000 + 0.6 = 0.76 → 1; kn = 16/14
+    req_c, partes_c = fcol.ash_por_s(fc, fyt, ag, ach, bc, pu, 16)
+    comprobar(f"Con Pu = 0.35Ag·f'c = {pu:.0f} kN, (c) 0.2·kf·kn·Pu/(fyt·Ach)·bc = {c_mano * 1e4:.2f} cm²/m (kf = 1, "
+              f"kn = 16/14) y manda", abs(req_c - c_mano) < 1e-12 and abs(partes_c["c"] - c_mano) < 1e-12
+              and fcol.kf(fc) == 1.0 and abs(fcol.kn(16) - 16 / 14) < 1e-12)
+    comprobar("Cortante biaxial (§22.5.1.11): 0.6 + 0.6 = 1.2 cumple, 0.8 + 0.8 = 1.6 no, y con una ≤ 0.5 no se suma",
+              fcol.interaccion_biaxial(0.6, 0.6) == (True, 1.2) and fcol.interaccion_biaxial(0.8, 0.8)[0] is False
+              and fcol.interaccion_biaxial(0.4, 0.95)[0] is True)
+    # ---- Las ramas, el apoyo lateral y hx, en la 70 × 70 con 5 barras por cara
+    m = mv.crear_marco()
+    col = next(s.concreto for s in m.secciones.values() if s.concreto and s.concreto.forma == "rectangular")
+    dos, tres = cc.apoyo_columna(replace(col, ramas=2, ramas_b=2)), cc.apoyo_columna(replace(col, ramas=3, ramas_b=3))
+    xs, _ys = cc.filas_columna(col)
+    comprobar(f"Ramas (§25.7.2.3): con 2 × 2 hay dos barras seguidas sin apoyo y hx = {dos['hx'] * 100:.2f} cm (de "
+              f"esquina a esquina); con 3 × 3, una de por medio, hx = {tres['hx'] * 100:.2f} cm y nl = {tres['nl']}",
+              dos["seguidas"] and abs(dos["hx"] - (xs[-1] - xs[0])) < 1e-12 and not tres["seguidas"]
+              and abs(tres["hx"] - (xs[2] - xs[0])) < 1e-12 and tres["nl"] == 8)
+    nombre = m.secciones[m.elementos[next(k for k in m.elementos if m.es_columna(k))].seccion].nombre
+    comprobar(f"El marco: la columna se llama «{nombre}»", nombre == "Concreto 70x70 Nx5 Ny5 #8 E#4@10/15 4x4 ramas")
+    mat = next(k for k, x in m.materiales.items() if x.fc)
+    rechazos = 0
+    for malo in ({"estribo": 4, "s_estribo": 0.0}, {"estribo": 4, "s_estribo": 0.10, "ramas": 6},
+                 {"estribo": 4, "s_estribo": 0.10, "s_centro": 0.05}):
+        try:
+            cc.crear_seccion(m, mat, 0.70, 0.70, col.d, 8, 5, 5, estribos=malo)
+        except ValueError:
+            rechazos += 1
+    comprobar("Se rechazan: s = 0, más ramas que barras en la cara y afuera más junto que en lo", rechazos == 3)
+    # ---- El diseño en el marco
+    res = analizar(m)
+    combinados = {k: combinar(m, res, co) for k, co in comb.aplicables(m).items()}
+    disenos = disenar_columnas(m, res, combinados)
+    d6 = disenos[6]
+    dr = d6.direcciones["y"]
+    pn, mn, _fp, _fm = curva_en(replace(col, fy=1.25 * col.fy), 0)
+    orden = np.argsort(pn)
+    p_medio = (d6.pu_min.valor + d6.pu_max.valor) / 2
+    en_p = float(np.interp(p_medio, np.asarray(pn)[orden], np.abs(np.asarray(mn))[orden]))
+    pn_fy, mn_fy, _f, _m = curva_en(col, 0)
+    orden_fy = np.argsort(pn_fy)
+    con_fy = float(np.interp(p_medio, np.asarray(pn_fy)[orden_fy], np.abs(np.asarray(mn_fy))[orden_fy]))
+    comprobar(f"Mpr de la columna: en P = {p_medio:.0f} kN, el Mn de la curva con 1.25fy ({en_p:.1f} kN·m, {en_p / con_fy:.3f} "
+              f"veces el de fy, {con_fy:.1f}) = el del programa con ese P; en el rango de Pu de las 13 "
+              f"({d6.pu_min.valor:.0f} a {d6.pu_max.valor:.0f} kN), el mayor: {dr.mpr:.1f} kN·m",
+              abs(mpr_columna(col, 0, p_medio, p_medio) - en_p) < 1e-9 and dr.mpr >= en_p and en_p > con_fy)
+    el = m.elementos[6]
+    vigas = [k for k, e in m.elementos.items() if not m.es_columna(k) and el.nj in (e.ni, e.nj)
+             and seccion_viga(m, k) is not None]
+    suma = sum(mpr_viga(seccion_viga(m, k), "i" if m.elementos[k].ni == el.nj else "j",
+                        geometria(m, k)[0][0][1] * (1 if m.elementos[k].ni == el.nj else -1) > 0)
+               for k in vigas)
+    direccion = np.array(geometria(m, 6)[0][1], dtype=float)
+    calculado, columnas = mpr_vigas(m, 6, el.nj, direccion)
+    comprobar(f"Ve con el tope de las vigas (§18.7.6.1.1), columna 6: arriba ΣMpr de las vigas = {calculado:.1f} kN·m "
+              f"(Mpr− de una + Mpr+ de la otra, {suma:.1f}) entre {columnas} columnas; Ve = (M abajo + M arriba)/ℓu = "
+              f"({dr.extremos[0]:.1f} + {dr.extremos[1]:.1f})/{d6.lu:.2f} = {dr.ve:.1f} kN",
+              columnas == 2 and abs(max(calculado, suma) - calculado) < 1e-6
+              and abs(dr.extremos[1] - min(dr.mpr, calculado / 2)) < 1e-9
+              and abs(dr.ve - sum(dr.extremos) / d6.lu) < 1e-9)
+    fuera = d6.direcciones["z"]
+    comprobar(f"Fuera del plano del marco no llega ninguna viga: sin Ve (queda el Vu del análisis, "
+              f"{fuera.vu.valor:.1f} kN)", fuera.ve == 0.0 and not fuera.vc_cero)
+    limite = col.b * col.h * col.fc / 20
+    comprobar(f"Vc = 0 en lo (§18.7.6.2.1): la menor Pu con sismo, {d6.pu_min_sismo:.0f} kN, < Ag·f'c/20 = "
+              f"{limite:.0f} kN y Ve es más de la mitad del cortante de diseño",
+              dr.vc_cero and d6.pu_min_sismo < limite
+              and next(z for z in dr.zonas if z.zona == "confinada").vc == 0.0
+              and next(z for z in dr.zonas if z.zona == "fuera").vc > 0)
+    d6.pu_min_sismo = limite + 1.0
+    zonas = cc.zonas_columna(col, d6.xi, d6.xj, d6.lo)
+    x = np.unique(np.concatenate([np.linspace(d6.xi, d6.xj, 11), [z[1] for z in zonas]]))
+    _cortante(m, d6, col, dr, zonas, x)
+    comprobar("Con la menor Pu con sismo por encima de Ag·f'c/20, Vc ya no se anula en lo",
+              not dr.vc_cero and next(z for z in dr.zonas if z.zona == "confinada").vc > 0)
+    # ---- Todas las columnas de los dos marcos cumplen
+    for empotrado in (False, True):
+        me = mv.crear_marco(empotrado=empotrado)
+        re = analizar(me)
+        ds = disenar_columnas(me, re, {k: combinar(me, re, co) for k, co in comb.aplicables(me).items()})
+        fallan = {eid: [x.nombre for x in dd.comprobaciones if x.cumple is False] for eid, dd in ds.items()}
+        fallan = {k: f for k, f in fallan.items() if f or ds[k].error}
+        dc = max(dd.dc_cortante for dd in ds.values())
+        comprobar(f"Marco {'empotrado' if empotrado else 'articulado'}: las {len(ds)} columnas cumplen sus estribos "
+                  f"(#4 de 4 × 4 ramas a 10/15 cm; D/C de cortante máximo {dc:.2f}) {fallan or ''}",
+                  len(ds) == 12 and not fallan and dc <= 1.0)
+    # ---- Sin pórtico especial: ni Ve ni §18.7
+    m.portico_especial = False
+    normal = disenar_columnas(m, res, combinados)[6]
+    comprobar("Sin pórtico especial no hay Ve ni comprobaciones de §18.7",
+              normal.direcciones["y"].ve == 0.0 and not any("18.7" in x.grupo for x in normal.comprobaciones))
+    m.portico_especial = True
+    # ---- Archivo: v15 de ida y vuelta, y una v14 sin estribos de columna
+    with tempfile.TemporaryDirectory() as tmp:
+        ruta = Path(tmp) / "marco.json"
+        archivo.guardar(m, ruta)
+        abierto, _vista = archivo.abrir(ruta)
+        sid = m.elementos[6].seccion
+        comprobar(f"Archivo versión {archivo.VERSION_FORMATO}: los estribos de la columna vuelven iguales",
+                  archivo.VERSION_FORMATO == 15 and abierto.secciones[sid].concreto == m.secciones[sid].concreto)
+        guardado = json.loads(ruta.read_text(encoding="utf-8"))
+        sec = guardado["secciones"][str(sid)]["concreto"]
+        sec.pop("ramas_b")
+        sec.update(estribo=0, s_estribo=0.0, s_centro=0.0, ramas=2)
+        guardado["secciones"][str(sid)]["nombre"] = "Concreto 70x70 Nx5 Ny5 #8"
+        guardado["version_formato"] = 14
+        ruta.write_text(json.dumps(guardado), encoding="utf-8")
+        viejo, _vista = archivo.abrir(ruta)
+        c14 = viejo.secciones[sid].concreto
+        pista = disenar_columnas(viejo, analizar(viejo))[6]
+        comprobar("Un archivo de la versión 14 abre con la columna sin estribos y ramas_b = 2; su revisión pide "
+                  "definirlos", c14.estribo == 0 and c14.ramas_b == 2 and pista.error and "Definir" in pista.pista)
 
 
 def verificar_losa_viguetas():
@@ -2719,6 +2899,7 @@ if __name__ == "__main__":
     verificar_columna_fuerte()
     verificar_marco_empotrado()
     verificar_columna_fuerte(empotrado=True)
+    verificar_estribos_columna()
     verificar_losa_viguetas()
     verificar_reparto_parcial()
     verificar_carga_trapezoidal()

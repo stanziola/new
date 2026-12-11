@@ -31,11 +31,12 @@ Separación de las barras (§25.2.1 y 25.2.2, p. 469):
 - En dos o más capas, las de arriba van sobre las de abajo con 1 in libre entre capas. Las capas se
   llenan desde afuera: dt = h − rec − d_estribo − db/2 y d es el centroide de todas las barras.
 
-Cortante (Nu = 0: vigas y viguetas sin carga axial):
-- Vc de la Tabla 22.5.5.1 (p. 406). Con Av ≥ Av,min: el mayor de (a) 2λ√f'c·bw·d y (b)
-  8λ·ρw^(1/3)·√f'c·bw·d (la tabla permite cualquiera de las dos). Con Av < Av,min (sin estribos):
-  (c) 8·λs·λ·ρw^(1/3)·√f'c·bw·d, con λs = √(2/(1 + d/10)) ≤ 1, d en pulgadas (§22.5.5.1.3, p. 407) y
-  ρw = As/(bw·d). Vc ≤ 5λ√f'c·bw·d (§22.5.5.1.1, p. 407).
+Cortante (vigas y viguetas sin carga axial, Nu = 0; las columnas, con su Nu):
+- Vc de la Tabla 22.5.5.1 (p. 406). Con Av ≥ Av,min: el mayor de (a) [2λ√f'c + Nu/(6Ag)]·bw·d y (b)
+  [8λ·ρw^(1/3)·√f'c + Nu/(6Ag)]·bw·d (la tabla permite cualquiera de las dos). Con Av < Av,min (sin
+  estribos): (c) [8·λs·λ·ρw^(1/3)·√f'c + Nu/(6Ag)]·bw·d, con λs = √(2/(1 + d/10)) ≤ 1, d en pulgadas
+  (§22.5.5.1.3, p. 407) y ρw = As/(bw·d). Nu positiva en compresión y negativa en tracción, con
+  Nu/(6Ag) ≤ 0.05f'c (§22.5.5.1.2, p. 407); Vc ≥ 0 y Vc ≤ 5λ√f'c·bw·d (§22.5.5.1.1, p. 407).
 - Av,min/s = el mayor de 0.75√f'c·bw/fyt y 50·bw/fyt (Tabla 9.6.3.4, p. 140).
 - Vs = Av·fyt·d/s (§22.5.8.5.3, p. 412). φ = 0.75 (Tabla 21.2.1(b), p. 393).
 - Vs requerido: φVn ≥ Vu (§9.5.1.1, p. 135) con Vn = Vc + Vs (§22.5.1.1, p. 403), así que
@@ -283,18 +284,22 @@ def lambda_s(d):
     return min(1.0, math.sqrt(2 / (1 + d / PULGADA / 10)))
 
 
-def vc(fc, bw, d, As, con_av_min, lam=1.0):
-    """(Vc en kN, ecuación de la Tabla 22.5.5.1 usada: "a", "b" o "c"), con Nu = 0.
+def vc(fc, bw, d, As, con_av_min, lam=1.0, nu=0.0, ag=None):
+    """(Vc en kN, ecuación de la Tabla 22.5.5.1 usada: "a", "b" o "c").
     con_av_min: True si Av ≥ Av,min (entonces el mayor de (a) y (b)); False: la (c), con λs.
-    Con el tope de §22.5.5.1.1."""
+    nu: la fuerza axial Nu en kN, positiva en compresión y negativa en tracción (nota 1 de la tabla), con
+    ag el área bruta (m²): suma Nu/(6Ag) dentro del corchete, como esfuerzo, sin pasar de 0.05f'c
+    (§22.5.5.1.2, p. 407). Con nu = 0 (vigas y viguetas), lo de siempre.
+    Vc ≥ 0 (nota 2) y con el tope de §22.5.5.1.1."""
     raiz = _raiz(fc) * PSI                           # √f'c, como esfuerzo en kN/m²
     rho_w = max(As, 0.0) / (bw * d)
+    axial = min(nu / (6 * ag), 0.05 * fc) if nu and ag else 0.0      # kN/m²
     if con_av_min:
-        va = 2 * lam * raiz * bw * d
-        vb = 8 * lam * rho_w ** (1 / 3) * raiz * bw * d
+        va = (2 * lam * raiz + axial) * bw * d
+        vb = (8 * lam * rho_w ** (1 / 3) * raiz + axial) * bw * d
         valor, ecuacion = (va, "a") if va >= vb else (vb, "b")
     else:
-        valor, ecuacion = 8 * lambda_s(d) * lam * rho_w ** (1 / 3) * raiz * bw * d, "c"
+        valor, ecuacion = (8 * lambda_s(d) * lam * rho_w ** (1 / 3) * raiz + axial) * bw * d, "c"
     return max(0.0, min(valor, 5 * lam * raiz * bw * d)), ecuacion
 
 

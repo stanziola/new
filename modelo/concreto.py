@@ -92,10 +92,29 @@ def _cm(x):
     return f"{round(x * 100, 1):g}"
 
 
-def nombre_seccion(b, h, nx, ny, barra, fy=FY_DEFECTO):
-    """Nombre automático, siempre en cm y MPa: "Concreto 20x20 Nx5 Ny6 #6". Si el acero no es el de
-    Grado 60, se agrega su fy: "Concreto 20x20 Nx5 Ny6 #6 fy 276 MPa"."""
-    nombre = f"Concreto {_cm(b)}x{_cm(h)} Nx{nx} Ny{ny} #{barra}"
+def texto_estribos_columna(estribo=0, s_estribo=0.0, s_centro=0.0, zona_extremo=0.0, ramas=2, ramas_b=2,
+                           medida=None, **_otros):
+    """Los estribos de una columna rectangular en su nombre, con las medidas escritas por medida(x) (en cm si
+    no se da): " E#4@10/15 lo 90 4x4 ramas" (s en la zona confinada / afuera; lo solo si no es el mínimo
+    automático; ramas paralelas a h x paralelas a b, si no son 2 y 2). "" sin estribos."""
+    if not estribo:
+        return ""
+    s = medida or _cm
+    texto = f" E#{estribo}@{s(s_estribo)}"
+    if s_centro and abs(s_centro - s_estribo) > TOL:
+        texto += f"/{s(s_centro)}"
+    if zona_extremo:
+        texto += f" lo {s(zona_extremo)}"
+    if (ramas, ramas_b) != (2, 2):
+        texto += f" {ramas}x{ramas_b} ramas"
+    return texto
+
+
+def nombre_seccion(b, h, nx, ny, barra, fy=FY_DEFECTO, **estribos):
+    """Nombre automático, siempre en cm y MPa: "Concreto 20x20 Nx5 Ny6 #6", con sus estribos si los tiene
+    ("… #8 E#4@10/15 4x4 ramas", texto_estribos_columna). Si el acero no es el de Grado 60, se agrega su fy:
+    "Concreto 20x20 Nx5 Ny6 #6 fy 276 MPa"."""
+    nombre = f"Concreto {_cm(b)}x{_cm(h)} Nx{nx} Ny{ny} #{barra}" + texto_estribos_columna(**estribos)
     return nombre if abs(fy - FY_DEFECTO) < 1e-6 * FY_DEFECTO else f"{nombre} fy {round(fy / 1000):g} MPa"
 
 
@@ -104,28 +123,99 @@ def nombre_material(fc):
     return f"Concreto f'c {round(fc / 1000, 1):g} MPa"
 
 
-def _igual(c, b, h, d, barra, nx, ny, fy, acero=None):
-    return (c is not None and c.forma == "rectangular" and c.barra == barra and c.nx == nx and c.ny == ny
+CAMPOS_ESTRIBOS_COLUMNA = ("estribo", "s_estribo", "s_centro", "zona_extremo", "ramas", "ramas_b")
+
+
+def estribos_columna(c):
+    """{campo: valor} de los estribos de una columna rectangular (los de CAMPOS_ESTRIBOS_COLUMNA y
+    acero_estribo), como los recibe crear_seccion; vacío sin estribos."""
+    if c is None or c.forma != "rectangular" or not c.estribo:
+        return {}
+    return {**{k: getattr(c, k) for k in CAMPOS_ESTRIBOS_COLUMNA}, "acero_estribo": c.acero_estribo}
+
+
+def recubrimiento_columna(c):
+    """El recubrimiento libre (m) de una columna rectangular con estribos: d − db/2 − d_estribo."""
+    return c.d - diametro_barra(c.barra) / 2 - _d_estribo(c.estribo)
+
+
+def _estribos_de_columna(modelo, estribos, b, h, d, barra, nx, ny, acero, fy, crear=True):
+    """Los campos del Concreto para los estribos de una columna rectangular, normalizados y validados:
+    estribo, s_estribo, s_centro, zona_extremo, ramas, ramas_b, acero_estribo y fyt. Sin estribos (None o
+    estribo 0): estribo 0, ramas 2 × 2 y el acero de las barras. s_centro igual a s_estribo se guarda como 0
+    (la misma); afuera no puede ser más denso que en lo. Las ramas van sobre barras de su cara: las paralelas
+    a h (ramas) sobre las nx de las caras de arriba y abajo; las paralelas a b (ramas_b), sobre las ny filas.
+    crear=False (para buscar) no crea un acero que falte."""
+    estribos = dict(estribos or {})
+    numero = int(estribos.get("estribo", 0) or 0)
+    if not numero:
+        return dict(estribo=0, s_estribo=0.0, s_centro=0.0, zona_extremo=0.0, ramas=2, ramas_b=2,
+                    acero_estribo=acero, fyt=fy)
+    s_lo = float(estribos.get("s_estribo", 0.0))
+    s_fuera = float(estribos.get("s_centro", 0.0) or 0.0)
+    lo = float(estribos.get("zona_extremo", 0.0) or 0.0)
+    ramas, ramas_b = int(estribos.get("ramas", 2)), int(estribos.get("ramas_b", 2))
+    if s_lo <= 0:
+        raise ValueError("La separación de los estribos en la zona confinada debe ser positiva")
+    if s_fuera < 0 or lo < 0:
+        raise ValueError("La separación fuera de lo y el largo lo no pueden ser negativos")
+    if s_fuera and s_fuera < s_lo - TOL:
+        raise ValueError("Fuera de la zona confinada los estribos no pueden ir más juntos que en ella")
+    if abs(s_fuera - s_lo) < TOL:
+        s_fuera = 0.0
+    if not 2 <= ramas <= max(2, nx) or not 2 <= ramas_b <= max(2, ny):
+        raise ValueError(f"Las ramas van sobre barras de su cara: entre 2 y {max(2, nx)} paralelas a h y entre 2 "
+                         f"y {max(2, ny)} paralelas a b")
+    if d - diametro_barra(barra) / 2 - _d_estribo(numero) <= 0:
+        raise ValueError("El estribo no cabe: d − db/2 − d del estribo (el recubrimiento libre) debe ser positivo")
+    acero_estribo = estribos.get("acero_estribo")
+    if acero_estribo is None:
+        acero_estribo = acero
+    mat = modelo.materiales.get(acero_estribo)
+    if not es_acero(mat):
+        if crear:
+            raise ValueError("Elige un acero de refuerzo para los estribos")
+        fyt = fy
+    else:
+        fyt = mat.fy
+    return dict(estribo=numero, s_estribo=s_lo, s_centro=s_fuera, zona_extremo=lo, ramas=ramas, ramas_b=ramas_b,
+                acero_estribo=acero_estribo, fyt=fyt)
+
+
+def _igual(c, b, h, d, barra, nx, ny, fy, acero=None, estribos=None):
+    if not (c is not None and c.forma == "rectangular" and c.barra == barra and c.nx == nx and c.ny == ny
             and all(abs(x - y) < TOL for x, y in ((c.b, b), (c.h, h), (c.d, d)))
-            and abs(c.fy - fy) < 1e-6 * fy and _mismo_acero(c, acero))
+            and abs(c.fy - fy) < 1e-6 * fy and _mismo_acero(c, acero)):
+        return False
+    e = estribos or {"estribo": 0}
+    if c.estribo != e["estribo"]:
+        return False
+    if not c.estribo:
+        return True
+    return (c.ramas == e["ramas"] and c.ramas_b == e["ramas_b"]
+            and all(abs(getattr(c, k) - e[k]) < TOL for k in ("s_estribo", "s_centro", "zona_extremo"))
+            and (e["acero_estribo"] is None or c.acero_estribo is None or c.acero_estribo == e["acero_estribo"]))
 
 
-def buscar_seccion(modelo, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero=None):
-    """ID de una sección rectangular con exactamente esos datos, ese material y ese acero (sin acero:
-    el del modelo con ese fy), o None. No crea nada."""
+def buscar_seccion(modelo, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero=None, estribos=None):
+    """ID de una sección rectangular con exactamente esos datos, ese material, ese acero (sin acero:
+    el del modelo con ese fy) y esos estribos (estribos_columna; None: sin estribos), o None. No crea nada."""
     if acero is not None and es_acero(modelo.materiales.get(acero)):
         fy = modelo.materiales[acero].fy
     else:
         acero = buscar_acero(modelo, fy)
+    try:
+        buscados = _estribos_de_columna(modelo, estribos, b, h, d, barra, nx, ny, acero, fy, crear=False)
+    except ValueError:
+        return None
     for sid, sec in modelo.secciones.items():
-        if sec.material == material and _igual(sec.concreto, b, h, d, barra, nx, ny, fy, acero):
+        if sec.material == material and _igual(sec.concreto, b, h, d, barra, nx, ny, fy, acero, buscados):
             return sid
     return None
 
 
-def crear_seccion(modelo, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero=None):
-    """Crea la sección rectangular de concreto (con nombre y propiedades) y devuelve su ID. acero: el ID
-    del acero de sus barras (sin él, el del modelo con ese fy, que se crea si falta)."""
+def _concreto_rectangular(modelo, material, b, h, d, barra, nx, ny, fy, acero, estribos):
+    """(Concreto validado, material) de una sección rectangular."""
     mat = modelo.materiales.get(material)
     if mat is None or mat.fc is None:
         raise ValueError("Elige un material de concreto")
@@ -133,18 +223,31 @@ def crear_seccion(modelo, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero
         raise ValueError("d debe ser positivo y menor que la mitad de b y de h")
     _positivos(fy=fy)
     acero, fy = _acero(modelo, acero, fy)
-    concreto = Concreto(forma="rectangular", fc=mat.fc, d=d, barra=barra, b=b, h=h, nx=nx, ny=ny, fy=fy,
-                        acero=acero, acero_estribo=acero, fyt=fy)
+    datos = _estribos_de_columna(modelo, estribos, b, h, d, barra, nx, ny, acero, fy)
+    return Concreto(forma="rectangular", fc=mat.fc, d=d, barra=barra, b=b, h=h, nx=nx, ny=ny, fy=fy,
+                    acero=acero, **datos)
+
+
+def _nombre_rectangular(c):
+    return nombre_seccion(c.b, c.h, c.nx, c.ny, c.barra, c.fy,
+                          **{k: getattr(c, k) for k in CAMPOS_ESTRIBOS_COLUMNA})
+
+
+def crear_seccion(modelo, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero=None, estribos=None):
+    """Crea la sección rectangular de concreto (con nombre y propiedades) y devuelve su ID. acero: el ID
+    del acero de sus barras (sin él, el del modelo con ese fy, que se crea si falta). estribos: los de una
+    columna ({estribo, s_estribo, s_centro, zona_extremo, ramas, ramas_b, acero_estribo}; None: sin estribos)."""
+    concreto = _concreto_rectangular(modelo, material, b, h, d, barra, nx, ny, fy, acero, estribos)
     a, iy, iz, j = propiedades_rectangulo(b, h)
-    return modelo.agregar_seccion(nombre_seccion(b, h, nx, ny, barra, fy), a, iy, iz, j, concreto, material)
+    return modelo.agregar_seccion(_nombre_rectangular(concreto), a, iy, iz, j, concreto, material)
 
 
-def buscar_o_crear_seccion(modelo, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero=None):
+def buscar_o_crear_seccion(modelo, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero=None, estribos=None):
     """La sección con esos datos: la que ya existe o una nueva. Devuelve (ID, True si es nueva)."""
-    sid = buscar_seccion(modelo, material, b, h, d, barra, nx, ny, fy, acero)
+    sid = buscar_seccion(modelo, material, b, h, d, barra, nx, ny, fy, acero, estribos)
     if sid is not None:
         return sid, False
-    return crear_seccion(modelo, material, b, h, d, barra, nx, ny, fy, acero), True
+    return crear_seccion(modelo, material, b, h, d, barra, nx, ny, fy, acero, estribos), True
 
 
 # ---------------------------------------------------------------- Sección T (vigas y viguetas)
@@ -268,7 +371,7 @@ def nombre_automatico(c):
     if c.forma == "viga":
         return _nombre_de_viga(c)
     if c.forma == "rectangular":
-        return nombre_seccion(c.b, c.h, c.nx, c.ny, c.barra, c.fy)
+        return _nombre_rectangular(c)
     return None
 
 
@@ -668,6 +771,73 @@ def ramas_viga(c):
     return [lado] + [afuera[i] for i in _sobre(c.ramas, len(afuera))][1:-1] + [c.b - lado]
 
 
+# ---------------------------------------------------------------- Estribos de columnas rectangulares
+def filas_columna(c):
+    """(xs, ys): centros a lo ancho b (m) de las nx barras de las caras de arriba y abajo, y a lo alto h de
+    las ny filas, como las pone el cálculo de interacción (modelo/interaccion.posiciones_barras): en las
+    filas de en medio solo hay una barra en cada costado."""
+    xs = _a_lo_ancho(c.nx, c.d, c.b)
+    ys = [c.d + j * (c.h - 2 * c.d) / (c.ny - 1) for j in range(c.ny)] if c.ny > 1 else [c.h / 2]
+    return xs, ys
+
+
+def ramas_columna(c):
+    """(en_b, en_h): las ramas de los estribos de una columna. en_b, la posición a lo ancho b (m) de cada rama
+    paralela a h (`ramas`: los dos lados del aro, en su eje a rec + d_estribo/2 de la cara, y los ganchos
+    sobre barras de las caras de arriba y abajo, repartidos de forma simétrica); en_h, lo mismo a lo alto h de
+    las paralelas a b (`ramas_b`, sobre las filas). Vacías sin estribos."""
+    if c.forma != "rectangular" or not c.estribo:
+        return [], []
+    lado = recubrimiento_columna(c) + _d_estribo(c.estribo) / 2
+    xs, ys = filas_columna(c)
+    en_b = [lado] + [xs[i] for i in _sobre(c.ramas, len(xs))][1:-1] + [c.b - lado]
+    en_h = [lado] + [ys[j] for j in _sobre(c.ramas_b, len(ys))][1:-1] + [c.h - lado]
+    return en_b, en_h
+
+
+def apoyo_columna(c):
+    """El apoyo lateral de las barras de la periferia de una columna con estribos (§25.7.2.3 y §18.7.5.2):
+    una barra está apoyada si una rama pasa por ella (las esquinas siempre). Devuelve un dict:
+    - "seguidas": True si en alguna cara hay dos barras seguidas sin apoyo (§25.7.2.3(a) pide una de por medio);
+    - "libre": la mayor distancia libre (m) de una barra sin apoyo a la apoyada de cada lado (§25.7.2.3(b));
+    - "hx": la mayor distancia entre centros de barras apoyadas vecinas alrededor del perímetro (§18.7.5.2(e));
+    - "nl": cuántas barras de la periferia están apoyadas (para kn, Ec. 18.7.5.4b);
+    - "todas": True si todas las de la periferia lo están (§18.7.5.2(f));
+    - "texto": un resumen."""
+    xs, ys = filas_columna(c)
+    db = diametro_barra(c.barra)
+    caras = [(xs, set(_sobre(c.ramas, len(xs)))), (ys, set(_sobre(c.ramas_b, len(ys))))]
+    seguidas, libre, hx, todas = False, 0.0, 0.0, True
+    for posiciones, apoyadas in caras:
+        marcas = [k in apoyadas for k in range(len(posiciones))]
+        todas = todas and all(marcas)
+        seguidas = seguidas or any(not a and not b for a, b in zip(marcas, marcas[1:]))
+        puestas = [p for p, a in zip(posiciones, marcas) if a]
+        hx = max([hx] + [b - a for a, b in zip(puestas, puestas[1:])])
+        for p, a in zip(posiciones, marcas):
+            if not a:
+                lados = [abs(p - q) - db for q in puestas]
+                antes = [abs(p - q) - db for q in puestas if q < p]
+                despues = [abs(p - q) - db for q in puestas if q > p]
+                libre = max(libre, max(min(antes, default=0.0), min(despues, default=0.0)) if lados else 0.0)
+    sup_x, sup_y = len(caras[0][1]), len(caras[1][1])
+    nl = 2 * sup_x + 2 * max(0, sup_y - 2) if len(ys) > 1 else sup_x
+    texto = (f"caras de arriba y abajo: {sup_x} de {len(xs)} barras con rama ({c.ramas} ramas paralelas a h); "
+             f"costados: {sup_y} de {len(ys)} ({c.ramas_b} paralelas a b); hx = {hx * 100:.1f} cm")
+    return {"seguidas": seguidas, "libre": libre, "hx": hx, "nl": nl, "todas": todas, "texto": texto}
+
+
+def zonas_columna(c, xi, xj, lo):
+    """[(x0, x1, s, zona)]: los tramos de estribos de una columna entre sus caras xi y xj (m desde el nodo i):
+    "confinada" en un largo lo desde cada cara, con s_estribo, y "fuera" en el medio, con s_centro (si es 0, la
+    misma). Si las dos zonas confinadas se tocan, toda la columna va confinada (una sola, "confinada")."""
+    s = c.s_estribo if c.estribo else 0.0
+    afuera = c.s_centro if c.s_centro > 0 else s
+    if xj - xi - 2 * lo < max(afuera, TOL):
+        return [(xi, xj, s, "confinada")]
+    return [(xi, xi + lo, s, "confinada"), (xi + lo, xj - lo, afuera, "fuera"), (xj - lo, xj, s, "confinada")]
+
+
 def _validar_viga(modelo, material, c):
     mat = modelo.materiales.get(material)
     if mat is None or mat.fc is None:
@@ -927,27 +1097,22 @@ def cambiar_material(modelo, mid, nombre, fc=None, e=None, g=None, gamma=None, f
     return uso_material(modelo, mid)
 
 
-def cambiar_seccion(modelo, sid, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero=None):
-    """Cambia una sección de concreto en su lugar (todas sus barras la toman, con su material).
+def cambiar_seccion(modelo, sid, material, b, h, d, barra, nx, ny, fy=FY_DEFECTO, acero=None, estribos=None):
+    """Cambia una sección de concreto en su lugar (todas sus barras la toman, con su material). estribos:
+    los de una columna (como en crear_seccion; None: sin estribos).
 
     No se permite que quede igual a otra sección: habría dos con el mismo nombre y los mismos datos.
     Devuelve las barras que la usan.
     """
-    mat = modelo.materiales.get(material)
-    if mat is None or mat.fc is None:
-        raise ValueError("Elige un material de concreto")
-    if not 0 < d < min(b, h) / 2:
-        raise ValueError("d debe ser positivo y menor que la mitad de b y de h")
-    _positivos(fy=fy)
-    acero, fy = _acero(modelo, acero, fy)
-    otra = buscar_seccion(modelo, material, b, h, d, barra, nx, ny, fy, acero)
+    concreto = _concreto_rectangular(modelo, material, b, h, d, barra, nx, ny, fy, acero, estribos)
+    otra = buscar_seccion(modelo, material, b, h, d, barra, nx, ny, concreto.fy, concreto.acero,
+                          estribos_columna(concreto))
     if otra is not None and otra != sid:
         raise ValueError(f"Ya existe una sección igual: {modelo.secciones[otra].nombre}")
     sec = modelo.secciones[sid]
-    sec.concreto = Concreto(forma="rectangular", fc=mat.fc, d=d, barra=barra, b=b, h=h, nx=nx, ny=ny, fy=fy,
-                            acero=acero, acero_estribo=acero, fyt=fy)
+    sec.concreto = concreto
     sec.material = material
-    sec.nombre = nombre_seccion(b, h, nx, ny, barra, fy)
+    sec.nombre = _nombre_rectangular(concreto)
     sec.a, sec.iy, sec.iz, sec.j = propiedades_rectangulo(b, h)
     barras = uso_seccion(modelo, sid)
     for eid in barras:

@@ -97,10 +97,12 @@ def nombre_acero(fy):
     return f"Acero Grado {grado} ({fy_corto(fy)})" if grado else f"Acero {fy_corto(fy)}"
 
 
-def nombre_rectangular(b, h, nx, ny, barra, fy=FY_DEFECTO):
-    """Nombre automático de una sección rectangular, en la unidad de sección: "Concreto 30x50 Nx3 Ny2 #6".
+def nombre_rectangular(b, h, nx, ny, barra, fy=FY_DEFECTO, **estribos):
+    """Nombre automático de una sección rectangular, en la unidad de sección: "Concreto 30x50 Nx3 Ny2 #6",
+    con sus estribos si es de columna y los tiene ("… E#4@10/15 3x3 ramas", cc.texto_estribos_columna).
     Si el acero no es Grado 60, con su fy en la unidad de esfuerzo: "… #6 fy 40 ksi"."""
     texto = f"Concreto {formato.compacto(b, 'seccion')}x{formato.compacto(h, 'seccion')} Nx{nx} Ny{ny} #{barra}"
+    texto += cc.texto_estribos_columna(medida=lambda x: formato.compacto(x, 'seccion'), **estribos)
     if abs(fy - FY_DEFECTO) >= 1e-6 * FY_DEFECTO:
         texto += f" fy {formato.compacto(fy, 'esfuerzo')} {unidades.simbolo('esfuerzo')}"
     return texto
@@ -139,8 +141,7 @@ def _automatico(sec):
     if c is not None and c.forma == "T":
         return sec.nombre == cc.nombre_seccion_T(c.b, c.h, c.bf, c.hf, c.nx, c.barra, c.fy, c.barra_sup, c.n_sup,
                                                  c.estribo, c.s_estribo)
-    return (c is not None and c.forma == "rectangular"
-            and sec.nombre == cc.nombre_seccion(c.b, c.h, c.nx, c.ny, c.barra, c.fy))
+    return c is not None and c.forma == "rectangular" and sec.nombre == cc.nombre_automatico(c)
 
 
 def nombre(obj, modelo=None):
@@ -164,7 +165,8 @@ def nombre(obj, modelo=None):
     elif c.forma == "T":
         texto = nombre_T(c.b, c.h, c.bf, c.hf, c.nx, c.barra, c.fy, c.barra_sup, c.n_sup, c.estribo, c.s_estribo)
     else:
-        texto = nombre_rectangular(c.b, c.h, c.nx, c.ny, c.barra, c.fy)
+        texto = nombre_rectangular(c.b, c.h, c.nx, c.ny, c.barra, c.fy,
+                                   **{k: getattr(c, k) for k in cc.CAMPOS_ESTRIBOS_COLUMNA})
     if modelo is not None:
         gemelas = [s for s in modelo.secciones.values()
                    if s is not obj and s.nombre == obj.nombre and s.material != obj.material]

@@ -56,6 +56,10 @@
   max(k, 2) corridas y el resto como bastones en los dos apoyos, de largo ℓn/3 (modelo/concreto.migrar_corridas).
   Además, las vigas continuas ("vigas_continuas": {id: [IDs de barra en orden]}, con su contador
   "continua"); los anteriores abren sin ninguna.
+- Versión 15 (diciembre de 2026): los estribos de las columnas rectangulares (con los campos que ya tenían
+  las vigas: "estribo", "s_estribo" en la zona confinada lo, "s_centro" afuera, "zona_extremo" = lo y
+  "ramas", paralelas a h, más "ramas_b", paralelas a b). Los anteriores abren con sus columnas sin estribos
+  y ramas_b = 2.
 - E y G de los materiales de concreto (los que tienen f'c) se recalculan al abrir con f'c y γ
   (calculo/concreto.modulos): el E guardado no se usa. Así, los archivos guardados cuando E era
   57 000·√f'c pasan a la Ec. 19.2.2.1.a como los nuevos (decisión del usuario, noviembre de 2026).
@@ -74,8 +78,8 @@ from modelo.ejes import Ejes, desde_nodos
 from modelo.estructura import (NOMBRE_CARGA_VIVA, NOMBRE_MUERTA_ADICIONAL, NOMBRE_PESO_PROPIO, CargaBarra,
                                CargaNodal, Caso, Combinacion, Concreto, Elemento, Material, Modelo, Nodo, Seccion)
 
-VERSION_FORMATO = 14
-VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+VERSION_FORMATO = 15
+VERSIONES_LEIDAS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
 CONTADORES = {"nodo", "elem", "mat", "sec", "caso", "carga", "combo", "losa", "pano", "continua"}
 UNIDADES_INTERNAS = {"fuerza": "kN", "longitud": "m"}
 

@@ -103,6 +103,21 @@ def dibujar_seccion(p, c, ancho_px, alto_px):
                 for x in cc.ramas_viga(c)[1:-1]:
                     xp = centro_x + (x - c.b / 2) * escala
                     p.drawLine(QPointF(xp, abajo - r * escala), QPointF(xp, abajo - (c.h - r) * escala))
+        elif c.forma == "rectangular" and c.estribo and cc.recubrimiento_columna(c) > 0:   # aro y ganchos
+            de = diametro_barra(c.estribo)
+            en_b, en_h = cc.ramas_columna(c)
+            r = en_b[0]                                          # el eje del aro
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(colores.INTERFAZ_TEXTO), max(de * escala, 1.0)))
+            p.drawRect(QRectF(centro_x + (r - c.b / 2) * escala, abajo - (c.h - r) * escala,
+                              (c.b - 2 * r) * escala, (c.h - 2 * r) * escala))
+            for x in en_b[1:-1]:                                 # paralelas a h
+                xp = centro_x + (x - c.b / 2) * escala
+                p.drawLine(QPointF(xp, abajo - r * escala), QPointF(xp, abajo - (c.h - r) * escala))
+            for y in en_h[1:-1]:                                 # paralelas a b
+                yp = abajo - y * escala
+                p.drawLine(QPointF(centro_x + (r - c.b / 2) * escala, yp),
+                           QPointF(centro_x + (c.b / 2 - r) * escala, yp))
     p.setPen(QPen(QColor(colores.INTERFAZ_DESHABILITADO), 1))
     p.drawText(QRectF(x0, y0 + alto + 4, ancho, margen - 8), Qt.AlignHCenter | Qt.AlignTop,
                f"{'bw' if es_t else 'b'} = {formato.cantidad(c.b, 'seccion')}")
@@ -280,8 +295,10 @@ class FormularioOtroMaterial(QWidget):
 # ---------------------------------------------------------------- Secciones
 class FormularioSeccion(QWidget):
     """Sección rectangular de concreto: material, b, h, d, barra, Nx, Ny y el acero de sus barras (un
-    material de Definir → Materiales, que da fy); nombre y propiedades calculadas (con el aviso si la
-    cuantía se sale de sus límites); y el dibujo debajo, que se actualiza con cada cambio."""
+    material de Definir → Materiales, que da fy); sus estribos de columna (número, separación en la zona
+    confinada lo y afuera, el largo lo, 0 = el mínimo de §18.7.5.1, las ramas paralelas a h y a b y su
+    acero; o sin estribos), que revisa la pestaña Diseño de cada columna; nombre y propiedades calculadas
+    (con el aviso si la cuantía se sale de sus límites); y el dibujo debajo, que se actualiza con cada cambio."""
 
     def __init__(self, modelo, parent=None):
         super().__init__(parent)
@@ -294,6 +311,26 @@ class FormularioSeccion(QWidget):
         self.nx, self.ny = campo_barras(), campo_barras()
         self.acero = Lista()
         self.acero.setToolTip("El acero de refuerzo de las barras (Definir → Materiales → Acero de refuerzo): da fy")
+        # Estribos de columna (los revisa la pestaña Diseño de cada columna)
+        self.estribo = lista_barras("Sin estribos")
+        self.s_lo = campo_seccion(0.01, 2.0)
+        self.s_lo.setToolTip("Separación en la zona confinada lo, desde cada cara de viga (ACI 318-19 §18.7.5.3)")
+        self.s_fuera = campo_seccion(0.01, 2.0)
+        self.s_fuera.setToolTip("Separación en el resto de la columna (§18.7.5.5 en pórtico especial: 6 in y 6db).\n"
+                                "Igual a la de lo: estribos uniformes")
+        self.lo = campo_seccion(0.0, 20.0)
+        self.lo.setToolTip("Largo de la zona confinada desde cada cara. 0 = automático: el mayor de h, ℓu/6 y 18 in\n"
+                           "(§18.7.5.1), con el ℓu de cada columna")
+        self.ramas = CampoNumero(minimo=2, maximo=40, entero=True)
+        self.ramas.setToolTip("Ramas paralelas a h (resisten Vz, la cortante a lo largo de h): el aro da 2 y cada\n"
+                              "gancho, una más, sobre una barra de las caras de arriba y abajo (hasta Nx)")
+        self.ramas_b = CampoNumero(minimo=2, maximo=40, entero=True)
+        self.ramas_b.setToolTip("Ramas paralelas a b (resisten Vy): el aro da 2 y cada gancho, una más, sobre una\n"
+                                "fila de los costados (hasta Ny)")
+        self.acero_estribo = Lista()
+        self.acero_estribo.setToolTip("El acero de los estribos: da fyt (para cortante se toma como máximo 60 ksi y\n"
+                                      "para el confinamiento, 100 ksi; ACI 318-19 Tabla 20.2.2.4(a))")
+        self._centro_igual = True              # estribos uniformes: afuera sigue a lo
         self.nombre = QLabel()
         self.datos = QLabel()
         self.datos.setTextFormat(Qt.RichText)
@@ -307,15 +344,25 @@ class FormularioSeccion(QWidget):
         forma.addRow("Nx (arriba y abajo)", self.nx)
         forma.addRow("Ny (filas)", self.ny)
         forma.addRow("Acero", self.acero)
+        forma.addRow("Estribo", self.estribo)
+        forma.addRow("Separación en lo", self.s_lo)
+        forma.addRow("Separación fuera de lo", self.s_fuera)
+        forma.addRow("lo (0 = automático)", self.lo)
+        forma.addRow("Ramas paralelas a h", self.ramas)
+        forma.addRow("Ramas paralelas a b", self.ramas_b)
+        forma.addRow("Acero (estribos)", self.acero_estribo)
         forma.addRow("Nombre", self.nombre)
         forma.addRow(self.datos)
         diseno = QVBoxLayout(self)
         diseno.setContentsMargins(0, 0, 0, 0)
         diseno.addLayout(forma)
         diseno.addWidget(self.vista, 1)
-        for caja in (self.b, self.h, self.d, self.nx, self.ny):
+        self.s_lo.cambiado.connect(self._s_cambiada)
+        self.s_fuera.cambiado.connect(self._fuera_cambiada)
+        for caja in (self.b, self.h, self.d, self.nx, self.ny, self.s_lo, self.s_fuera, self.lo, self.ramas,
+                     self.ramas_b):
             caja.cambiado.connect(self._actualizar)
-        for combo in (self.material, self.barra, self.acero):
+        for combo in (self.material, self.barra, self.acero, self.estribo, self.acero_estribo):
             combo.currentIndexChanged.connect(self._actualizar)
         self.llenar_materiales()
         self.cargar_concreto(Concreto(forma="rectangular", fc=0, d=0.06, barra=6, b=0.4, h=0.4, nx=3, ny=3), None)
@@ -347,33 +394,61 @@ class FormularioSeccion(QWidget):
         self.cargar_concreto(sec.concreto, sec.material)
 
     def cargar_concreto(self, c, material):
-        for combo in (self.barra, self.material, self.acero):
+        combos = (self.barra, self.material, self.acero, self.estribo, self.acero_estribo)
+        for combo in combos:
             combo.blockSignals(True)
         self.b.poner(c.b)
         self.h.poner(c.h)
         self.d.poner(c.d)
         self.nx.poner(c.nx)
         self.ny.poner(c.ny)
+        con = c.forma == "rectangular" and bool(c.estribo)
+        self.s_lo.poner(c.s_estribo if con else 0.10)
+        self.s_fuera.poner((c.s_centro or c.s_estribo) if con else 0.10)
+        self.lo.poner(c.zona_extremo if con else 0.0)
+        self.ramas.poner(c.ramas if con else 2)
+        self.ramas_b.poner(c.ramas_b if con else 2)
+        self._centro_igual = not (con and c.s_centro)
         self._elegir_acero(self.acero, c.acero)
+        self._elegir_acero(self.acero_estribo, c.acero_estribo if c.acero_estribo is not None else c.acero)
         i = self.barra.findData(c.barra)
         self.barra.setCurrentIndex(i if i >= 0 else BARRAS.index(6))
+        self.estribo.setCurrentIndex(max(self.estribo.findData(c.estribo if con else 0), 0))
         if material is not None and self.material.findData(material) >= 0:
             self.material.setCurrentIndex(self.material.findData(material))
-        for combo in (self.barra, self.material, self.acero):
+        for combo in combos:
             combo.blockSignals(False)
         self._actualizar()
+
+    def estribos(self):
+        """Los estribos escritos, como los recibe cc.crear_seccion (None: sin estribos)."""
+        numero = self.estribo.currentData() or 0
+        if not numero:
+            return None
+        return {"estribo": numero, "s_estribo": self.s_lo.valor(), "s_centro": self.s_fuera.valor(),
+                "zona_extremo": self.lo.valor(), "ramas": self.ramas.valor(), "ramas_b": self.ramas_b.valor(),
+                "acero_estribo": self.acero_estribo.currentData()}
 
     def valores(self):
         acero = self.acero.currentData()
         return {"material": self.material.currentData(), "b": self.b.valor(), "h": self.h.valor(),
                 "d": self.d.valor(), "barra": self.barra.currentData(), "nx": self.nx.valor(),
-                "ny": self.ny.valor(), "acero": acero, "fy": _fy_de(self.modelo, acero)}
+                "ny": self.ny.valor(), "acero": acero, "fy": _fy_de(self.modelo, acero), "estribos": self.estribos()}
+
+    def _campos_estribos(self, v, crear=False):
+        """Los campos de estribos del Concreto (cc._estribos_de_columna); ValueError si no sirven."""
+        return cc._estribos_de_columna(self.modelo, v["estribos"], v["b"], v["h"], v["d"], v["barra"], v["nx"],
+                                       v["ny"], v["acero"], v["fy"], crear=crear)
 
     def concreto(self):
         v = self.valores()
         mat = self.modelo.materiales.get(v["material"])
+        try:
+            estribos = self._campos_estribos(v)
+        except ValueError:
+            estribos = {}
         return Concreto(forma="rectangular", fc=mat.fc if mat else 0.0, d=v["d"], barra=v["barra"],
-                        b=v["b"], h=v["h"], nx=v["nx"], ny=v["ny"], fy=v["fy"])
+                        b=v["b"], h=v["h"], nx=v["nx"], ny=v["ny"], fy=v["fy"], acero=v["acero"], **estribos)
 
     def error(self):
         v = self.valores()
@@ -383,9 +458,18 @@ class FormularioSeccion(QWidget):
             return "d debe ser menor que la mitad de b y de h"
         try:
             puente.propiedades(self.concreto())
+            self._campos_estribos(v, crear=True)
         except ValueError as e:
             return str(e)
         return None
+
+    def _s_cambiada(self, *_):
+        """Con estribos uniformes, cambiar la separación en lo cambia también la de afuera."""
+        if self._centro_igual:
+            self.s_fuera.poner(self.s_lo.valor())
+
+    def _fuera_cambiada(self, *_):
+        self._centro_igual = abs(self.s_fuera.valor() - self.s_lo.valor()) < 1e-6
 
     def refrescar(self):
         self.llenar_materiales()                 # los nombres de los materiales, en las unidades vigentes
@@ -393,7 +477,13 @@ class FormularioSeccion(QWidget):
 
     def _actualizar(self, *_):
         v = self.valores()
-        self.nombre.setText(textos.nombre_rectangular(v["b"], v["h"], v["nx"], v["ny"], v["barra"], v["fy"]))
+        for campo_ in (self.s_lo, self.s_fuera, self.lo, self.ramas, self.ramas_b, self.acero_estribo):
+            campo_.setEnabled(bool(v["estribos"]))
+        estribos = {k: x for k, x in (v["estribos"] or {}).items() if k != "acero_estribo"}
+        if estribos and abs(estribos["s_centro"] - estribos["s_estribo"]) < 1e-9:
+            estribos["s_centro"] = 0.0
+        self.nombre.setText(textos.nombre_rectangular(v["b"], v["h"], v["nx"], v["ny"], v["barra"], v["fy"],
+                                                      **estribos))
         a, iy, iz, j = cc.propiedades_rectangulo(v["b"], v["h"])
         error = self.error()
         if error is None:

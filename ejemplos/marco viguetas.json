@@ -1,6 +1,6 @@
 {
   "programa": "Análisis estructural 3D",
-  "version_formato": 14,
+  "version_formato": 15,
   "unidades": {
     "fuerza": "kN",
     "longitud": "m"
@@ -257,7 +257,7 @@
       "g": 76903062.11610864,
       "fc": null,
       "gamma": 0.0,
-      "fy": 413685.4375901016,
+      "fy": 413685.4375901017,
       "norma": "A615"
     },
     "3": {
@@ -272,7 +272,7 @@
   },
   "secciones": {
     "1": {
-      "nombre": "Concreto 70x70 Nx5 Ny5 #8",
+      "nombre": "Concreto 70x70 Nx5 Ny5 #8 E#4@10/15 4x4 ramas",
       "a": 0.48999999999999994,
       "iy": 0.020008333333333326,
       "iz": 0.020008333333333326,
@@ -288,26 +288,27 @@
         "ny": 5,
         "D": 0.0,
         "nbarras": 0,
-        "fy": 413685.4375901016,
+        "fy": 413685.4375901017,
         "bf": 0.0,
         "hf": 0.0,
         "barra_sup": 0,
         "n_sup": 0,
         "recubrimiento": 0.0,
-        "estribo": 0,
-        "s_estribo": 0.0,
+        "estribo": 4,
+        "s_estribo": 0.1,
         "acero": 2,
         "acero_estribo": 2,
-        "fyt": 413685.4375901016,
-        "ramas": 2,
-        "s_centro": 0.0,
+        "fyt": 413685.4375901017,
+        "ramas": 4,
+        "s_centro": 0.15,
         "zona_extremo": 0.0,
         "bastones_i": 0,
         "bastones_j": 0,
         "largo_i": 0.0,
         "largo_j": 0.0,
         "bastones_inf": 0,
-        "largo_inf": 0.0
+        "largo_inf": 0.0,
+        "ramas_b": 4
       },
       "material": 1
     },
@@ -328,7 +329,7 @@
         "ny": 1,
         "D": 0.0,
         "nbarras": 0,
-        "fy": 413685.4375901016,
+        "fy": 413685.4375901017,
         "bf": 0.0,
         "hf": 0.0,
         "barra_sup": 8,
@@ -338,7 +339,7 @@
         "s_estribo": 0.125,
         "acero": 2,
         "acero_estribo": 2,
-        "fyt": 413685.4375901016,
+        "fyt": 413685.4375901017,
         "ramas": 4,
         "s_centro": 0.325,
         "zona_extremo": 0.0,
@@ -347,7 +348,8 @@
         "largo_i": 1.15,
         "largo_j": 1.15,
         "bastones_inf": 0,
-        "largo_inf": 0.0
+        "largo_inf": 0.0,
+        "ramas_b": 2
       },
       "material": 1
     },
@@ -368,7 +370,7 @@
         "ny": 1,
         "D": 0.0,
         "nbarras": 0,
-        "fy": 413685.4375901016,
+        "fy": 413685.4375901017,
         "bf": 0.0,
         "hf": 0.0,
         "barra_sup": 8,
@@ -378,7 +380,7 @@
         "s_estribo": 0.1,
         "acero": 2,
         "acero_estribo": 2,
-        "fyt": 413685.4375901016,
+        "fyt": 413685.4375901017,
         "ramas": 4,
         "s_centro": 0.0,
         "zona_extremo": 0.0,
@@ -387,7 +389,8 @@
         "largo_i": 2.3,
         "largo_j": 2.3,
         "bastones_inf": 0,
-        "largo_inf": 0.0
+        "largo_inf": 0.0,
+        "ramas_b": 2
       },
       "material": 1
     },
@@ -408,7 +411,7 @@
         "ny": 1,
         "D": 0.0,
         "nbarras": 0,
-        "fy": 413685.4375901016,
+        "fy": 413685.4375901017,
         "bf": 0.0,
         "hf": 0.0,
         "barra_sup": 6,
@@ -427,7 +430,8 @@
         "largo_i": 0.0,
         "largo_j": 0.0,
         "bastones_inf": 0,
-        "largo_inf": 0.0
+        "largo_inf": 0.0,
+        "ramas_b": 2
       },
       "material": 1
     }
