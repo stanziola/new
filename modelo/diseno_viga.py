@@ -638,10 +638,11 @@ def entre_columnas(modelo, eid):
                    for otra, e in modelo.elementos.items()) for nid in (el.ni, el.nj))
 
 
-def mpr(c, lado, arriba):
+def mpr(c, lado, arriba, xi=None, xj=None):
     """Mpr (kN·m) en la cara lado ("i" o "j") de la viga c: con 1.25fy y φ = 1 (§18.6.5.1), con las barras
-    que llegan a esa cara (arriba, las corridas y los bastones del apoyo; abajo, las corridas)."""
-    s = cc.en_cara(c, lado)
+    que llegan a esa cara (arriba, las corridas y los bastones del apoyo y, con las caras xi y xj, también
+    los del otro apoyo que llegan hasta ella, cc.en_cara; abajo, las corridas)."""
+    s = cc.en_cara(c, lado, xi, xj)
     dt, dd = cc.peraltes_viga(s, arriba)
     area = cc.area_superior(s) if arriba else cc.area_inferior(s)
     return _flexion(area, dd, c.fc, FACTOR_MPR * c.fy, c.b, dt).mn
@@ -656,7 +657,8 @@ def _ve(modelo, d, c):
             or not d.entre_columnas):
         d.v_diseno = np.asarray(d.v_max, dtype=float)
         return
-    d.mpr = {"i+": mpr(c, "i", False), "i−": mpr(c, "i", True), "j+": mpr(c, "j", False), "j−": mpr(c, "j", True)}
+    d.mpr = {f"{lado}{signo}": mpr(c, lado, arriba, d.xi, d.xj)
+             for lado in ("i", "j") for signo, arriba in (("+", False), ("−", True))}
     ve1 = (d.mpr["i−"] + d.mpr["j+"]) / d.ln
     ve2 = (d.mpr["i+"] + d.mpr["j−"]) / d.ln
     d.ve_sismo = (ve1, ve2)
@@ -1035,11 +1037,12 @@ def _comprobar_especial(d, c, lista):
                       f"con {cuantas} barras (la mayor cantidad), d = {dd * 100:.1f} cm")
     # §18.6.3.2: en cada cara, Mn+ ≥ Mn−/2; en toda sección, Mn ≥ ¼ del mayor de las caras
     mn_pos_cara = d.capacidad_pos[c.nx].mn
-    caras = {"i": d.capacidad_neg[c.n_sup + c.bastones_i].mn, "j": d.capacidad_neg[c.n_sup + c.bastones_j].mn}
+    arriba_cara = {lado: cc.arriba_en_cara(c, lado, d.xi, d.xj) for lado in ("i", "j")}
+    caras = {lado: d.capacidad_neg[n].mn for lado, n in arriba_cara.items()}
     for lado, mn_neg in caras.items():
         lista.agregar(g, f"Cara {lado}: Mn+ ≥ Mn−/2", mn_pos_cara, "≥", mn_neg / 2, "momento", "18.6.3.2",
                       f"Mn+ con las {c.nx} corridas de abajo (las que llegan a la cara), Mn− con "
-                      f"{c.n_sup + (c.bastones_i if lado == 'i' else c.bastones_j)} arriba")
+                      f"{arriba_cara[lado]} arriba")
     mayor = max(mn_pos_cara, *caras.values())
     menor = min(d.capacidad_pos[c.nx].mn, d.capacidad_neg[c.n_sup].mn)
     lista.agregar(g, "En toda sección: Mn ≥ ¼ del mayor de las caras", menor, "≥", mayor / 4, "momento", "18.6.3.2",

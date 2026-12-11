@@ -593,10 +593,23 @@ def en_tramo(c, abajo, arriba):
                    bastones_inf=0, largo_inf=0.0)
 
 
-def en_cara(c, lado):
-    """La sección en la cara del apoyo lado ("i" o "j"): las corridas y los bastones de ese apoyo arriba,
-    y abajo solo las corridas (los bastones de abajo no llegan a los apoyos)."""
-    return en_tramo(c, c.nx, c.n_sup + (c.bastones_i if lado == "i" else c.bastones_j))
+def arriba_en_cara(c, lado, xi=None, xj=None):
+    """Cuántas barras hay arriba en la cara del apoyo lado ("i" o "j"): las corridas, los bastones de ese
+    apoyo y, con las caras xi y xj (m desde el nodo i), también los del otro apoyo si llegan hasta esta cara
+    (un pasillo corto con los bastones de cara a cara tiene en cada cara los de los dos apoyos). Sin xi ni xj,
+    solo los de ese apoyo."""
+    propios, otro = (c.bastones_i, "j") if lado == "i" else (c.bastones_j, "i")
+    extra = 0
+    if xi is not None and xj is not None and llega_al_otro(c, otro, xi, xj):
+        extra = c.bastones_j if otro == "j" else c.bastones_i
+    return c.n_sup + propios + extra
+
+
+def en_cara(c, lado, xi=None, xj=None):
+    """La sección en la cara del apoyo lado ("i" o "j"): arriba las corridas y los bastones que llegan a esa
+    cara (arriba_en_cara: con xi y xj, también los del otro apoyo que la alcanzan) y abajo solo las corridas
+    (los bastones de abajo no llegan a los apoyos)."""
+    return en_tramo(c, c.nx, arriba_en_cara(c, lado, xi, xj))
 
 
 def mayor(c):

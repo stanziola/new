@@ -26,8 +26,8 @@ def _secciones(c, xi, xj):
     que hay en cada lugar (cc.barras_en)."""
     medio = (xi + xj) / 2
     abajo, arriba = cc.barras_en(c, medio, xi, xj)
-    return [("En el apoyo i", cc.en_cara(c, "i")), ("Al centro", cc.en_tramo(c, abajo, arriba)),
-            ("En el apoyo j", cc.en_cara(c, "j"))]
+    return [("En el apoyo i", cc.en_cara(c, "i", xi, xj)), ("Al centro", cc.en_tramo(c, abajo, arriba)),
+            ("En el apoyo j", cc.en_cara(c, "j", xi, xj))]
 
 
 def lineas_acero(c, xi, xj):

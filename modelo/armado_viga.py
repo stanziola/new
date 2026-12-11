@@ -362,7 +362,7 @@ def _probar_abajo(modelo, por_eid, arriba, nb, kc, especial):
             cc._validar_viga(_SoloMaterial(), 0, c)
         except ValueError:
             return None
-        if especial and not _especial_momentos(c):
+        if especial and not _especial_momentos(c, d.xi, d.xj):
             return None
         secciones[e] = c
         volumen += _volumen(d, c)
@@ -376,12 +376,13 @@ class _SoloMaterial:
     materiales = {0: _M()}
 
 
-def _especial_momentos(c):
+def _especial_momentos(c, xi, xj):
     """§18.6.3.2: en cada cara, Mn+ (las corridas de abajo) ≥ Mn−/2; en toda sección, el menor Mn de las
-    corridas ≥ ¼ del mayor de las caras."""
+    corridas ≥ ¼ del mayor de las caras. En cada cara, las barras de arriba que llegan a ella
+    (cc.arriba_en_cara: también los bastones del otro apoyo que la alcanzan)."""
     pos, neg = dv.capacidades(c)
     mn_pos = pos[c.nx].mn
-    caras = [neg[c.n_sup + c.bastones_i].mn, neg[c.n_sup + c.bastones_j].mn]
+    caras = [neg[cc.arriba_en_cara(c, lado, xi, xj)].mn for lado in ("i", "j")]
     if any(mn_pos < m / 2 * (1 - 1e-9) for m in caras):
         return False
     return min(mn_pos, neg[c.n_sup].mn) >= max(mn_pos, *caras) / 4 * (1 - 1e-9)

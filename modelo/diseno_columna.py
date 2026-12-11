@@ -254,7 +254,7 @@ def mpr_vigas(modelo, eid, nid, direccion):
     o None si no llega ninguna viga con sección de viga en esa dirección. ΣMpr es el mayor de los dos sentidos
     del sismo: Mpr− (arriba, 1.25fy, modelo/diseno_viga.mpr) de las vigas de un lado del nudo más Mpr+ de las
     del otro."""
-    from modelo.diseno_viga import _horizontal, mpr, seccion_viga
+    from modelo.diseno_viga import _horizontal, caras, mpr, seccion_viga
     lados = {1: [], -1: []}
     for otra, e in modelo.elementos.items():
         if otra == eid or nid not in (e.ni, e.nj) or modelo.es_columna(otra):
@@ -267,11 +267,14 @@ def mpr_vigas(modelo, eid, nid, direccion):
         if abs(abs(coseno) - 1) > 1e-3:
             continue                                     # en la otra dirección
         lado = "i" if e.ni == nid else "j"
-        lados[(1 if coseno > 0 else -1) * (1 if lado == "i" else -1)].append((cv, lado))
+        lados[(1 if coseno > 0 else -1) * (1 if lado == "i" else -1)].append((cv, lado, caras(modelo, otra)))
     if not lados[1] and not lados[-1]:
         return None
-    uno = sum(mpr(cv, l, True) for cv, l in lados[1]) + sum(mpr(cv, l, False) for cv, l in lados[-1])
-    otro = sum(mpr(cv, l, False) for cv, l in lados[1]) + sum(mpr(cv, l, True) for cv, l in lados[-1])
+    # con las caras de cada viga: en su cara cuentan también los bastones del otro apoyo que llegan a ella
+    uno = (sum(mpr(cv, l, True, *xs) for cv, l, xs in lados[1])
+           + sum(mpr(cv, l, False, *xs) for cv, l, xs in lados[-1]))
+    otro = (sum(mpr(cv, l, False, *xs) for cv, l, xs in lados[1])
+            + sum(mpr(cv, l, True, *xs) for cv, l, xs in lados[-1]))
     columnas = sum(1 for k, e in modelo.elementos.items() if nid in (e.ni, e.nj) and modelo.es_columna(k))
     return max(uno, otro), max(1, columnas)
 

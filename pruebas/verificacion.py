@@ -1018,10 +1018,23 @@ def verificar_diseno_viga():
               f"(721.82 y 529.88, con {mu_cara.combinacion}); Ve = {salon.vu.valor:.2f} kN (697.89)",
               abs(mu_cara.valor - 721.82) < 0.01 and abs(max(salon.v_max) - 529.88) < 0.01
               and abs(salon.vu.valor - 697.89) < 0.01 and salon.vu.combinacion.startswith("Ve"))
+    # En el pasillo los bastones de cada apoyo llegan de cara a cara: en cada cara hay 4 corridas + 2 + 2 = 8 #8
+    # arriba, y con ellas va Mpr− (2026-12-11; antes se tomaban solo los 2 de ese apoyo, 6 #8, y Ve daba 940.17)
+    cp = pasillo.concreto
+    s8 = cc.en_tramo(cp, cp.nx, cp.n_sup + cp.bastones_i + cp.bastones_j)
+    t8 = cc.area_superior(s8) * 1.25 * cp.fy
+    a8 = t8 / (0.85 * cp.fc * cp.b)
+    mpr8 = t8 * (cc.peraltes_viga(s8, True)[1] - a8 / 2)
+    comprobar(f"Pasillo: en la cara, {cc.arriba_en_cara(cp, 'i', pasillo.xi, pasillo.xj)} #8 arriba (los bastones de "
+              f"los dos apoyos llegan de cara a cara): Mpr− = {pasillo.mpr['i−']:.2f} kN·m = T(d − a/2) con "
+              f"T = 8·Ab·1.25fy, a mano {mpr8:.2f}",
+              cc.arriba_en_cara(cp, "i", pasillo.xi, pasillo.xj) == 8 and abs(pasillo.mpr["i−"] - mpr8) < 1e-6
+              and abs(pasillo.mpr["j−"] - mpr8) < 1e-6)
     comprobar(f"Pasillo: Mu+ = {pasillo.mu_pos_max.valor:.2f} kN·m (en la cara, con {pasillo.mu_pos_max.combinacion}) y "
-              f"Vu = {max(pasillo.v_max):.2f} kN (508.86 y 641.25); Ve = {pasillo.vu.valor:.2f} kN (940.17)",
+              f"Vu = {max(pasillo.v_max):.2f} kN (508.86 y 641.25); Ve = {pasillo.vu.valor:.2f} kN (1066.88, con "
+              f"Mpr− de 8 #8)",
               abs(pasillo.mu_pos_max.valor - 508.86) < 0.01 and abs(max(pasillo.v_max) - 641.25) < 0.01
-              and abs(pasillo.vu.valor - 940.17) < 0.01)
+              and abs(pasillo.vu.valor - 1066.88) < 0.01)
     comprobar(f"Salón: s req = {salon.s_requerida * 100:.2f} cm con Vc (a) = {salon.vc:.2f} kN (el mayor de (a) y (b) "
               "de la Tabla 22.5.5.1; el sismo no llega a la mitad de Ve: Vc no se anula); en el pasillo Vc = 0",
               salon.ecuacion_vc == "a" and not salon.vc_cero and 0.2518 < salon.s_requerida < 0.2520
@@ -1638,6 +1651,7 @@ def verificar_columna_fuerte(empotrado=False):
     from calculo.diseno import viga as v
     from ejemplos import marco_viguetas as mv
     from modelo import concreto as cc
+    from modelo.diseno_viga import caras
     from modelo.interaccion import curva_en
     base_texto = "empotrado" if empotrado else "articulado"
     print(f"\n===== COLUMNA FUERTE–VIGA DÉBIL (marco del ejemplo {base_texto}, ACI 318-19 §18.7.3.2) =====")
@@ -1653,7 +1667,9 @@ def verificar_columna_fuerte(empotrado=False):
     pn, mn = np.asarray(pn)[orden], np.asarray(mn)[orden]
 
     def mn_viga(eid, positivo, losa, nid):
-        c = cc.en_cara(m.secciones[m.elementos[eid].seccion].concreto, "i" if m.elementos[eid].ni == nid else "j")
+        # en la cara, también los bastones del otro apoyo que llegan a ella (el pasillo: de cara a cara)
+        c = cc.en_cara(m.secciones[m.elementos[eid].seccion].concreto, "i" if m.elementos[eid].ni == nid else "j",
+                       *caras(m, eid))
         if positivo:
             return v.flexion(cc.area_inferior(c), cc.peralte_positivo(c), c.fc, c.fy, c.b).mn
         area, d = cc.area_superior(c), cc.peralte_negativo(c)
@@ -1716,7 +1732,7 @@ def verificar_estribos_columna():
     from modelo import concreto as cc
     from modelo.diseno_columna import _cortante, disenar_columnas, mpr_columna, mpr_vigas
     from modelo.diseno_viga import mpr as mpr_viga
-    from modelo.diseno_viga import seccion_viga
+    from modelo.diseno_viga import caras, seccion_viga
     from modelo.interaccion import curva_en
     print("\n===== ESTRIBOS DE COLUMNAS (ACI 318-19 §18.7.5, §18.7.6, §25.7.2 y Tabla 22.5.5.1) =====")
     pul = v.PULGADA
@@ -1808,7 +1824,7 @@ def verificar_estribos_columna():
     vigas = [k for k, e in m.elementos.items() if not m.es_columna(k) and el.nj in (e.ni, e.nj)
              and seccion_viga(m, k) is not None]
     suma = sum(mpr_viga(seccion_viga(m, k), "i" if m.elementos[k].ni == el.nj else "j",
-                        geometria(m, k)[0][0][1] * (1 if m.elementos[k].ni == el.nj else -1) > 0)
+                        geometria(m, k)[0][0][1] * (1 if m.elementos[k].ni == el.nj else -1) > 0, *caras(m, k))
                for k in vigas)
     direccion = np.array(geometria(m, 6)[0][1], dtype=float)
     calculado, columnas = mpr_vigas(m, 6, el.nj, direccion)

@@ -166,10 +166,12 @@ COLUMNA = {"lado": 0.70, "barra": 8, "por_cara": 5, "estribos": ESTRIBOS_COLUMNA
 # Desde el 2026-12-10, con el cortante por capacidad Ve (Mpr con 1.25fy, §18.6.5) y el apoyo lateral de las barras
 # (§18.6.4.2), por pedido del usuario ("más ramas"): 6 #7 abajo y arriba 4 #8 corridas + 2 #8 en cada apoyo (las
 # mismas 6 #8 en la cara), estribos #4 de 4 ramas. En el salón, bastones de 1.15 m desde la cara y estribos a
-# 12.5 cm en 2h y 32.5 en el centro; en el pasillo (ℓn = 2.30 m, Ve ≈ 940 kN con Vc = 0, §18.6.5.2) los bastones
+# 12.5 cm en 2h y 32.5 en el centro; en el pasillo (ℓn = 2.30 m, Ve ≈ 1067 kN con Vc = 0, §18.6.5.2) los bastones
 # llegan de cara a cara (en un corte, Vu pasaría de ⅔φVn, §9.7.3.5) y los estribos van a 10 cm en todo el claro.
 # Los buscó modelo/armado_viga.buscar_armado (el de la viga más exigida, el 000) y cumplen en los cuatro pisos de
-# los dos marcos, con columna fuerte–viga débil en 1.33 (antes: 8 #6 abajo, 3 + 3 #8 arriba y 2 ramas)
+# los dos marcos, con columna fuerte–viga débil en 1.24 (antes: 8 #6 abajo, 3 + 3 #8 arriba y 2 ramas). Desde el
+# 2026-12-11, Mpr− del pasillo cuenta las 8 #8 que llegan a cada cara (los bastones de los dos apoyos): Ve
+# pasó de 940 a 1067 kN (D/C de cortante 0.99) y columna fuerte–viga débil de 1.33 a 1.24
 VIGA_PISOS = dict(b=0.60, h=0.75, n=6, barra=7, n_sup=4, barra_sup=8, bastones_i=2, bastones_j=2, estribo=4,
                   s_estribo=0.125, s_centro=0.325, ramas=4)
 VIGA_SALON = dict(VIGA_PISOS, largo_i=1.15, largo_j=1.15)
