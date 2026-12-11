@@ -1,0 +1,3429 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<?application progid="SMath Solver" version="1.5.0.9678"?>
+<worksheet xmlns="http://smath.info/schemas/worksheet/1.0">
+  <settings ppi="96">
+    <identity>
+      <id>fe5726ec-0054-4cab-ba8a-02d325b9cc59</id>
+      <revision>1</revision>
+    </identity>
+    <calculation>
+      <precision>4</precision>
+      <exponentialThreshold>5</exponentialThreshold>
+      <trailingZeros>false</trailingZeros>
+      <significantDigitsMode>false</significantDigitsMode>
+      <mixedNumbers>false</mixedNumbers>
+      <roundingMode>0</roundingMode>
+      <approximateEqualAccuracy>3</approximateEqualAccuracy>
+      <fractions>decimal</fractions>
+    </calculation>
+    <pageModel active="false" viewMode="2" printGrid="false" printAreas="true" simpleEqualsOnly="false" printBackgroundImages="true" hideElementsHighlightings="true">
+      <paper id="0" orientation="Portrait" width="1169" height="4000" />
+      <margins left="39" right="39" top="49" bottom="49" />
+      <header alignment="Center" color="#a9a9a9">&amp;[DATE] &amp;[TIME] - &amp;[FILENAME]</header>
+      <footer alignment="Center" color="#a9a9a9">&amp;[PAGENUM] / &amp;[COUNT]</footer>
+      <backgrounds />
+    </pageModel>
+    <dependencies>
+      <assembly name="SMath Core" version="1.75.9678.0" guid="a37cba83-b69c-4c71-9992-55ff666763bd" />
+      <assembly name="MathRegion" version="1.75.9678.0" guid="02f1ab51-215b-466e-a74d-5d8b1cf85e8d" />
+      <assembly name="CustomFunctions" version="1.2.9372.30444" guid="18dadffd-79a3-4cf9-aee1-d66deb0ea720" />
+      <assembly name="SpecialFunctions" version="1.75.9678.0" guid="2814e667-4e12-48b1-8d51-194e480eabc5" />
+      <assembly name="TextRegion" version="1.75.9678.0" guid="485d28c5-349a-48b6-93be-12a35a1c1e39" />
+      <assembly name="AreaRegion" version="1.75.9678.0" guid="4974b228-4974-44cf-8274-bf2936b4a766" />
+      <assembly name="X-Y Plot Region (JXCharts)" version="0.4.9441.40064" guid="c12231ec-4873-43c1-a7d0-a167ebd17066" />
+    </dependencies>
+  </settings>
+  <regions type="content">
+
+    <region top="0" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Funciones</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="27" width="237" height="57" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operand">No.barra</e>
+            <e type="operand">8</e>
+            <e type="operator" args="2">/</e>
+            <e type="bracket">(</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+            <e type="operand">π</e>
+            <e type="operand">4</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="297" top="36" width="351" height="187" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">γ.c</e>
+            <e type="operand">f'.c</e>
+            <e type="function" args="2">E.c</e>
+            <e type="operand">γ.c</e>
+            <e type="operand">90</e>
+            <e type="operand" style="unit">lbf</e>
+            <e type="operand" style="unit">ft</e>
+            <e type="operand">3</e>
+            <e type="operator" args="2">^</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">≥</e>
+            <e type="bracket">(</e>
+            <e type="operand">γ.c</e>
+            <e type="operand">160</e>
+            <e type="operand" style="unit">lbf</e>
+            <e type="operand" style="unit">ft</e>
+            <e type="operand">3</e>
+            <e type="operator" args="2">^</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">≤</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">&amp;</e>
+            <e type="operand">E.c</e>
+            <e type="operand">γ.c</e>
+            <e type="operand" style="unit">lbf</e>
+            <e type="operand" style="unit">ft</e>
+            <e type="operand">3</e>
+            <e type="operator" args="2">^</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">/</e>
+            <e type="bracket">(</e>
+            <e type="operand">1.5</e>
+            <e type="operator" args="2">^</e>
+            <e type="operand">33</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">f'.c</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">/</e>
+            <e type="function" args="1">sqrt</e>
+            <e type="operator" args="2">*</e>
+            <e type="bracket">(</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">E.c</e>
+            <e type="operand">57000</e>
+            <e type="operand">f'.c</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">/</e>
+            <e type="function" args="1">sqrt</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+            <e type="function" args="3">if</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="90" width="226" height="49" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operand">2</e>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operand">π</e>
+            <e type="operator" args="2">/</e>
+            <e type="function" args="1">sqrt</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="162" width="254" height="158" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">ε.t</e>
+            <e type="function" args="1">φ</e>
+            <e type="operand">ε.t</e>
+            <e type="operand">ε.y</e>
+            <e type="operator" args="2">≤</e>
+            <e type="operand">0.65</e>
+            <e type="operand">ε.t</e>
+            <e type="operand">ε.y</e>
+            <e type="operand">0.003</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">≥</e>
+            <e type="operand">0.9</e>
+            <e type="operand">0.65</e>
+            <e type="operand">0.25</e>
+            <e type="operand">ε.t</e>
+            <e type="operand">ε.y</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">0.003</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">+</e>
+            <e type="function" args="3">if</e>
+            <e type="function" args="3">if</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="378" top="243" width="308" height="213" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">β.1</e>
+            <e type="operand">f'.c</e>
+            <e type="operand">2500</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">&lt;</e>
+            <e type="operand" style="string">NO PUEDE SER MENOR A 2500 PSI</e>
+            <e type="operand">f'.c</e>
+            <e type="operand">4000</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">≤</e>
+            <e type="operand">0.85</e>
+            <e type="operand">f'.c</e>
+            <e type="operand">8000</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">≤</e>
+            <e type="operand">0.85</e>
+            <e type="operand">0.05</e>
+            <e type="operand">f'.c</e>
+            <e type="operand">4000</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">1000</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">0.65</e>
+            <e type="function" args="3">if</e>
+            <e type="function" args="3">if</e>
+            <e type="function" args="3">if</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region top="505" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="523" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Datos</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="550" width="286" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Columna 5 · eje 2 · Base a N.P.A. 000</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="582" width="80" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">b</e>
+            <e type="operand">70</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="140" top="582" width="80" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">h</e>
+            <e type="operand">70</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="280" top="582" width="191" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">recubrimiento</e>
+            <e type="operand">1.5</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="500" top="582" width="132" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Barras por cara</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">N.x</e>
+            <e type="operand">5</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="640" top="582" width="92" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">No.barra</e>
+            <e type="operand">8</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="640" width="109" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">No.estribo</e>
+            <e type="operand">4</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="140" top="640" width="147" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>En cada dirección</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">N.ramas</e>
+            <e type="operand">4</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="280" top="640" width="106" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>En lo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.lo</e>
+            <e type="operand">10</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="420" top="640" width="131" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Fuera de lo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.fuera</e>
+            <e type="operand">15</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="698" width="131" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">f'.c</e>
+            <e type="operand">4000</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="140" top="698" width="106" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">f.y</e>
+            <e type="operand">60</e>
+            <e type="operand" style="unit">ksi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="280" top="698" width="114" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">f.yt</e>
+            <e type="operand">60</e>
+            <e type="operand" style="unit">ksi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="420" top="698" width="184" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">A.g</e>
+            <e type="operand">b</e>
+            <e type="operand">h</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="732" width="177" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Cara de la viga abajo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">z.i</e>
+            <e type="operand">0.375</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="230" top="732" width="185" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Cara de la viga arriba</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">z.j</e>
+            <e type="operand">3.125</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="460" top="732" width="218" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">l.u</e>
+            <e type="operand">z.j</e>
+            <e type="operand">z.i</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">m</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="790" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="808" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Demandas (frameS)</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="835" width="164" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Las 13 combinaciones</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="867" width="191" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>0.74D + 1.3E</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.u_min</e>
+            <e type="operand">33.53</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="230" top="867" width="199" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>1.36D − 1.3E + L</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.u_max</e>
+            <e type="operand">321.78</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="460" top="867" width="157" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Envolvente</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.u</e>
+            <e type="operand">36.54</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region top="925" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="943" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Zona de confinamiento</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="970" width="419" height="80" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.5.1</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">l.o</e>
+            <e type="operand">h</e>
+            <e type="operand">l.u</e>
+            <e type="operand">6</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">18</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">1</e>
+            <e type="operand">3</e>
+            <e type="function" args="5">mat</e>
+            <e type="function" args="1">max</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1059" width="550" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Al centro de las barras</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">d.c</e>
+            <e type="operand">recubrimiento</e>
+            <e type="operand">No.estribo</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operator" args="2">+</e>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1139" width="276" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Centro a centro</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.barras</e>
+            <e type="operand">h</e>
+            <e type="operand">2</e>
+            <e type="operand">d.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">N.x</e>
+            <e type="operand">1</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1219" width="244" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Una de por medio con rama</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">h.x</e>
+            <e type="operand">2</e>
+            <e type="operand">s.barras</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="1219" width="385" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§25.7.2.3 · ≤ 6 in</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.libre</e>
+            <e type="operand">s.barras</e>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1277" width="1084" height="90" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Ec. 18.7.5.3</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.o</e>
+            <e type="operand">4</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">14</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">h.x</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">3</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">+</e>
+            <e type="operand">4</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">max</e>
+            <e type="operand">6</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1376" width="713" height="90" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.5.3</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.max_lo</e>
+            <e type="operand">b</e>
+            <e type="operand">h</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operand">4</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">6</e>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">s.o</e>
+            <e type="operand">1</e>
+            <e type="operand">3</e>
+            <e type="function" args="5">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="1376" width="585" height="58" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.5.5</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.max_fuera</e>
+            <e type="operand">6</e>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">6</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="1475" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="1493" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Refuerzo transversal Ash</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="1520" width="311" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Al borde exterior del estribo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">b.c</e>
+            <e type="operand">b</e>
+            <e type="operand">2</e>
+            <e type="operand">recubrimiento</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="1520" width="191" height="33" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">A.ch</e>
+            <e type="operand">b.c</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1578" width="398" height="96" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tabla 18.7.5.4 (a)</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">A.sh_a</e>
+            <e type="operand">0.3</e>
+            <e type="operand">A.g</e>
+            <e type="operand">A.ch</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">1</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">f.yt</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">b.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">/</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1683" width="310" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tabla 18.7.5.4 (b)</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">A.sh_b</e>
+            <e type="operand">0.09</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">f.yt</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">b.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">/</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1763" width="342" height="112" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Pu ≤ 0.3Ag·f'c</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.u_max</e>
+            <e type="operand">0.3</e>
+            <e type="operand">A.g</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">&gt;</e>
+            <e type="operand" style="string">Aplica (c)</e>
+            <e type="operand" style="string">No aplica (c)</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="1884" width="376" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Colocado</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">A.sh</e>
+            <e type="operand">N.ramas</e>
+            <e type="operand">No.estribo</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">s.lo</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">/</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="1964" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="1982" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Cortante por capacidad Ve</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="2009" width="552" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Mpr de la columna: diagrama con 1.25fy y φ = 1 (frameS), en el rango de Pu</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="2041" width="612" height="78" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Pu máx</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.pr_col</e>
+            <e type="operand">315.81</e>
+            <e type="operand">407.17</e>
+            <e type="operand">2</e>
+            <e type="operand">1</e>
+            <e type="function" args="4">mat</e>
+            <e type="operand">170.65</e>
+            <e type="operand">176.44</e>
+            <e type="operand">2</e>
+            <e type="operand">1</e>
+            <e type="function" args="4">mat</e>
+            <e type="operand">P.u_max</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">/</e>
+            <e type="function" args="3">linterp</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2128" width="747" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Mpr de las vigas que llegan al nudo de arriba (VIGAS.sm): viga 15 en su cara j y viga 16 en su cara i</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="2160" width="230" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Viga 15 · Mpr− · 6 #8</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.pr_15</e>
+            <e type="operand">101.10</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="230" top="2160" width="230" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Viga 16 · Mpr− · 8 #8</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.pr_16</e>
+            <e type="operand">130.81</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="460" top="2160" width="230" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Mpr+ · 6 #7</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.pr_pos</e>
+            <e type="operand">79.20</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="2218" width="566" height="80" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Los dos sentidos · dos columnas en el nudo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.vigas</e>
+            <e type="operand">M.pr_15</e>
+            <e type="operand">M.pr_pos</e>
+            <e type="operator" args="2">+</e>
+            <e type="operand">M.pr_pos</e>
+            <e type="operand">M.pr_16</e>
+            <e type="operator" args="2">+</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">max</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2307" width="253" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Base empotrada</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.abajo</e>
+            <e type="operand">M.pr_col</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="2307" width="415" height="58" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.6.1.1</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.arriba</e>
+            <e type="operand">M.pr_col</e>
+            <e type="operand">M.vigas</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2374" width="303" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.6.1.1</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.e</e>
+            <e type="operand">M.abajo</e>
+            <e type="operand">M.arriba</e>
+            <e type="operator" args="2">+</e>
+            <e type="operand">l.u</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2454" width="539" height="147" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.6.2.1</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.e</e>
+            <e type="operand">V.e</e>
+            <e type="operand">V.u</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">max</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">≥</e>
+            <e type="bracket">(</e>
+            <e type="operand">P.u_min</e>
+            <e type="operand">A.g</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">20</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">&lt;</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">&amp;</e>
+            <e type="operand" style="string">Vc = 0 en lo</e>
+            <e type="operand" style="string">Vc se mantiene</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="2610" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="2628" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Estribos</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="2655" width="184" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">d</e>
+            <e type="operand">h</e>
+            <e type="operand">d.c</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="300" top="2655" width="359" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">A.v</e>
+            <e type="operand">N.ramas</e>
+            <e type="operand">No.estribo</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="680" top="2655" width="288" height="34" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">V.d</e>
+            <e type="operand">V.e</e>
+            <e type="operand">V.u</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">max</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2698" width="56" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>En lo</p>
+          </content>
+        </text>
+      </region>
+      <region left="520" top="2698" width="99" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Fuera de lo</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="2730" width="148" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.6.2.1</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.c_lo</e>
+            <e type="operand">0</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="520" top="2730" width="420" height="74" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tabla 22.5.5.1 (a)</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.c</e>
+            <e type="operand">2</e>
+            <e type="operand">f'.c</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="function" args="1">sqrt</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">P.u_min</e>
+            <e type="operand">6</e>
+            <e type="operand">A.g</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">+</e>
+            <e type="bracket">(</e>
+            <e type="operand">b</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">d</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2813" width="285" height="47" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">V.s_lo</e>
+            <e type="operand">A.v</e>
+            <e type="operand">f.yt</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">d</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">s.lo</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="2813" width="310" height="47" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">V.s_fuera</e>
+            <e type="operand">A.v</e>
+            <e type="operand">f.yt</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">d</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">s.fuera</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2869" width="367" height="28" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">φV.n_lo</e>
+            <e type="operand">0.75</e>
+            <e type="operand">V.c_lo</e>
+            <e type="operand">V.s_lo</e>
+            <e type="operator" args="2">+</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="2869" width="393" height="28" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">φV.n_fuera</e>
+            <e type="operand">0.75</e>
+            <e type="operand">V.c</e>
+            <e type="operand">V.s_fuera</e>
+            <e type="operator" args="2">+</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2906" width="177" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>D/C</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.d</e>
+            <e type="operand">φV.n_lo</e>
+            <e type="operator" args="2">/</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="2906" width="203" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>D/C</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.d</e>
+            <e type="operand">φV.n_fuera</e>
+            <e type="operator" args="2">/</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="2986" width="356" height="53" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§22.5.1.2</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.s_max</e>
+            <e type="operand">8</e>
+            <e type="operand">f'.c</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="function" args="1">sqrt</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">b</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">d</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="3048" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="3066" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Verificaciones de estribos</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="3093" width="268" height="112" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.5.3</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.lo</e>
+            <e type="operand">s.max_lo</e>
+            <e type="operator" args="2">≤</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="3093" width="319" height="112" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.5.5</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.fuera</e>
+            <e type="operand">s.max_fuera</e>
+            <e type="operator" args="2">≤</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="3214" width="247" height="112" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.5.2</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">h.x</e>
+            <e type="operand">14</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">≤</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="3214" width="273" height="112" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§25.7.2.3</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">s.libre</e>
+            <e type="operand">6</e>
+            <e type="operand" style="unit">in</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">≤</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="3335" width="387" height="121" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tabla 18.7.5.4</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">A.sh</e>
+            <e type="operand">A.sh_a</e>
+            <e type="operand">A.sh_b</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">max</e>
+            <e type="operator" args="2">≥</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="3335" width="251" height="112" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§9.5.1.1 · en lo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">φV.n_lo</e>
+            <e type="operand">V.d</e>
+            <e type="operator" args="2">≥</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="3465" width="276" height="112" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§9.5.1.1 · fuera de lo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">φV.n_fuera</e>
+            <e type="operand">V.d</e>
+            <e type="operator" args="2">≥</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="3465" width="276" height="112" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§22.5.1.2</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">V.s_lo</e>
+            <e type="operand">V.s_max</e>
+            <e type="operator" args="2">≤</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="3586" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="3604" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Columna fuerte–viga débil · nudo 11</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="3631" width="610" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Nudo 11 · eje 2 · N.P.A. 200 · sismo hacia −Y (0.74D − 1.3E), el sentido que manda</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="3663" width="711" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Vigas: Mn en la cara del nudo (VIGAS.sm); la que tracciona arriba, con el acero de la losa en bf</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="3695" width="266" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Viga 19 · abajo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">A.s_pos</e>
+            <e type="operand">6</e>
+            <e type="operand">7</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="3695" width="486" height="47" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">d.p</e>
+            <e type="operand">75</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">recubrimiento</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">4</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">7</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="3753" width="513" height="74" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Viga 19 · Mn⁺</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.nb_19</e>
+            <e type="operand">A.s_pos</e>
+            <e type="operand">f.y</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">d.p</e>
+            <e type="operand">A.s_pos</e>
+            <e type="operand">f.y</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">1.7</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">60</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="3836" width="266" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Viga 20 · arriba · 8 #8</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">A.s_neg</e>
+            <e type="operand">8</e>
+            <e type="operand">8</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="3836" width="732" height="80" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.3.2 · losa</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">A.s_losa</e>
+            <e type="operand">0.0018</e>
+            <e type="operand">10</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">8</e>
+            <e type="operand">10</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">3.00</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">70</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">8</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="3925" width="358" height="50" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">a.n</e>
+            <e type="operand">A.s_neg</e>
+            <e type="operand">A.s_losa</e>
+            <e type="operator" args="2">+</e>
+            <e type="bracket">(</e>
+            <e type="operand">f.y</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">0.85</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">60</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="3925" width="486" height="47" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">d.v</e>
+            <e type="operand">75</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">recubrimiento</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">4</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">8</e>
+            <e type="function" args="1">D.s</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="3984" width="716" height="74" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Viga 20 · Mn⁻</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.nb_20</e>
+            <e type="operand">A.s_neg</e>
+            <e type="operand">f.y</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">d.v</e>
+            <e type="operand">a.n</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">A.s_losa</e>
+            <e type="operand">f.y</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">75</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">5</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">a.n</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="4067" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="4085" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Columna fuerte–viga débil · columnas</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="4112" width="480" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Columnas: Mn del diagrama nominal (frameS) con la Pu de cada una</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="4144" width="118" height="117" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>P (tonf)</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.n</e>
+            <e type="operand">28.08</e>
+            <e type="operator" args="1">-</e>
+            <e type="operand">5.62</e>
+            <e type="operand">53.66</e>
+            <e type="operand">103.09</e>
+            <e type="operand">4</e>
+            <e type="operand">1</e>
+            <e type="function" args="6">mat</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="200" top="4144" width="116" height="117" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Mn (tonf·m)</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.n</e>
+            <e type="operand">92.72</e>
+            <e type="operand">101.64</e>
+            <e type="operand">112.41</e>
+            <e type="operand">123.07</e>
+            <e type="operand">4</e>
+            <e type="operand">1</e>
+            <e type="function" args="6">mat</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="420" top="4144" width="155" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Columna 7 · arriba</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.7</e>
+            <e type="operand">57.04</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="600" top="4144" width="147" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Columna 8 · abajo</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.8</e>
+            <e type="operand">7.90</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="4270" width="454" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">M.nc_7</e>
+            <e type="operand">P.n</e>
+            <e type="operand">M.n</e>
+            <e type="operand">P.7</e>
+            <e type="function" args="3">linterp</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="4270" width="454" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">M.nc_8</e>
+            <e type="operand">P.n</e>
+            <e type="operand">M.n</e>
+            <e type="operand">P.8</e>
+            <e type="function" args="3">linterp</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="4304" width="286" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">ΣM.nc</e>
+            <e type="operand">M.nc_7</e>
+            <e type="operand">M.nc_8</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="4304" width="303" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">ΣM.nb</e>
+            <e type="operand">M.nb_19</e>
+            <e type="operand">M.nb_20</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="4338" width="160" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.3.2 · ≥ 1.2</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">ΣM.nc</e>
+            <e type="operand">ΣM.nb</e>
+            <e type="operator" args="2">/</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="4338" width="283" height="134" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§18.7.3.2</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">ΣM.nc</e>
+            <e type="operand">6</e>
+            <e type="operand">5</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">ΣM.nb</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">≥</e>
+            <e type="operand" style="string">CUMPLE</e>
+            <e type="operand" style="string">NO CUMPLE</e>
+            <e type="function" args="3">if</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="4481" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="4499" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Diagrama de interacción · hipótesis y datos</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="4526" width="624" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Flexión alrededor de un eje (λ = 0° en frameS) · 16 #8 en 5 filas: 5 + 2 + 2 + 2 + 5</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="4558" width="92" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§22.2.2.1</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">ε.cu</e>
+            <e type="operand">0.003</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="170" top="4558" width="131" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§20.2.2.2</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">E.s</e>
+            <e type="operand">29000</e>
+            <e type="operand" style="unit">ksi</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="380" top="4558" width="185" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§21.2.2.1</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">ε.y</e>
+            <e type="operand">f.y</e>
+            <e type="operand">E.s</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="590" top="4558" width="297" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tabla 22.2.2.4.3 (a) · f'c ≤ 4000 psi</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">β.1</e>
+            <e type="operand">0.85</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="4638" width="308" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">A.st</e>
+            <e type="operand">16</e>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">^</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="300" top="4638" width="193" height="47" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">ρ.g</e>
+            <e type="operand">A.st</e>
+            <e type="operand">A.g</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="4638" width="201" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Fila más traccionada</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">d.t</e>
+            <e type="operand">h</e>
+            <e type="operand">d.c</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="4696" width="132" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Filas de barras</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">N.f</e>
+            <e type="operand">5</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="150" top="4696" width="132" height="136" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Barras por fila</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">n</e>
+            <e type="operand">5</e>
+            <e type="operand">2</e>
+            <e type="operand">2</e>
+            <e type="operand">2</e>
+            <e type="operand">5</e>
+            <e type="operand">5</e>
+            <e type="operand">1</e>
+            <e type="function" args="7">mat</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="330" top="4696" width="431" height="52" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Desde la fibra más comprimida</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">i</e>
+            <e type="operand">1</e>
+            <e type="operand">N.f</e>
+            <e type="function" args="2">range</e>
+            <e type="operand">y</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">d.c</e>
+            <e type="operand">i</e>
+            <e type="operand">1</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operand">s.barras</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+            <e type="function" args="3">for</e>
+          </input>
+        </math>
+      </region>
+      <region left="700" top="4696" width="118" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">y</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="4841" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="4859" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Compresión pura y tracción pura</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="4886" width="432" height="52" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Ec. 22.4.2.2</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.o</e>
+            <e type="operand">0.85</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">A.g</e>
+            <e type="operand">A.st</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">f.y</e>
+            <e type="operand">A.st</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="4947" width="261" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tabla 22.4.2.1 (a) · estribos</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.n_max</e>
+            <e type="operand">0.80</e>
+            <e type="operand">P.o</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="4947" width="303" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tabla 21.2.2 (b)</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">φP.n_max</e>
+            <e type="operand">0.65</e>
+            <e type="operand">P.n_max</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="5005" width="267" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tracción pura: todo el acero cede</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">T.n</e>
+            <e type="operand">f.y</e>
+            <e type="operator" args="1">-</e>
+            <e type="operand">A.st</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="5063" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="5081" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Un punto: falla balanceada</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="5108" width="276" height="71" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>La fila de abajo llega justo a εy</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">c.b</e>
+            <e type="operand">ε.cu</e>
+            <e type="operand">ε.cu</e>
+            <e type="operand">ε.y</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">d.t</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="5188" width="371" height="58" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Ec. 22.2.2.4.1</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">a.b</e>
+            <e type="operand">β.1</e>
+            <e type="operand">c.b</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">h</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="5188" width="301" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§22.2.2.4.1 · bloque de Whitney</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">C.c</e>
+            <e type="operand">0.85</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">a.b</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">b</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="5255" width="1242" height="95" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§22.2.1.2 · lineal, hasta ±εy</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">i</e>
+            <e type="operand">1</e>
+            <e type="operand">N.f</e>
+            <e type="function" args="2">range</e>
+            <e type="operand">ε.s</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">ε.y</e>
+            <e type="operator" args="1">-</e>
+            <e type="operand">ε.cu</e>
+            <e type="operand">c.b</e>
+            <e type="operand">y</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">c.b</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">ε.y</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">max</e>
+            <e type="operator" args="2">:</e>
+            <e type="function" args="3">for</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="5359" width="559" height="140" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§20.2.2.1 · menos el concreto que ocupa la barra</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">i</e>
+            <e type="operand">1</e>
+            <e type="operand">N.f</e>
+            <e type="function" args="2">range</e>
+            <e type="operand">f.s</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">E.s</e>
+            <e type="operand">ε.s</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">y</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">a.b</e>
+            <e type="operator" args="2">&lt;</e>
+            <e type="operand">0.85</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">0</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="function" args="3">if</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">:</e>
+            <e type="function" args="3">for</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="5508" width="568" height="80" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Fuerza de cada fila</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">i</e>
+            <e type="operand">1</e>
+            <e type="operand">N.f</e>
+            <e type="function" args="2">range</e>
+            <e type="operand">F.s</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">f.s</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">n</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+            <e type="function" args="3">for</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="5597" width="135" height="130" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">ε.s</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="230" top="5597" width="135" height="130" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">f.s</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">ksi</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="460" top="5597" width="135" height="130" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">F.s</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="5736" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="5754" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Un punto: resultado</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="5781" width="405" height="100" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>§22.2.1.1 · equilibrio</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">P.n_b</e>
+            <e type="operand">C.c</e>
+            <e type="operand">F.s</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">i</e>
+            <e type="operand">1</e>
+            <e type="operand">N.f</e>
+            <e type="function" args="4">sum</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="5890" width="627" height="100" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Respecto al centro de la sección</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">M.n_b</e>
+            <e type="operand">C.c</e>
+            <e type="operand">h</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">a.b</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">F.s</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">h</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">y</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">i</e>
+            <e type="operand">1</e>
+            <e type="operand">N.f</e>
+            <e type="function" args="4">sum</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="5999" width="290" height="74" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Fig. R21.2.2a</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">ε.t</e>
+            <e type="operand">ε.cu</e>
+            <e type="operand">d.t</e>
+            <e type="operand">c.b</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">c.b</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="5999" width="207" height="49" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Tabla 21.2.2</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">φ.b</e>
+            <e type="operand">ε.t</e>
+            <e type="function" args="1">φ</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="6082" width="430" height="34" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">φP.n_b</e>
+            <e type="operand">φ.b</e>
+            <e type="operand">P.n_b</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">φP.n_max</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="520" top="6082" width="261" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">φM.n_b</e>
+            <e type="operand">φ.b</e>
+            <e type="operand">M.n_b</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="6125" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="6143" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Todos los puntos: la función</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="6170" width="1197" height="470" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Lo mismo para cualquier c: P (tonf), M (tonf·m) y εt</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">c</e>
+            <e type="function" args="1">PM</e>
+            <e type="operand">a</e>
+            <e type="operand">β.1</e>
+            <e type="operand">c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">h</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">P</e>
+            <e type="operand">0.85</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">a</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">b</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">M</e>
+            <e type="operand">P</e>
+            <e type="operand">h</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">a</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">i</e>
+            <e type="operand">1</e>
+            <e type="operand">N.f</e>
+            <e type="function" args="2">range</e>
+            <e type="operand">ε</e>
+            <e type="operand">ε.y</e>
+            <e type="operator" args="1">-</e>
+            <e type="operand">ε.cu</e>
+            <e type="operand">c</e>
+            <e type="operand">y</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">c</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">ε.y</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">max</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">F</e>
+            <e type="operand">E.s</e>
+            <e type="operand">ε</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">y</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">a</e>
+            <e type="operator" args="2">&lt;</e>
+            <e type="operand">0.85</e>
+            <e type="operand">f'.c</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">0</e>
+            <e type="operand" style="unit">psi</e>
+            <e type="operator" args="2">*</e>
+            <e type="function" args="3">if</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operand">n</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">No.barra</e>
+            <e type="function" args="1">A.s</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">P</e>
+            <e type="operand">P</e>
+            <e type="operand">F</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">M</e>
+            <e type="operand">M</e>
+            <e type="operand">F</e>
+            <e type="operand">h</e>
+            <e type="operand">2</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">y</e>
+            <e type="operand">i</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">4</e>
+            <e type="operand">1</e>
+            <e type="function" args="6">line</e>
+            <e type="function" args="3">for</e>
+            <e type="operand">P</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">M</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operand" style="unit">m</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">ε.cu</e>
+            <e type="operand">d.t</e>
+            <e type="operand">c</e>
+            <e type="operator" args="2">-</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">c</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">3</e>
+            <e type="operand">1</e>
+            <e type="function" args="5">mat</e>
+            <e type="operand">5</e>
+            <e type="operand">1</e>
+            <e type="function" args="7">line</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region top="6649" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="6667" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Todos los puntos: la curva</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="6694" width="67" height="25" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">N.c</e>
+            <e type="operand">100</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="140" top="6694" width="446" height="110" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Como frameS: c de 0.001h a 3h</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">j</e>
+            <e type="operand">1</e>
+            <e type="operand">N.c</e>
+            <e type="function" args="2">range</e>
+            <e type="operand">c.v</e>
+            <e type="operand">j</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">0.001</e>
+            <e type="operand">h</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">3000</e>
+            <e type="operand">j</e>
+            <e type="operand">1</e>
+            <e type="operator" args="2">-</e>
+            <e type="operand">N.c</e>
+            <e type="operand">1</e>
+            <e type="operator" args="2">-</e>
+            <e type="operator" args="2">/</e>
+            <e type="bracket">(</e>
+            <e type="operator" args="2">^</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+            <e type="function" args="3">for</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="6813" width="604" height="300" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>Nominal (Mn, Pn) y de diseño (φMn, φPn)</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">j</e>
+            <e type="operand">1</e>
+            <e type="operand">N.c</e>
+            <e type="function" args="2">range</e>
+            <e type="operand">r</e>
+            <e type="operand">c.v</e>
+            <e type="operand">j</e>
+            <e type="function" args="2">el</e>
+            <e type="function" args="1">PM</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">φ.j</e>
+            <e type="operand">r</e>
+            <e type="operand">3</e>
+            <e type="function" args="2">el</e>
+            <e type="function" args="1">φ</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">G.n</e>
+            <e type="operand">j</e>
+            <e type="operand">1</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">r</e>
+            <e type="operand">2</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">G.n</e>
+            <e type="operand">j</e>
+            <e type="operand">2</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">r</e>
+            <e type="operand">1</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">G.d</e>
+            <e type="operand">j</e>
+            <e type="operand">1</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">φ.j</e>
+            <e type="operand">r</e>
+            <e type="operand">2</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">*</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">G.d</e>
+            <e type="operand">j</e>
+            <e type="operand">2</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">φ.j</e>
+            <e type="operand">r</e>
+            <e type="operand">1</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">φP.n_max</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">6</e>
+            <e type="operand">1</e>
+            <e type="function" args="8">line</e>
+            <e type="function" args="3">for</e>
+          </input>
+        </math>
+      </region>
+      <region top="7122" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="7140" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Tabla de puntos</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="7167" width="432" height="220" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>3h · h · dt · balanceada · límite de tracción · 15 · 10</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">c.k</e>
+            <e type="operand">3</e>
+            <e type="operand">h</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">h</e>
+            <e type="operand">d.t</e>
+            <e type="operand">c.b</e>
+            <e type="operand">ε.cu</e>
+            <e type="operand">ε.cu</e>
+            <e type="operand">ε.y</e>
+            <e type="operator" args="2">+</e>
+            <e type="operand">0.003</e>
+            <e type="operator" args="2">+</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">d.t</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">15</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">10</e>
+            <e type="operand" style="unit">cm</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">7</e>
+            <e type="operand">1</e>
+            <e type="function" args="9">mat</e>
+            <e type="operator" args="2">:</e>
+          </input>
+          <contract>
+            <e type="operand" style="unit">cm</e>
+          </contract>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region left="0" top="7396" width="668" height="310" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">k</e>
+            <e type="operand">1</e>
+            <e type="operand">7</e>
+            <e type="function" args="2">range</e>
+            <e type="operand">r</e>
+            <e type="operand">c.k</e>
+            <e type="operand">k</e>
+            <e type="function" args="2">el</e>
+            <e type="function" args="1">PM</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">φ.k</e>
+            <e type="operand">r</e>
+            <e type="operand">3</e>
+            <e type="function" args="2">el</e>
+            <e type="function" args="1">φ</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">Tab</e>
+            <e type="operand">k</e>
+            <e type="operand">1</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">r</e>
+            <e type="operand">3</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">4</e>
+            <e type="function" args="2">round</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">Tab</e>
+            <e type="operand">k</e>
+            <e type="operand">2</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">φ.k</e>
+            <e type="operand">3</e>
+            <e type="function" args="2">round</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">Tab</e>
+            <e type="operand">k</e>
+            <e type="operand">3</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">r</e>
+            <e type="operand">1</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">2</e>
+            <e type="function" args="2">round</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">Tab</e>
+            <e type="operand">k</e>
+            <e type="operand">4</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">r</e>
+            <e type="operand">2</e>
+            <e type="function" args="2">el</e>
+            <e type="operand">2</e>
+            <e type="function" args="2">round</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">Tab</e>
+            <e type="operand">k</e>
+            <e type="operand">5</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">φ.k</e>
+            <e type="operand">r</e>
+            <e type="operand">1</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">φP.n_max</e>
+            <e type="operand" style="unit">tonnef</e>
+            <e type="operator" args="2">/</e>
+            <e type="operand">1</e>
+            <e type="operand">2</e>
+            <e type="function" args="4">mat</e>
+            <e type="function" args="1">min</e>
+            <e type="operand">2</e>
+            <e type="function" args="2">round</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">Tab</e>
+            <e type="operand">k</e>
+            <e type="operand">6</e>
+            <e type="function" args="3">el</e>
+            <e type="operand">φ.k</e>
+            <e type="operand">r</e>
+            <e type="operand">2</e>
+            <e type="function" args="2">el</e>
+            <e type="operator" args="2">*</e>
+            <e type="operand">2</e>
+            <e type="function" args="2">round</e>
+            <e type="operator" args="2">:</e>
+            <e type="operand">8</e>
+            <e type="operand">1</e>
+            <e type="function" args="10">line</e>
+            <e type="function" args="3">for</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="7715" width="682" height="23" color="#000000" fontSize="10">
+        <text lang="spa" fontFamily="Arial" fontSize="10">
+          <content>
+            <p>Columnas: εt · φ · Pn (tonf) · Mn (tonf·m) · φPn (tonf) · φMn (tonf·m) · una fila por cada c</p>
+          </content>
+        </text>
+      </region>
+      <region left="0" top="7747" width="135" height="160" color="#000000" fontSize="10">
+        <math>
+          <input>
+            <e type="operand">Tab</e>
+          </input>
+          <result action="numeric">
+            <e type="operand">0</e>
+          </result>
+        </math>
+      </region>
+      <region top="7916" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+    <region top="7934" color="#000000">
+      <area collapsed="true">
+        <title lang="spa">
+          <content>
+            <p>Diagrama de interacción</p>
+          </content>
+        </title>
+      </area>
+      <region left="0" top="7961" width="290" height="136" color="#000000" fontSize="10">
+        <math>
+          <description active="true" position="Top" lang="spa">
+            <content>
+              <p>0.7361D + 1.3E · Pu 36.23 · Mu 70.10</p>
+            </content>
+          </description>
+          <input>
+            <e type="operand">G.u</e>
+            <e type="operand">64</e>
+            <e type="operand">36.23</e>
+            <e type="operand">76</e>
+            <e type="operand">36.23</e>
+            <e type="operand">70.10</e>
+            <e type="operand">36.23</e>
+            <e type="operand">70.10</e>
+            <e type="operand">66</e>
+            <e type="operand">70.10</e>
+            <e type="operand">6</e>
+            <e type="operand">5</e>
+            <e type="operand">2</e>
+            <e type="function" args="12">mat</e>
+            <e type="operator" args="2">:</e>
+          </input>
+        </math>
+      </region>
+      <region left="0" top="8106" width="770" height="468" color="#000000" fontSize="10">
+        <xyplot animFrameRate="20" animPlaybackMode="RepeatIndefinitely" width="760" height="460" points="100" name="XYPlot" keepAspectRatio="false">
+          <chartstyle usedefault="false" backcolor="White" bordercolor="Black" />
+          <grid gridcolor="LightGray" gridpattern="Dash" gridthickness="1" isxgrid="true" isygrid="true" isy2grid="false" />
+          <xaxes xmin="0" xmax="180" xtick="20" visible="True" decimalplaces="2" numberformat="General" />
+          <yaxes ymin="-400" ymax="1300" ytick="100" visible="True" decimalplaces="2" numberformat="General" />
+          <y2axes isy2axis="false" y2min="-1" y2max="1" y2tick="0.5" visible="True" decimalplaces="3" numberformat="General" />
+          <title2d title="" titlefont="Arial, 10pt" titlefontcolor="Black" />
+          <xylabel labelfont="Arial, 10pt" labelfontcolor="Black" tickfont="Arial, 8pt" tickfontcolor="Black" xlabel="M (tonf·m)" ylabel="P (tonf)" y2label="y2" />
+          <legend isbordervisible="true" islegendvisible="true" legendbackcolor="White" legendbordercolor="Black" legendfont="Arial, 8pt" legendposition="NorthEast" textcolor="Black" />
+          <traces>
+            <trace seriesname="Nominal (Mn, Pn)" isy2data="false" isvisible="true" plotmethod="Lines" lineantialias="true" linecolor="Blue" linethickness="2" linepattern="Solid" fillmode="Auto" filltotrace="-1" filled="false" hatched="false" fillcolor="64, 0, 0, 255" hatchstyle="Percent20" symbolantialias="true" symbolsize="8" symboltype="None" symbolborderthickness="1" symbolbordercolor="Black" symbolfillcolor="White" />
+            <trace seriesname="Diseño (φMn, φPn)" isy2data="false" isvisible="true" plotmethod="Lines" lineantialias="true" linecolor="Red" linethickness="2" linepattern="Solid" fillmode="Auto" filltotrace="-1" filled="false" hatched="false" fillcolor="64, 0, 0, 255" hatchstyle="Percent20" symbolantialias="true" symbolsize="8" symboltype="None" symbolborderthickness="1" symbolbordercolor="Black" symbolfillcolor="White" />
+            <trace seriesname="Pu–Mu que manda" isy2data="false" isvisible="true" plotmethod="Lines" lineantialias="true" linecolor="Black" linethickness="2" linepattern="Solid" fillmode="Auto" filltotrace="-1" filled="false" hatched="false" fillcolor="64, 0, 0, 255" hatchstyle="Percent20" symbolantialias="true" symbolsize="8" symboltype="None" symbolborderthickness="1" symbolbordercolor="Black" symbolfillcolor="White" />
+          </traces>
+          <input>
+            <e type="operand">G.n</e>
+            <e type="operand">G.d</e>
+            <e type="operand">G.u</e>
+            <e type="operand">3</e>
+            <e type="operand">1</e>
+            <e type="function" args="5">sys</e>
+          </input>
+        </xyplot>
+      </region>
+      <region top="8645" color="#000000">
+        <area terminator="true" />
+      </region>
+    </region>
+  </regions>
+</worksheet>
